@@ -283,7 +283,7 @@ const canCloseConversation = computed(() => {
 const composerHint = computed(() => {
   const status = detail.value?.conversation.status;
   if (status === 'QUEUING') return '领取会话后可以回复';
-  if (status === 'AI_SERVING') return 'AI 正在接待，当前仅可查看会话';
+  if (status === 'AI_SERVING') return '智能体正在接待，当前仅可查看会话';
   if (status === 'ACTIVE' && !isAssignedToMe.value) {
     return `该会话由 ${detail.value?.conversation.assignedUserName || '其他坐席'} 接待中，当前仅可查看`;
   }
@@ -293,7 +293,7 @@ const composerHint = computed(() => {
 
 const senderName = (message: { senderType: string; senderName?: string }) => {
   if (message.senderType === 'VISITOR') return detail.value?.conversation.visitorName || '访客';
-  if (message.senderType === 'AI') return message.senderName || 'AI助手';
+  if (message.senderType === 'AI') return message.senderName || '智能体';
   return message.senderName || '客服';
 };
 

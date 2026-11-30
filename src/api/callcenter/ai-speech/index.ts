@@ -84,6 +84,10 @@ export const listAiCallRecords = (query: AiCallRecordQuery): AxiosPromise<AiCall
 export const getCallTranscript = (callSessionId: string | number): AxiosPromise<AiCallTranscriptVO> =>
   request({ url: `/api/v1/ai/call-transcripts/${callSessionId}`, method: 'get' });
 
+/** 按业务通话聚合 AI + 人工全部转写 */
+export const getCallTranscriptByBusinessCallId = (businessCallId: string): AxiosPromise<AiCallTranscriptVO> =>
+  request({ url: `/api/v1/ai/call-transcripts/by-business/${encodeURIComponent(businessCallId)}`, method: 'get' });
+
 export const streamCallTranscript = async (
   callSessionId: string | number,
   onEvent: (event: string, data: AiCallTranscriptStreamEvent) => void,

@@ -490,7 +490,7 @@ const callerNumberOptions = ref<Array<{ label: string; value: string | number; n
 const policyOptions = ref<Array<{ label: string; value: string | number; nodeId: string | number }>>([]);
 
 const dialModeOptions = [
-  { label: 'AI 自动外呼', value: 'AGENTLESS_AI' as const },
+  { label: '智能体外呼', value: 'AGENTLESS_AI' as const },
   { label: 'IVR 自动外呼', value: 'AGENTLESS_IVR' as const },
   { label: '渐进式人工外呼', value: 'PROGRESSIVE' as const }
 ];
@@ -553,7 +553,7 @@ const rules: FormRules = {
 const currentTargetOptions = computed(() =>
   form.dialMode === 'AGENTLESS_AI' ? aiOptions.value : form.dialMode === 'AGENTLESS_IVR' ? ivrOptions.value : skillGroupOptions.value
 );
-const targetFieldLabel = computed(() => (form.dialMode === 'AGENTLESS_AI' ? 'AI 助手' : form.dialMode === 'AGENTLESS_IVR' ? 'IVR 流程' : '技能组'));
+const targetFieldLabel = computed(() => (form.dialMode === 'AGENTLESS_AI' ? '智能体' : form.dialMode === 'AGENTLESS_IVR' ? 'IVR 流程' : '技能组'));
 const availableCallerNumberOptions = computed(() => callerNumberOptions.value.filter((item) => String(item.nodeId) === String(form.nodeId)));
 const availablePolicyOptions = computed(() => policyOptions.value.filter((item) => String(item.nodeId) === String(form.nodeId)));
 const selectedTask = computed(() => tasks.value.find((item) => String(item.id) === String(selectedTaskId.value)));

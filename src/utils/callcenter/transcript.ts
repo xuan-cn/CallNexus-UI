@@ -2,7 +2,7 @@ import type { AiCallTranscriptSegmentVO } from '@/api/callcenter/ai-speech/types
 
 /**
  * Keep transport and persistence segments intact while presenting one bubble
- * for each consecutive AI response turn.
+ * for each consecutive 智能体 response turn.
  */
 export const mergeConsecutiveAiSegments = (segments: AiCallTranscriptSegmentVO[]): AiCallTranscriptSegmentVO[] => {
   const merged: AiCallTranscriptSegmentVO[] = [];

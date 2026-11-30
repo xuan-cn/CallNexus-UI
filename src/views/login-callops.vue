@@ -22,10 +22,10 @@
     <header class="topbar">
       <div class="brand-mark">
         <span class="logo">
-          <span class="material-symbols-outlined">headset_mic</span>
+          <img :src="brandLogo" alt="西宁供水（集团）" />
         </span>
         <div>
-          <strong>CallNexus</strong>
+          <strong>西宁供水（集团）</strong>
           <em class="live"><i></i>{{ proxy.$t('login.onlineStatus') }}</em>
         </div>
       </div>
@@ -156,6 +156,7 @@ import { useUserStore } from '@/store/modules/user';
 import { LoginData, TenantVO } from '@/api/types';
 import { to } from 'await-to-js';
 import { useI18n } from 'vue-i18n';
+import brandLogo from '@/assets/logo/logo-water.png';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const userStore = useUserStore();
@@ -760,10 +761,13 @@ $blue: #3b82f6;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18), 0 0 16px rgba(125, 211, 252, 0.35);
-  .material-symbols-outlined {
-    font-size: 22px;
-    font-variation-settings: 'FILL' 1;
+  img {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    display: block;
   }
 }
 

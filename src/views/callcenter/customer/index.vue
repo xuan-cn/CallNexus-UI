@@ -3,32 +3,15 @@
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
       <el-card v-show="showSearch" class="mb-2 search-card" shadow="hover">
         <el-form ref="queryFormRef" :model="query" :inline="true" class="search-form" @submit.prevent>
-          <el-form-item label="分配状态">
-            <el-select v-model="query.assignmentState" clearable placeholder="全部" @change="handleSearch">
-              <el-option label="未分配" value="UNASSIGNED" />
-              <el-option label="已分配" value="ASSIGNED" />
-            </el-select>
-          </el-form-item>
           <el-form-item label="客户电话">
             <el-input v-model="query.primaryPhone" clearable placeholder="手机号或电话" @keyup.enter="handleSearch" />
           </el-form-item>
           <el-form-item label="客户姓名">
             <el-input v-model="query.customerName" clearable placeholder="客户姓名" @keyup.enter="handleSearch" />
           </el-form-item>
-          <el-form-item label="资料模板">
-            <el-select v-model="query.templateId" clearable filterable placeholder="全部模板" @change="handleTemplateChange">
-              <el-option v-for="template in customerFormTemplates" :key="template.id" :label="template.templateName" :value="template.id" />
-            </el-select>
+          <el-form-item label="户号">
+            <el-input v-model="accountNoKeyword" clearable placeholder="供水户号" @keyup.enter="handleSearch" />
           </el-form-item>
-          <el-form-item label="客户类型">
-            <el-input v-model="query.customerType" clearable placeholder="意向客户等" @keyup.enter="handleSearch" />
-          </el-form-item>
-          <el-form-item label="技能组">
-            <el-select v-model="query.skillGroupId" clearable filterable placeholder="全部">
-              <el-option v-for="group in skillGroups" :key="group.id" :label="group.groupName" :value="group.id" />
-            </el-select>
-          </el-form-item>
-          <DynamicQueryFields v-model="dynamicQueryValues" :fields="querySchemaFields" @search="handleSearch" />
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleSearch">搜索</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
@@ -56,26 +39,9 @@
               资料分配{{ selectedCustomers.length ? `（${selectedCustomers.length}）` : '' }}
             </el-button>
           </el-col>
-          <el-col :span="1.5">
-            <el-popover placement="bottom-start" :width="260" trigger="click">
-              <template #reference>
-                <el-button plain icon="Setting">列设置</el-button>
-              </template>
-              <div class="column-setting-title">可选字段显示</div>
-              <el-checkbox-group v-model="visibleFixedColumns" class="column-setting-list">
-                <el-checkbox v-for="column in configurableFixedColumns" :key="column.key" :label="column.key">
-                  {{ column.label }}
-                </el-checkbox>
-              </el-checkbox-group>
-              <div class="column-setting-tip">要长期显示请在客户表单模板中打开“列表显示”。</div>
-            </el-popover>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button plain icon="Download" @click="exportCurrentCustomers">导出</el-button>
-          </el-col>
           <el-col :span="6" class="table-meta-col">
             <div class="table-meta">
-              <span v-if="total" class="meta-chip">共 {{ total }} 位</span>
+              <span v-if="displayTotal" class="meta-chip">共 {{ displayTotal }} 位</span>
               <span v-if="selectedCustomers.length" class="meta-chip is-active">已选 {{ selectedCustomers.length }}</span>
             </div>
           </el-col>
@@ -85,7 +51,7 @@
 
       <el-table
         v-loading="loading"
-        :data="rows"
+        :data="displayRows"
         class="customer-table"
         row-key="id"
         stripe
@@ -137,59 +103,9 @@
             <span v-else class="text-muted">暂无号码</span>
           </template>
         </el-table-column>
-        <el-table-column label="归属" min-width="132" show-overflow-tooltip>
+        <el-table-column label="户号" min-width="128" show-overflow-tooltip>
           <template #default="{ row }">
-            <span :class="['assignment-text', { 'is-unassigned': !isAssigned(row) }]">
-              {{ assignmentText(row) }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="isFixedColumnVisible('customerType')" label="客户类型" min-width="100" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span>{{ row.customerType || '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="isFixedColumnVisible('tags')" label="标签" min-width="128" show-overflow-tooltip>
-          <template #default="{ row }">
-            <div v-if="tagList(row.tags).length" class="tag-cell">
-              <el-tag v-for="tag in tagList(row.tags).slice(0, 2)" :key="tag" size="small" effect="plain" round>{{ tag }}</el-tag>
-              <span v-if="tagList(row.tags).length > 2" class="tag-more">+{{ tagList(row.tags).length - 2 }}</span>
-            </div>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="isFixedColumnVisible('sourceChannel')" label="来源渠道" min-width="100" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span>{{ row.sourceChannel || '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="isFixedColumnVisible('sourceCallId')" label="来源通话" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span>{{ row.sourceCallId || '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-for="field in listVisibleCustomerFields"
-          :key="field.fieldCode"
-          :label="field.fieldName"
-          min-width="96"
-          show-overflow-tooltip
-        >
-          <template #default="{ row }">
-            <button
-              v-if="field.dialEnabled && dynamicDialPhone(row, field)"
-              type="button"
-              class="phone-link"
-              title="点击拨打"
-              @click="requestDialPhone(row, dynamicDialPhone(row, field)!)"
-            >
-              <el-icon><Phone /></el-icon>
-              <span>{{ displayFormFieldValue(row.formData?.[field.fieldCode], field) }}</span>
-            </button>
-            <span v-else-if="hasFormFieldValue(row.formData?.[field.fieldCode])">
-              {{ displayFormFieldValue(row.formData?.[field.fieldCode], field) }}
-            </span>
-            <span v-else>-</span>
+            <span>{{ customerAccountNo(row) || '-' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="创建时间" width="156" show-overflow-tooltip>
@@ -232,10 +148,10 @@
       </el-table>
 
       <pagination
-        v-show="total > 0"
+        v-show="displayTotal > 0"
         v-model:page="query.pageNum"
         v-model:limit="query.pageSize"
-        :total="total"
+        :total="displayTotal"
         :auto-scroll="false"
         @pagination="load"
       />
@@ -595,7 +511,6 @@ import {
   CustomerQuery,
   CustomerVO,
   deleteCustomer,
-  exportCustomers,
   getCustomerImportBatch,
   pageCustomerImportBatches,
   retryCustomerImportRows,
@@ -605,15 +520,13 @@ import {
 } from '@/api/callcenter/customer';
 import { listSkillGroups } from '@/api/callcenter/skill-group';
 import { SkillGroupVO } from '@/api/callcenter/skill-group/types';
-import { getFormQuerySchema, listFormTemplates } from '@/api/callcenter/form-template';
+import { listFormTemplates } from '@/api/callcenter/form-template';
 import { FormQueryField, FormTemplate } from '@/api/callcenter/form-template/types';
-import DynamicQueryFields from '@/components/callcenter/DynamicQueryFields.vue';
 import { buildDynamicFilters } from '@/utils/callcenter/dynamic-form-query';
 import DynamicBusinessFormDialog from '@/layout/components/DynamicBusinessFormDialog.vue';
 import { useAgentDialBus } from '@/composables/useAgentDial';
 import { Phone } from '@element-plus/icons-vue';
 import { ElMessageBox, type UploadFile, type UploadUserFile } from 'element-plus';
-import FileSaver from 'file-saver';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const agentDialBus = useAgentDialBus();
@@ -627,6 +540,7 @@ const customerDialogPhone = ref('');
 const router = useRouter();
 const route = useRoute();
 const query = reactive<CustomerQuery>({ pageNum: 1, pageSize: 10, assignmentState: '' });
+const accountNoKeyword = ref('');
 const selectedCustomers = ref<CustomerVO[]>([]);
 const defaultAssignmentForm = (): CustomerAssignmentForm => ({
   customerIds: [],
@@ -647,13 +561,7 @@ const skillGroups = ref<SkillGroupVO[]>([]);
 const customerFormTemplates = ref<FormTemplate[]>([]);
 const querySchemaFields = ref<FormQueryField[]>([]);
 const dynamicQueryValues = ref<Record<string, unknown>>({});
-const configurableFixedColumns = [
-  { key: 'customerType', label: '客户类型' },
-  { key: 'tags', label: '标签' },
-  { key: 'sourceChannel', label: '来源渠道' },
-  { key: 'sourceCallId', label: '来源通话' }
-];
-const visibleFixedColumns = ref<string[]>([]);
+const ACCOUNT_NO_FIELD_KEYS = ['accountNo', 'account_no', '户号', 'waterAccountNo', 'water_account_no'];
 const defaultImportForm = (): CustomerImportForm => ({
   duplicateStrategy: 'SKIP',
   defaultCustomerType: '',
@@ -697,11 +605,6 @@ const fixedImportFields = [
 
 const normalizeImportHeader = (value?: string) => (value || '').trim().toLowerCase().replace(/\s|_|-|\/|\\/g, '');
 const selectedFormTemplate = computed(() => customerFormTemplates.value.find((item) => String(item.id) === String(importDialog.form.formTemplateId)));
-const listVisibleCustomerFields = computed(() =>
-  (customerFormTemplates.value.find((template) => String(template.id) === String(query.templateId))?.fields || [])
-    .filter((field) => field.enabled !== false && field.listVisible)
-    .sort((first, second) => (first.sortOrder || 0) - (second.sortOrder || 0))
-);
 const templateImportFields = computed(() =>
   (selectedFormTemplate.value?.fields || [])
     .filter((field) => field.enabled !== false && field.importEnabled !== false && field.fieldType !== 'FILE')
@@ -710,6 +613,28 @@ const templateImportFields = computed(() =>
       value: `form:${field.fieldCode}`
     }))
 );
+
+const customerAccountNo = (row: CustomerVO) => {
+  const data = row.formData || {};
+  for (const key of ACCOUNT_NO_FIELD_KEYS) {
+    const value = data[key];
+    if (value !== undefined && value !== null && String(value).trim()) {
+      return String(value).trim();
+    }
+  }
+  const matched = Object.entries(data).find(([key, value]) => {
+    if (!String(key).toLowerCase().includes('account') && !String(key).includes('户号')) return false;
+    return value !== undefined && value !== null && String(value).trim();
+  });
+  return matched ? String(matched[1]).trim() : '';
+};
+
+const displayRows = computed(() => {
+  const keyword = accountNoKeyword.value.trim();
+  if (!keyword) return rows.value;
+  return rows.value.filter((row) => customerAccountNo(row).includes(keyword));
+});
+const displayTotal = computed(() => (accountNoKeyword.value.trim() ? displayRows.value.length : total.value));
 
 const customerPhones = (row: CustomerVO): CustomerPhoneVO[] => {
   if (row.phones?.length) {
@@ -741,46 +666,9 @@ const skillGroupName = (skillGroupId?: string | number) => {
   return group?.groupName || `${skillGroupId}`;
 };
 
-const isFixedColumnVisible = (key: string) => visibleFixedColumns.value.includes(key);
-
-const isAssigned = (row: CustomerVO) => !!(row.skillGroupId || row.agentId || row.assignmentId);
-
-const assignmentText = (row: CustomerVO) => {
-  const parts: string[] = [];
-  if (row.skillGroupId) parts.push(skillGroupName(row.skillGroupId));
-  if (row.agentId) parts.push(row.agentName || `#${row.agentId}`);
-  if (parts.length) return parts.join(' · ');
-  return row.assignmentId ? '已分配' : '未分配';
-};
-
-const tagList = (tags?: string) =>
-  (tags || '')
-    .split(/[,，;；\s]+/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-
 const formatCreateTime = (time?: string) => {
   if (!time) return '';
   return proxy?.parseTime(time, '{y}-{m}-{d} {h}:{i}') || time;
-};
-
-const hasFormFieldValue = (value: unknown) => {
-  if (value === undefined || value === null || value === '') return false;
-  if (Array.isArray(value)) return value.length > 0;
-  return true;
-};
-
-const displayFormFieldValue = (value: unknown, field: FormTemplate['fields'][number]) => {
-  if (value === undefined || value === null || value === '') return '-';
-  if (Array.isArray(value)) {
-    return value.length ? value.join('，') : '-';
-  }
-  if (field.options?.length) {
-    const values = String(value).split(',');
-    const labels = values.map((item) => field.options.find((option) => option.value === item)?.label || item);
-    return labels.join('，');
-  }
-  return String(value);
 };
 
 const hasErrorRows = computed(() => (importDialog.result?.failedCount || 0) > 0 || (importDialog.result?.skippedCount || 0) > 0);
@@ -813,39 +701,6 @@ const handleSearch = () => {
   query.pageNum = 1;
   load();
 };
-const exportCurrentCustomers = async () => {
-  const data = {
-    ...query,
-    dynamicFilters: buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value)
-  };
-  const blob = await exportCustomers(data);
-  FileSaver.saveAs(blob, `客户资料_${Date.now()}.xlsx`);
-};
-
-const dynamicDialPhone = (row: CustomerVO, field: FormTemplate['fields'][number]): CustomerPhoneVO | undefined => {
-  const value = row.formData?.[field.fieldCode];
-  if (!field.dialEnabled || typeof value !== 'string' || !value.trim()) return undefined;
-  const phoneNumber = value.trim();
-  return {
-    id: `form-${row.id}-${field.fieldCode}`,
-    phoneNumber,
-    normalizedPhone: phoneNumber,
-    primaryFlag: false,
-    enabled: true,
-    sortOrder: 0
-  };
-};
-
-const handleTemplateChange = async () => {
-  dynamicQueryValues.value = {};
-  querySchemaFields.value = [];
-  if (query.templateId) {
-    const response = await getFormQuerySchema(query.templateId);
-    querySchemaFields.value = response.data?.fields || [];
-  }
-  handleSearch();
-};
-
 const resetQuery = () => {
   query.pageNum = 1;
   query.primaryPhone = '';
@@ -857,6 +712,7 @@ const resetQuery = () => {
   query.dynamicFilters = [];
   querySchemaFields.value = [];
   dynamicQueryValues.value = {};
+  accountNoKeyword.value = '';
   load();
 };
 
@@ -868,10 +724,6 @@ const loadSkillGroups = async () => {
 const loadCustomerFormTemplates = async () => {
   const response = await listFormTemplates('CUSTOMER');
   customerFormTemplates.value = (response.data || []).filter((item) => item.enabled);
-  if (customerFormTemplates.value.length === 1 && !query.templateId) {
-    query.templateId = customerFormTemplates.value[0].id;
-    await handleTemplateChange();
-  }
 };
 
 const showDetail = (row: CustomerVO) => {

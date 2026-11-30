@@ -6,14 +6,14 @@ export default {
   },
   // 登录页面国际化
   login: {
-    title: 'Intelligent Cloud Call Center + CRM Platform',
+    title: 'Intelligent Customer Service',
     subtitle: 'Multi-tenant agent management, SIP scheduling, customer & ticket workflow',
     feature1: 'Multi-tenant isolation & unified control',
     feature2: 'Omnichannel calling & agent collaboration',
     feature3: 'Customer & ticket integrated operations',
     welcome: 'Welcome Back',
-    onlineStatus: 'Call center online',
-    heroTitle: 'Call Center Management System',
+    onlineStatus: 'Intelligent service online',
+    heroTitle: 'Intelligent Customer Service',
     heroPart1: 'Agent Collaboration',
     heroPart2: 'Intelligent Voice',
     heroPart3: 'Customer Operations',

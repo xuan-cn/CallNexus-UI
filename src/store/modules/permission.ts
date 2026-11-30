@@ -9,6 +9,7 @@ import ParentView from '@/components/ParentView/index.vue';
 import InnerLink from '@/layout/components/InnerLink/index.vue';
 import { ref } from 'vue';
 import { createCustomNameComponent } from '@/utils/createCustomNameComponent';
+import { filterSidebarMenus } from '@/utils/callcenter/sidebarMenuFilter';
 
 // 匹配views里面所有的.vue文件
 const modules = import.meta.glob('./../../views/**/*.vue');
@@ -37,13 +38,14 @@ export const usePermissionStore = defineStore('permission', () => {
     routes.value = constantRoutes.concat(newRoutes);
   };
   const setDefaultRoutes = (routes: RouteRecordRaw[]): void => {
-    defaultRoutes.value = constantRoutes.concat(routes);
+    defaultRoutes.value = routes;
   };
   const setTopbarRoutes = (routes: RouteRecordRaw[]): void => {
     topbarRouters.value = routes;
   };
   const setSidebarRouters = (routes: RouteRecordRaw[]): void => {
-    sidebarRouters.value = routes;
+    // 所有写入侧栏的入口都走过滤，避免 TopNav/Settings 又把全量菜单加回来
+    sidebarRouters.value = filterSidebarMenus(routes);
   };
   const generateRoutes = async (): Promise<RouteRecordRaw[]> => {
     const res = await getRouters();
@@ -60,8 +62,8 @@ export const usePermissionStore = defineStore('permission', () => {
     });
     setRoutes(rewriteRoutes);
     setSidebarRouters(constantRoutes.concat(sidebarRoutes));
-    setDefaultRoutes(sidebarRoutes);
-    setTopbarRoutes(defaultRoutes);
+    setDefaultRoutes(filterSidebarMenus(sidebarRoutes));
+    setTopbarRoutes(filterSidebarMenus(defaultRoutes));
     // 路由name重复检查
     duplicateRouteChecker(asyncRoutes, sidebarRoutes);
     return new Promise<RouteRecordRaw[]>((resolve) => resolve(rewriteRoutes));

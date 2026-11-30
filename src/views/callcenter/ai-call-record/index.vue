@@ -58,7 +58,7 @@
               <span>{{ durationLabel(record.durationSeconds) }}</span>
             </div>
           </button>
-          <el-empty v-if="!records.length && !loading" description="暂无 AI 通话记录" :image-size="72" />
+          <el-empty v-if="!records.length && !loading" description="暂无智能体 通话记录" :image-size="72" />
         </div>
         <pagination
           v-show="total > 0"
@@ -102,7 +102,7 @@
           </div>
         </template>
         <div v-else class="conversation-empty">
-          <el-empty description="请选择左侧 AI 通话记录" :image-size="88" />
+          <el-empty description="请选择左侧智能体 通话记录" :image-size="88" />
         </div>
       </el-card>
     </div>
@@ -154,8 +154,8 @@ const normalizeTranscript = (res: any): AiCallTranscriptVO | undefined => {
 const transcriptLabel = (value?: string) => ({ PROCESSING: '转写中', SUCCESS: '已转写', FAILED: '失败' })[value || ''] || '未转写';
 const transcriptType = (value?: string) => ({ PROCESSING: 'warning', SUCCESS: 'success', FAILED: 'danger' })[value || ''] as any;
 const speakerLabel = (value?: string) =>
-  ({ CUSTOMER: '客户', AGENT: '坐席', AI: 'AI', SYSTEM: '系统', UNKNOWN: '未知' })[value || 'UNKNOWN'] || value || '-';
-const speakerInitial = (value?: string) => ({ CUSTOMER: '客', AGENT: '席', AI: 'AI', SYSTEM: '系', UNKNOWN: '?' })[value || 'UNKNOWN'] || '?';
+  ({ CUSTOMER: '客户', AGENT: '坐席', AI: '智能体', SYSTEM: '系统', UNKNOWN: '未知' })[value || 'UNKNOWN'] || value || '-';
+const speakerInitial = (value?: string) => ({ CUSTOMER: '客', AGENT: '席', AI: '智', SYSTEM: '系', UNKNOWN: '?' })[value || 'UNKNOWN'] || '?';
 const speakerClass = (value?: string) =>
   ({ CUSTOMER: 'is-customer', AGENT: 'is-agent', AI: 'is-ai', SYSTEM: 'is-system', UNKNOWN: 'is-unknown' })[value || 'UNKNOWN'] || 'is-unknown';
 const durationLabel = (seconds?: number) => {

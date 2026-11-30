@@ -3,7 +3,7 @@
     <el-card shadow="never">
       <div class="page-header">
         <div>
-          <p>配置 AI 助手的多轮对话、意图分支和业务动作。已发布版本不会被草稿修改影响。</p>
+          <p>配置智能体的多轮对话、意图分支和业务动作。已发布版本不会被草稿修改影响。</p>
         </div>
         <el-button v-hasPermi="['callcenter:ai-workflow:create']" type="primary" icon="Plus" @click="openForm()">新增编排</el-button>
       </div>
@@ -18,7 +18,7 @@
       />
     </el-card>
 
-    <el-dialog v-model="formVisible" :title="formId ? '修改 AI 编排' : '新增 AI 编排'" width="640px" destroy-on-close>
+    <el-dialog v-model="formVisible" :title="formId ? '修改智能体编排' : '新增智能体编排'" width="640px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <AutoInternalCode v-model="form.workflowCode" prefix="aiflow" />
         <el-form-item label="编排名称" prop="workflowName"><el-input v-model="form.workflowName" /></el-form-item>
@@ -126,9 +126,9 @@
           <el-select v-model="fallbackPolicy.fallbackMode" style="width: 100%">
             <el-option label="按原方式走未命中连线" value="EDGE" />
             <el-option label="回复固定话术并重新询问" value="FIXED_RETRY" />
-            <el-option label="AI 回答后重新询问" value="AI_RETRY" />
+            <el-option label="智能体回答后重新询问" value="AI_RETRY" />
             <el-option label="回复固定话术后继续流程" value="FIXED_CONTINUE" />
-            <el-option label="AI 回答后继续流程" value="AI_CONTINUE" />
+            <el-option label="智能体回答后继续流程" value="AI_CONTINUE" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="['FIXED_RETRY', 'FIXED_CONTINUE'].includes(fallbackPolicy.fallbackMode)" label="回复话术">
@@ -139,12 +139,12 @@
             placeholder="例如：抱歉，我没有听清。请问您是否需要办理这项业务？"
           />
         </el-form-item>
-        <el-form-item v-if="['AI_RETRY', 'AI_CONTINUE'].includes(fallbackPolicy.fallbackMode)" label="AI 回答要求">
+        <el-form-item v-if="['AI_RETRY', 'AI_CONTINUE'].includes(fallbackPolicy.fallbackMode)" label="智能体回答要求">
           <el-input
             v-model="fallbackPolicy.fallbackPrompt"
             type="textarea"
             :rows="4"
-            placeholder="可留空，系统会要求 AI 简短回答并按当前策略继续。"
+            placeholder="可留空，系统会要求智能体简短回答并按当前策略继续。"
           />
         </el-form-item>
         <template v-if="['FIXED_RETRY', 'AI_RETRY'].includes(fallbackPolicy.fallbackMode)">
@@ -158,7 +158,7 @@
               <el-option label="直接转技能组" value="TRANSFER_QUEUE" />
               <el-option label="直接转分机" value="TRANSFER_EXTENSION" />
               <el-option label="直接挂机" value="HANGUP" />
-              <el-option label="结束编排并返回普通 AI 对话" value="END" />
+              <el-option label="结束编排并返回普通智能体对话" value="END" />
             </el-select>
           </el-form-item>
           <el-alert
@@ -283,7 +283,7 @@
       <p>请勾选需要切换的助手及场景。不勾选时只发布新版本，不切换任何助手。</p>
       <el-table :data="rollbackBindings" row-key="id" @selection-change="setRollbackSelection">
         <el-table-column type="selection" width="50" />
-        <el-table-column label="AI 助手">
+        <el-table-column label="智能体">
           <template #default="{ row }">{{ row.agentName || row.aiAgentId }}</template>
         </el-table-column>
         <el-table-column label="场景">
@@ -496,7 +496,7 @@ const toggleEnabled = async (row: AiWorkflowVO) => {
   await load();
 };
 const remove = async (row: AiWorkflowVO) => {
-  await proxy?.$modal.confirm(`确认删除 AI 编排“${row.workflowName}”吗？`);
+  await proxy?.$modal.confirm(`确认删除智能体编排“${row.workflowName}”吗？`);
   await deleteAiWorkflow(row.id);
   proxy?.$modal.msgSuccess('删除成功');
   await load();

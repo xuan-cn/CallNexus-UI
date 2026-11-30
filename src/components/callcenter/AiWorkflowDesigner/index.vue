@@ -185,7 +185,7 @@
           class="property-alert"
           type="warning"
           :closable="false"
-          title="只会写回这里勾选的字段。手机号和附件不允许由 AI 自动修改。"
+          title="只会写回这里勾选的字段。手机号和附件不允许由智能体自动修改。"
         />
         <el-alert
           v-if="selectedNode.type === 'INTENT_ROUTE' && String(selectedNode.config.fallbackMode || 'EDGE') === 'INHERIT'"

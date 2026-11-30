@@ -246,7 +246,7 @@
                   {{ transcriptStreamActive ? (transcriptStreamConnected ? '实时接收中' : '实时连接中') : '实时未连接' }}
                 </el-tag>
               </div>
-              <span>按说话人展示客户、坐席和 AI 的对话内容；无法识别来源时显示为未知。</span>
+              <span>按说话人展示客户、坐席和智能体的对话内容；无法识别来源时显示为未知。</span>
             </div>
             <el-button type="primary" :loading="transcriptLoading" :disabled="!detail.recordingUrl" @click="handleTranscribe">
               {{ transcript?.status === 'SUCCESS' ? '重新转写' : '开始转写' }}
@@ -481,7 +481,8 @@
 <script setup name="CallRecord" lang="ts">
 import { downloadCallRecording, getCallRecord, listCallRecords } from '@/api/callcenter/call-record';
 import { hangupCauseLabel } from '@/api/callcenter/call-record/display';
-import { getCallTranscript, streamCallTranscript, transcribeCallRecording } from '@/api/callcenter/ai-speech';
+import { getCallTranscript, getCallTranscriptByBusinessCallId, streamCallTranscript, transcribeCallRecording } from '@/api/callcenter/ai-speech';
+import { sortTranscriptSegments } from '@/utils/callcenter/transcriptSort';
 import { AiCallTranscriptSegmentVO, AiCallTranscriptStreamEvent, AiCallTranscriptVO } from '@/api/callcenter/ai-speech/types';
 import { mergeConsecutiveAiSegments } from '@/utils/callcenter/transcript';
 import { handleVoiceMailMessage } from '@/api/callcenter/voicemail';
@@ -515,15 +516,6 @@ const normalizeTranscriptResponse = (response: any): AiCallTranscriptVO | undefi
     segments: Array.isArray(data.segments) ? data.segments : []
   };
 };
-const sortTranscriptSegments = (segments: AiCallTranscriptSegmentVO[]) =>
-  [...segments].sort((left, right) => {
-    const leftStart = left.startMs ?? Number.MAX_SAFE_INTEGER;
-    const rightStart = right.startMs ?? Number.MAX_SAFE_INTEGER;
-    if (leftStart !== rightStart) {
-      return leftStart - rightStart;
-    }
-    return (left.sentenceIndex ?? 0) - (right.sentenceIndex ?? 0);
-  });
 const transcriptSegments = computed<AiCallTranscriptSegmentVO[]>(() => {
   const current = transcript.value;
   const segments =
@@ -625,8 +617,8 @@ const voicemailStatusLabel = (value?: string) =>
   ({ UNHANDLED: '未处理', HANDLED: '已处理', INVALID: '无效留言' })[value || 'UNHANDLED'] || value || '-';
 const voicemailStatusTag = (value?: string) => ({ UNHANDLED: 'warning', HANDLED: 'success', INVALID: 'info' })[value || 'UNHANDLED'] as any;
 const speakerLabel = (value?: string) =>
-  ({ CUSTOMER: '客户', AGENT: '坐席', AI: 'AI', SYSTEM: '系统', UNKNOWN: '未知' })[value || 'UNKNOWN'] || value || '-';
-const speakerInitial = (value?: string) => ({ CUSTOMER: '客', AGENT: '席', AI: 'AI', SYSTEM: '系', UNKNOWN: '?' })[value || 'UNKNOWN'] || '?';
+  ({ CUSTOMER: '客户', AGENT: '坐席', AI: '智能体', SYSTEM: '系统', UNKNOWN: '未知' })[value || 'UNKNOWN'] || value || '-';
+const speakerInitial = (value?: string) => ({ CUSTOMER: '客', AGENT: '席', AI: '智', SYSTEM: '系', UNKNOWN: '?' })[value || 'UNKNOWN'] || '?';
 const speakerClass = (value?: string) =>
   ({ CUSTOMER: 'is-customer', AGENT: 'is-agent', AI: 'is-ai', SYSTEM: 'is-system', UNKNOWN: 'is-unknown' })[value || 'UNKNOWN'] || 'is-unknown';
 const transcriptSegmentKey = (segment: AiCallTranscriptSegmentVO) =>
@@ -872,19 +864,26 @@ const loadDetail = async (id: string | number) => {
 };
 const loadTranscript = async (id: string | number) => {
   try {
-    const res = await getCallTranscript(id);
-    const loaded = normalizeTranscriptResponse(res);
+    const businessCallId = String(detail.value?.businessCallId || '').trim();
+    let loaded = businessCallId
+      ? normalizeTranscriptResponse(await getCallTranscriptByBusinessCallId(businessCallId).catch(() => null as any))
+      : undefined;
+    if (!loaded?.segments?.length) {
+      loaded = normalizeTranscriptResponse(await getCallTranscript(id));
+    }
     if (!loaded) return;
     const current = transcript.value;
+    const sorted = sortTranscriptSegments(loaded.segments || []);
     if (!current || String(current.callSessionId) !== String(id)) {
       transcript.value = {
         ...loaded,
-        fullText: buildTranscriptFullText(loaded.segments || []) || loaded.fullText
+        segments: sorted,
+        fullText: buildTranscriptFullText(sorted) || loaded.fullText
       };
       return;
     }
     const segments = new Map<string, AiCallTranscriptSegmentVO>();
-    for (const segment of loaded.segments || []) segments.set(transcriptSegmentKey(segment), segment);
+    for (const segment of sorted) segments.set(transcriptSegmentKey(segment), segment);
     for (const segment of current.segments || []) segments.set(transcriptSegmentKey(segment), segment);
     const mergedSegments = sortTranscriptSegments([...segments.values()]);
     transcript.value = { ...loaded, fullText: buildTranscriptFullText(mergedSegments) || loaded.fullText, segments: mergedSegments };

@@ -172,16 +172,8 @@ const rejectCall = () => {
   incomingCall.value = false;
   ElMessage.info('已拒接来电');
 };
-const simulateIncomingCall = () => {
-  if (callActive.value || incomingCall.value) return;
-  incomingCall.value = true;
-  incomingNumber.value = '138' + Math.floor(Math.random() * 100000000).toString().padStart(8, '0');
-  panelOpen.value = false;
-  ElMessage.info('模拟来电：' + incomingNumber.value);
-};
-
 // 暴露方法供外部调用
-defineExpose({ simulateIncomingCall, acceptCall, rejectCall });
+defineExpose({ acceptCall, rejectCall });
 onBeforeUnmount(() => callTimer && clearInterval(callTimer));
 </script>
 

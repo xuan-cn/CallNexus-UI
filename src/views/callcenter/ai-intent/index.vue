@@ -206,7 +206,7 @@
             collapse-tags
             collapse-tags-tooltip
             style="width: 100%"
-            placeholder="选择需要识别该意图的 AI 助手"
+            placeholder="选择需要识别该意图的智能体"
             ><el-option v-for="agent in agents" :key="agent.id" :label="agent.agentName" :value="agent.id" /></el-select
         ></el-form-item>
         <el-row :gutter="18"
@@ -312,7 +312,7 @@
     <el-dialog v-model="testVisible" title="意图识别测试" width="780px" destroy-on-close>
       <el-alert title="测试只进行本地向量识别和诊断，不会执行转接、挂机等真实动作。" type="warning" :closable="false" class="mb-4" />
       <el-form label-width="100px"
-        ><el-form-item label="AI 助手"
+        ><el-form-item label="智能体"
           ><el-select v-model="testAgentId" style="width: 100%"
             ><el-option v-for="agent in agents" :key="agent.id" :label="agent.agentName" :value="agent.id" /></el-select></el-form-item
         ><el-form-item label="识别范围"

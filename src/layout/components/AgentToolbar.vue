@@ -1398,23 +1398,6 @@ const openScreenPopOnce = (callId: string) => {
   openScreenPop();
 };
 
-const simulateIncomingCall = () => {
-  if (callActive.value || incomingCall.value) {
-    openScreenPop();
-    return;
-  }
-  const mockNumber = `138${Math.floor(Math.random() * 100000000)
-    .toString()
-    .padStart(8, '0')}`;
-  showIncomingCall({
-    businessCallId: `sim-${Date.now()}`,
-    callerNumber: mockNumber,
-    callerProvince: '模拟',
-    callerCity: '来电'
-  });
-  ElMessage.info(`模拟来电：${mockNumber}`);
-};
-
 const handleTriggerClick = () => {
   if (suppressTriggerClick) return;
   void unlockRingAudio();
@@ -1841,7 +1824,6 @@ const workspaceContext = computed(() => ({
 }));
 
 defineExpose({
-  simulateIncomingCall,
   openScreenPop,
   workspaceContext
 });

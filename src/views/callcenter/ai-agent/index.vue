@@ -1,7 +1,7 @@
 <template>
   <div class="p-2">
     <el-card shadow="never"
-      ><div class="mb-3"><el-button type="primary" plain icon="Plus" @click="edit()">新增 AI 助手</el-button></div>
+      ><div class="mb-3"><el-button type="primary" plain icon="Plus" @click="edit()">新增智能体</el-button></div>
       <el-table :data="agents"
         ><el-table-column
           label="名称"
@@ -33,7 +33,7 @@
         ></el-table
       >
     </el-card>
-    <el-drawer v-model="drawer" :title="form.id ? '修改 AI 助手' : '新增 AI 助手'" size="1080px" class="ai-agent-edit-drawer" destroy-on-close>
+    <el-drawer v-model="drawer" :title="form.id ? '修改智能体' : '新增智能体'" size="1080px" class="ai-agent-edit-drawer" destroy-on-close>
       <el-form :model="form" label-width="120px" class="agent-edit-form">
         <el-tabs v-model="activeTab" class="agent-config-tabs">
           <el-tab-pane label="基础信息" name="basic">
@@ -51,7 +51,7 @@
               <div class="edit-section-title">状态与用途</div>
               <el-form-item label="系统内部助手">
                 <div class="switch-block">
-                  <el-switch v-model="form.systemAssistant" active-text="用于系统顶部 AI 助手" />
+                  <el-switch v-model="form.systemAssistant" active-text="用于系统顶部智能体" />
                   <p class="field-hint">每个租户只能指定一个；IVR 等业务助手不需要开启。</p>
                 </div>
               </el-form-item>
@@ -71,7 +71,7 @@
                 <el-input v-model="form.systemPrompt" type="textarea" :rows="10" />
               </el-form-item>
               <el-form-item label="开场白">
-                <el-input v-model="form.welcomeMessage" type="textarea" :rows="4" placeholder="创建新对话时，作为 AI 的第一条消息" />
+                <el-input v-model="form.welcomeMessage" type="textarea" :rows="4" placeholder="创建新对话时，作为智能体的第一条消息" />
                 <p class="field-hint">留空时不播放开场白，接通后直接等待客户说话。</p>
               </el-form-item>
             </section>
@@ -176,14 +176,14 @@
                   placeholder="ws://<callnexus-host>:8080/api/internal/ai/realtime/tts-stream（留空使用系统默认）"
                   maxlength="256"
                 />
-                <p class="field-hint">仅对话 AI 通话（callnexussynth 插件）生效；HTTP 兼容所有现网插件，WS 需要插件按新协议改造。</p>
+                <p class="field-hint">仅对话智能体 通话（callnexussynth 插件）生效；HTTP 兼容所有现网插件，WS 需要插件按新协议改造。</p>
               </el-form-item>
             </section>
             <section class="edit-section">
               <div class="edit-section-title">打断策略</div>
               <el-form-item label="语音打断">
                 <div class="barge-in-setting">
-                  <el-switch v-model="form.bargeInEnabled" active-text="允许用户在 AI 播报时插话" />
+                  <el-switch v-model="form.bargeInEnabled" active-text="允许用户在智能体播报时插话" />
                   <p class="field-hint">开启后播放与 ASR 并行；可选择立即停止回答，或先播放控场话术再恢复原回答。</p>
                 </div>
               </el-form-item>
@@ -266,8 +266,8 @@
             </section>
           </el-tab-pane>
 
-          <el-tab-pane label="AI编排" name="workflow">
-            <el-alert v-if="!form.id" type="info" :closable="false" title="请先保存 AI 助手，再绑定已发布的 AI 编排。" />
+          <el-tab-pane label="智能体编排" name="workflow">
+            <el-alert v-if="!form.id" type="info" :closable="false" title="请先保存智能体，再绑定已发布的智能体编排。" />
             <template v-else>
               <section class="edit-section">
                 <div class="edit-section-title">场景编排</div>
@@ -275,7 +275,7 @@
                   class="mb-4"
                   type="info"
                   :closable="false"
-                  title="IVR 和自动外呼仍选择 AI 助手；进入 AI 后按场景启动这里绑定的编排。未绑定时继续使用普通 AI 对话。"
+                  title="IVR 和自动外呼仍选择智能体；进入智能体后按场景启动这里绑定的编排。未绑定时继续使用普通智能体对话。"
                 />
                 <div v-for="scene in workflowScenes" :key="scene.value" class="workflow-binding-row">
                   <div class="workflow-scene">
@@ -286,7 +286,7 @@
                     v-model="workflowBindingForms[scene.value].workflowVersionId"
                     clearable
                     filterable
-                    placeholder="使用普通 AI 对话"
+                    placeholder="使用普通智能体对话"
                     style="min-width: 280px"
                   >
                     <el-option
@@ -310,8 +310,8 @@
             </template>
           </el-tab-pane>
 
-          <el-tab-pane label="AI 总结" name="assist">
-            <el-alert v-if="!form.id" type="info" :closable="false" title="请先保存 AI 助手，再配置客户通话总结、自动工单和业务提示词。" />
+          <el-tab-pane label="智能体总结" name="assist">
+            <el-alert v-if="!form.id" type="info" :closable="false" title="请先保存智能体，再配置客户通话总结、自动工单和业务提示词。" />
             <template v-else>
               <section class="edit-section">
                 <div class="edit-section-title">坐席工作台能力</div>
@@ -325,7 +325,7 @@
                   <div class="customer-summary-heading">
                     <div class="customer-summary-description">
                       <span>客户通话总结</span>
-                      <small>坐席点击“AI 总结到客户字段”后，将当前人工通话的对话摘要写入指定客户文本字段。</small>
+                      <small>坐席点击“智能体总结到客户字段”后，将当前人工通话的对话摘要写入指定客户文本字段。</small>
                     </div>
                     <el-switch
                       v-model="ticketPolicy.customerSummaryEnabled"
@@ -458,7 +458,7 @@
                     ></el-col>
                   </template>
                 </el-row>
-                <div class="section-actions"><el-button type="primary" :loading="ticketSaving" @click="saveTicketPolicy">保存 AI 总结配置</el-button></div>
+                <div class="section-actions"><el-button type="primary" :loading="ticketSaving" @click="saveTicketPolicy">保存智能体总结配置</el-button></div>
               </section>
 
               <section class="edit-section">
@@ -608,7 +608,7 @@ type BindingScene = Exclude<AiWorkflowScene, 'COMMON'>;
 const workflowOptions = ref<AiWorkflowVO[]>([]);
 const workflowBindingSaving = ref<BindingScene>();
 const workflowScenes: Array<{ label: string; value: BindingScene; description: string }> = [
-  { label: '呼入语音', value: 'VOICE_INBOUND', description: 'DID/IVR 进入 AI 助手时使用' },
+  { label: '呼入语音', value: 'VOICE_INBOUND', description: 'DID/IVR 进入智能体时使用' },
   { label: '外呼语音', value: 'VOICE_OUTBOUND', description: '自动外呼客户接听后使用' },
   { label: '在线客服', value: 'ONLINE_CHAT', description: 'AI 在线接待会话使用' }
 ];
@@ -665,8 +665,8 @@ const handleCustomerSummaryTemplateChange = () => {
   }
 };
 const promptVariableDescriptions: Record<string, string> = {
-  agentName: '当前 AI 助手名称，例如“售后服务助手”。',
-  conversation: '本次通话的完整转写对话，包含客户与 AI 的发言。',
+  agentName: '当前智能体名称，例如“售后服务助手”。',
+  conversation: '本次通话的完整转写对话，包含客户与智能体的发言。',
   intent: '本次识别到的业务意图，例如“申请退款”或“产品咨询”。',
   customerProfile: '系统中已有的客户姓名、电话、客户类型及自定义资料。',
   ticketTemplateSchema: '所选工单模板的字段编码、名称、类型、选项及必填规则。',
@@ -674,7 +674,7 @@ const promptVariableDescriptions: Record<string, string> = {
   callContext: '通话 ID、呼入呼出方向、号码、时间、时长、线路及转人工情况。'
 };
 const controlTextVariables = [
-  { value: 'agent.name', description: '当前 AI 助手名称' },
+  { value: 'agent.name', description: '当前智能体名称' },
   { value: 'customer.name', description: '客户姓名' },
   { value: 'customer.salutation', description: '根据客户姓名和性别生成的称呼，例如张先生' },
   { value: 'customer.phone', description: '客户电话号码' },
@@ -686,14 +686,14 @@ const defaults = (): AiAgentForm => ({
   agentName: '',
   description: '',
   chatModelId: '',
-  systemPrompt: `你是 CallNexus AI助手。请依据知识库准确回答，不要编造。
+  systemPrompt: `你是 CallNexus智能体。请依据知识库准确回答，不要编造。
 工作规则：
 1. 优先根据系统提供的知识库内容回答。
 2. 先归纳知识内容再回答用户问题，不要展示归纳或思考过程。
 3. 直接回答，不要出现“根据知识库回答”等字眼。
 4. 知识库中没有时，友善地回答用户问题，不要体现任何知识库字眼。
 5. 纯文本输出，不要使用 Markdown、加粗、列表符号。`,
-  welcomeMessage: '您好，我是 CallNexus AI 助手，请问有什么可以帮您？',
+  welcomeMessage: '您好，我是 CallNexus智能体，请问有什么可以帮您？',
   retrievalMode: 'RAG',
   retrievalFailurePolicy: 'FALLBACK_MODEL',
   faqLearningEnabled: false,
@@ -780,7 +780,7 @@ const saveWorkflowBinding = async (scene: BindingScene) => {
     const binding = workflowBindingForms[scene];
     if (binding.workflowVersionId) await saveAiAgentWorkflowBinding(form.value.id, binding);
     else await deleteAiAgentWorkflowBinding(form.value.id, scene);
-    proxy?.$modal.msgSuccess(binding.workflowVersionId ? 'AI 编排绑定已保存' : '已恢复普通 AI 对话');
+    proxy?.$modal.msgSuccess(binding.workflowVersionId ? '智能体编排绑定已保存' : '已恢复普通智能体对话');
     await loadWorkflowBindings(form.value.id);
   } finally {
     workflowBindingSaving.value = undefined;
@@ -809,7 +809,7 @@ const saveTicketPolicy = async () => {
   try {
     const { id, aiAgentId, activePromptVersionId, version, ...payload } = ticketPolicy.value;
     await saveAiTicketPolicy(form.value.id, payload);
-    proxy?.$modal.msgSuccess('AI 总结配置已保存');
+    proxy?.$modal.msgSuccess('智能体总结配置已保存');
     await loadTicketConfiguration(form.value.id);
   } finally {
     ticketSaving.value = false;

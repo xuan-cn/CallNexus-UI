@@ -1,481 +1,501 @@
-﻿<template>
-  <div class="incoming-screen-pop incoming-call-workspace" :class="{ 'customer-view-mode': props.customerView }">
-    <header v-if="!props.customerView" class="workspace-header">
-      <div class="pop-header">
-        <div class="pop-header-main">
-          <span class="pop-badge" :class="callTone">{{ callStatusText }}</span>
-          <span class="pop-phone">{{ phone || '未知号码' }}</span>
-          <span v-if="numberLocation" class="pop-location">{{ numberLocation }}</span>
-          <span v-if="durationText" class="pop-duration">{{ durationText }}</span>
-        </div>
-      </div>
-      <el-button plain @click="handleClosed">返回</el-button>
-    </header>
-
-    <div v-loading="booting" class="pop-body" :class="{ 'without-assist': !showAssist }">
-      <aside v-if="showAssist" class="pop-side">
-        <AgentAssistPanel class="screen-assist-panel" :business-call-id="props.callId" />
-      </aside>
-
+<template>
+  <div
+    class="incoming-screen-pop incoming-call-workspace operator-flow"
+    :class="{ 'customer-view-mode': props.customerView }"
+  >
+    <div v-loading="booting" class="pop-body without-assist">
       <section class="pop-main">
-        <div class="customer-hero">
-          <div class="hero-top">
-            <div class="hero-identity">
-              <div class="avatar">{{ avatarText }}</div>
-              <div class="hero-copy">
-                <div class="hero-name-row">
-                  <button v-if="!editingName" type="button" class="hero-name-display" @click="startEditName">
-                    <strong :class="{ placeholder: !customerName.trim() }">{{ customerName.trim() || '未命名客户' }}</strong>
-                    <el-icon><EditPen /></el-icon>
-                  </button>
+        <!-- 单一客户条：通话状态 + 客户操作 -->
+        <section class="customer-bar">
+          <div class="bar-row bar-row-customer">
+            <div class="bar-identity">
+              <span class="pop-badge" :class="callTone">{{ callStatusText }}</span>
+              <button v-if="!editingName" type="button" class="hero-name-display" @click="startEditName">
+                <strong :class="{ placeholder: !customerName.trim() }">{{ customerName.trim() || '未命名客户' }}</strong>
+                <el-icon><EditPen /></el-icon>
+              </button>
+              <el-input
+                v-else
+                ref="nameInputRef"
+                v-model="customerName"
+                class="name-input"
+                size="small"
+                placeholder="客户姓名"
+                maxlength="64"
+                @blur="editingName = false"
+                @keyup.enter="editingName = false"
+              />
+              <el-tag size="small" :type="assignmentTone" effect="plain">{{ assignmentLabel }}</el-tag>
+              <span class="bar-phone">{{ phone || (props.callId ? '未知号码' : '待输入号码') }}</span>
+              <span v-if="numberLocationText" class="bar-meta">{{ numberLocationText }}</span>
+              <span v-if="durationText" class="bar-meta">{{ durationText }}</span>
+              <span v-if="intake.callSource && intake.callSource !== 'USER'" class="bar-meta">{{ formatCallSource(intake.callSource) }}</span>
+              <span v-if="handoff?.forceHuman" class="force-tag">强制人工</span>
+              <span class="bar-stats">
+                <button type="button" class="meta-jump" @click="jumpHistory('calls')">通{{ callTotal }}</button>
+                <button type="button" class="meta-jump" @click="jumpHistory('tickets')">单{{ ticketTotal }}</button>
+                <button type="button" class="meta-jump" @click="jumpHistory('followUps')">跟{{ followUpTotal }}</button>
+              </span>
+            </div>
+            <div class="bar-actions">
+              <template v-if="!props.customerView && isIdlePreview">
+                <el-input
+                  v-model="previewPhone"
+                  clearable
+                  maxlength="20"
+                  size="small"
+                  class="header-preview-phone"
+                  placeholder="预览手机号"
+                  @keyup.enter="applyPreviewPhone"
+                />
+                <el-button size="small" type="primary" :disabled="!previewPhone.trim()" @click="applyPreviewPhone">预览</el-button>
+              </template>
+              <button type="button" class="soft-toggle" @click="jumpHistory('users')">查用户</button>
+              <button type="button" class="soft-toggle" @click="jumpHistory('water')">缴费/停水</button>
+              <el-button size="small" :disabled="!phone" @click="copyPhone">复制</el-button>
+              <el-button size="small" v-hasPermi="['callcenter:customer:sms']" :disabled="!customer?.id" @click="smsVisible = true">短信</el-button>
+              <el-button size="small" :disabled="!phone" @click="dialCustomer">外呼</el-button>
+              <el-button size="small" type="primary" :loading="savingCustomer" @click="saveCustomerInfo">保存</el-button>
+              <el-button v-if="!props.customerView" size="small" plain @click="handleClosed">返回</el-button>
+            </div>
+          </div>
+          <div
+            v-if="showHandoffCard || outageHint"
+            class="bar-handoff"
+            :class="{ critical: handoff?.forceHuman }"
+          >
+            <strong v-if="showHandoffCard">{{ handoff?.fromAiTransfer ? '转人工' : '来电要点' }}</strong>
+            <span v-if="handoff?.summary || handoff?.transferReason">{{ handoff?.summary || handoff?.transferReason }}</span>
+            <span v-else-if="outageHint" class="warn">{{ outageHint }}</span>
+            <span v-if="handoff?.hasAiConversation" class="muted">智能体 {{ handoff?.conversationTurns || 0 }} 句</span>
+          </div>
+        </section>
+
+        <!-- 左：认户+工单  右：坐席辅助 -->
+        <div class="work-dual">
+        <section class="dual-pane pane-ticket intake-panel">
+          <div class="section-head">
+            <div class="section-title">
+              <strong>业务受理</strong>
+            </div>
+            <div class="ticket-section-actions">
+              <el-button
+                v-if="showAssist"
+                size="small"
+                type="primary"
+                plain
+                :loading="generatingTicketDraft"
+                :disabled="!props.callId"
+                @click="generateTicketDraft"
+              >
+               智能体填单
+              </el-button>
+              <el-select
+                v-model="ticketTemplateId"
+                clearable
+                placeholder="模板"
+                class="template-select"
+                size="small"
+                :title="selectedTicketTemplate?.templateName || '工单模板'"
+              >
+                <el-option
+                  v-for="item in ticketTemplates"
+                  :key="String(item.id)"
+                  :label="item.templateName"
+                  :value="item.id"
+                  :disabled="!item.enabled"
+                />
+              </el-select>
+            </div>
+          </div>
+
+          <div class="ticket-account">
+            <WaterAccountPanel
+              ref="waterPanelRef"
+              class="water-panel-embed compact-embed"
+              compact
+              :phone="phone"
+              @linked="onWaterLinked"
+            />
+          </div>
+
+          <div class="ticket-body">
+          <el-form label-position="right" label-width="80px" size="small" class="section-form dense-form intake-form">
+            <el-row :gutter="12">
+              <el-col :xs="24" :sm="12">
+                <el-form-item label="联系人">
+                  <el-input v-model="customerName" clearable placeholder="联系人" />
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :sm="12">
+                <el-form-item label="联系电话">
+                  <el-input v-model="phone" clearable placeholder="联系电话" />
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :sm="12">
+                <el-form-item label="工单来源" required>
+                  <el-select v-model="intake.callSource" style="width: 100%" @change="applySourceUrgency">
+                    <el-option label="用户来电" value="USER" />
+                    <el-option label="12345转办" value="GOV_12345" />
+                    <el-option label="媒体来电" value="MEDIA" />
+                    <el-option label="部门反馈" value="DEPT" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+
+              <el-col :xs="24" :sm="12">
+                <el-form-item label="所属区域" required>
+                  <el-select v-model="intake.region" filterable clearable allow-create style="width: 100%" placeholder="所属区域">
+                    <el-option v-for="item in regionOptions" :key="item" :label="item" :value="item" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :sm="12">
+                <el-form-item label="联系地址">
+                  <el-input v-model="intake.address" clearable placeholder="联系地址" />
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :sm="12">
+                <el-form-item label="小区名称">
+                  <el-input v-model="intake.communityName" clearable placeholder="小区名称" />
+                </el-form-item>
+              </el-col>
+
+              <el-col :xs="24" :sm="12">
+                <el-form-item label="工单类型" required>
+                  <el-select v-model="intake.bizCategory" filterable style="width: 100%" @change="onBizCategoryChange">
+                    <el-option v-for="item in bizCategoryOptions" :key="item" :label="item" :value="item" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :sm="12">
+                <el-form-item label="业务主题" required>
+                  <el-select v-model="intake.bizTopic" filterable clearable style="width: 100%" @change="onBizTopicChange">
+                    <el-option v-for="item in bizTopicOptions" :key="item" :label="item" :value="item" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="24">
+                <el-form-item label="问题描述" required>
                   <el-input
-                    v-else
-                    ref="nameInputRef"
-                    v-model="customerName"
-                    class="name-input"
-                    placeholder="输入客户姓名"
-                    maxlength="64"
-                    @blur="editingName = false"
-                    @keyup.enter="editingName = false"
+                    v-model="intake.callReason"
+                    type="textarea"
+                    :rows="2"
+                    maxlength="500"
+                    show-word-limit
+                    placeholder="简述客户诉求"
                   />
-                  <el-tag v-if="customer?.customerType" effect="plain" round>{{ customer.customerType }}</el-tag>
-                  <el-tag :type="assignmentTone" effect="plain" round>{{ assignmentLabel }}</el-tag>
-                </div>
-                <div class="hero-phone-row">
-                  <el-icon><Phone /></el-icon>
-                  <span>{{ phone || '-' }}</span>
-                  <span v-if="numberLocationText" class="hero-divider">·</span>
-                  <span v-if="numberLocationText" class="hero-meta-text">{{ numberLocationText }}</span>
-                  <span v-if="customer?.createTime" class="hero-divider">·</span>
-                  <span v-if="customer?.createTime" class="hero-meta-text">建档 {{ formatShortTime(customer.createTime) }}</span>
-                </div>
-              </div>
-            </div>
+                </el-form-item>
+              </el-col>
 
-            <div class="hero-actions">
-              <el-button v-if="props.customerView" plain @click="handleClosed">返回</el-button>
-              <el-button :disabled="!phone" @click="copyPhone">复制号码</el-button>
-              <el-button v-hasPermi="['callcenter:customer:sms']" :disabled="!customer?.id" @click="smsVisible = true">发送短信</el-button>
-              <el-button type="primary" plain :disabled="!phone" @click="dialCustomer">外呼</el-button>
-              <el-button type="primary" :loading="savingCustomer" @click="saveCustomerInfo">保存信息</el-button>
-            </div>
-          </div>
-
-          <div class="hero-bottom">
-            <div class="hero-stats">
-              <button type="button" class="hero-stat" @click="jumpHistory('calls')">
-                <strong>{{ callTotal }}</strong>
-                <span>通话</span>
-              </button>
-              <button type="button" class="hero-stat" @click="jumpHistory('tickets')">
-                <strong>{{ ticketTotal }}</strong>
-                <span>工单</span>
-              </button>
-              <button type="button" class="hero-stat" @click="jumpHistory('followUps')">
-                <strong>{{ followUpTotal }}</strong>
-                <span>跟进</span>
-              </button>
-            </div>
-          </div>
-
-          <div v-if="heroChips.length" class="hero-chips">
-            <span v-for="chip in heroChips" :key="chip" class="hero-chip">{{ chip }}</span>
-          </div>
-        </div>
-
-        <div class="workspace-stack">
-          <div class="workspace-primary">
-            <div class="section-block">
-              <div class="section-head">
-                <div class="section-title">
-                  <strong>客户信息</strong>
-                  <span>完善基础资料，便于后续跟进与外呼</span>
+              <el-col :span="24">
+                <div class="create-switch-row">
+                  <el-checkbox v-model="willCreateTicket" class="create-ticket-check">是否创建工单</el-checkbox>
                 </div>
-                <div class="section-head-actions">
-                  <el-button
-                    v-if="showAssist"
-                    type="primary"
-                    :loading="summarizingCustomer"
-                    :disabled="!props.callId"
-                    @click="summarizeCustomerToField"
-                  >
-                    AI 总结到客户字段
-                  </el-button>
-                  <el-select v-model="customerTemplateId" clearable placeholder="客户模板" class="template-select">
-                    <el-option
-                      v-for="item in customerTemplates"
-                      :key="String(item.id)"
-                      :label="item.templateName"
-                      :value="item.id"
-                      :disabled="!item.enabled"
-                    />
-                  </el-select>
-                </div>
-              </div>
-              <el-form label-position="top" class="section-form dense-form">
-                <el-row :gutter="12">
-                  <el-col :xs="24" :sm="12" :md="customerMetaSpan">
-                    <el-form-item label="联系电话" required>
-                      <el-input :model-value="phone" disabled />
-                    </el-form-item>
-                  </el-col>
-                  <el-col :xs="24" :sm="12" :md="customerMetaSpan">
-                    <el-form-item label="客户姓名">
-                      <el-input v-model="customerName" placeholder="可选" />
-                    </el-form-item>
-                  </el-col>
-                  <el-col
-                    v-for="item in customerFieldLayout"
-                    :key="`c-${item.field.fieldCode}`"
-                    :xs="24"
-                    :sm="item.span >= 16 ? 24 : 12"
-                    :md="item.span"
-                  >
-                    <el-form-item :label="item.field.fieldName" :required="item.field.required">
-                      <el-input
-                        v-if="item.field.fieldType === 'INPUT'"
-                        v-model="customerFormData[item.field.fieldCode]"
-                        :placeholder="item.field.placeholder"
-                      />
-                      <el-input
-                        v-else-if="item.field.fieldType === 'TEXTAREA'"
-                        v-model="customerFormData[item.field.fieldCode]"
-                        type="textarea"
-                        :rows="3"
-                        :placeholder="item.field.placeholder"
-                      />
-                      <el-input-number
-                        v-else-if="item.field.fieldType === 'NUMBER'"
-                        v-model="customerFormData[item.field.fieldCode]"
-                        style="width: 100%"
-                      />
-                      <file-upload
-                        v-else-if="item.field.fieldType === 'FILE'"
-                        v-model="customerFormData[item.field.fieldCode]"
-                        :limit="5"
-                        :file-size="20"
-                      />
-                      <el-date-picker
-                        v-else-if="item.field.fieldType === 'DATE' || item.field.fieldType === 'DATETIME'"
-                        v-model="customerFormData[item.field.fieldCode]"
-                        :type="item.field.fieldType === 'DATE' ? 'date' : 'datetime'"
-                        value-format="YYYY-MM-DD HH:mm:ss"
-                        style="width: 100%"
-                      />
-                      <el-radio-group
-                        v-else-if="item.field.fieldType === 'RADIO'"
-                        v-model="customerFormData[item.field.fieldCode]"
-                        class="wrap-options"
-                      >
-                        <el-radio v-for="option in item.field.options" :key="option.value" :value="option.value">
-                          {{ option.label }}
-                        </el-radio>
-                      </el-radio-group>
-                      <el-checkbox-group
-                        v-else-if="item.field.fieldType === 'CHECKBOX'"
-                        v-model="customerFormData[item.field.fieldCode]"
-                        class="wrap-options"
-                      >
-                        <el-checkbox v-for="option in item.field.options" :key="option.value" :value="option.value">
-                          {{ option.label }}
-                        </el-checkbox>
-                      </el-checkbox-group>
-                      <el-select
-                        v-else
-                        v-model="customerFormData[item.field.fieldCode]"
-                        :multiple="item.field.fieldType === 'MULTI_SELECT'"
+              </el-col>
+
+              <template v-if="willCreateTicket">
+                <el-col :span="24">
+                  <el-form-item label="转办部门" required>
+                    <div class="dept-with-ai">
+                      <el-tree-select
+                        v-model="suggestedDeptCode"
+                        class="dept-select"
+                        :data="departmentTree"
+                        filterable
                         clearable
-                        style="width: 100%"
+                        check-strictly
+                        :render-after-expand="false"
+                        size="small"
+                        placeholder="转办部门"
+                        @change="onDeptChange"
+                      />
+                      <el-button size="small" plain :loading="suggestingDept" @click="() => applyAiDeptSuggestion()">
+                       智能体转办
+                      </el-button>
+                      <el-button
+                        v-if="deptReviewState === 'pending' && aiDeptSuggestion"
+                        size="small"
+                        type="primary"
+                        link
+                        @click="acceptAiDeptSuggestion"
                       >
-                        <el-option v-for="option in item.field.options" :key="option.value" :label="option.label" :value="option.value" />
-                      </el-select>
-                    </el-form-item>
-                  </el-col>
-                </el-row>
-              </el-form>
-              <div class="section-footer">
-                <span class="section-hint">修改后记得保存，姓名会同步到顶部资料卡</span>
-                <el-button type="primary" :loading="savingCustomer" @click="saveCustomerInfo">保存信息</el-button>
-              </div>
-            </div>
-
-            <div class="section-block ticket-section" :class="{ collapsed: !ticketSectionExpanded }">
-              <div class="section-head">
-                <div class="section-title">
-                  <strong>工单信息</strong>
-                  <span>{{ ticketSectionExpanded ? '填写后可提交或直接办结' : '点击展开快速建单' }}</span>
-                </div>
-                <div class="ticket-section-actions">
-                  <el-button
-                    v-if="ticketSectionExpanded && showAssist"
-                    type="primary"
-                    :loading="generatingTicketDraft"
-                    :disabled="!props.callId"
-                    @click="generateTicketDraft"
-                  >
-                    AI 自动填单
-                  </el-button>
-                  <el-select v-if="ticketSectionExpanded" v-model="ticketTemplateId" clearable placeholder="工单模板" class="template-select">
-                    <el-option
-                      v-for="item in ticketTemplates"
-                      :key="String(item.id)"
-                      :label="item.templateName"
-                      :value="item.id"
-                      :disabled="!item.enabled"
+                        采用 {{ aiDeptSuggestion.deptName }}
+                      </el-button>
+                      <span v-if="deptReviewState !== 'none'" class="dept-hint" :class="deptReviewClass">{{ deptReviewHint }}</span>
+                    </div>
+                  </el-form-item>
+                </el-col>
+                <el-col :xs="24" :sm="12">
+                  <el-form-item label="发单时间" required>
+                    <el-date-picker
+                      v-model="ticketDispatchAt"
+                      type="datetime"
+                      value-format="YYYY-MM-DD HH:mm:ss"
+                      format="YYYY-MM-DD HH:mm:ss"
+                      placeholder="发单时间"
+                      style="width: 100%"
                     />
-                  </el-select>
-                  <el-button link type="primary" @click="ticketSectionExpanded = !ticketSectionExpanded">
-                    {{ ticketSectionExpanded ? '收起' : '展开' }}
-                    <el-icon class="ticket-toggle-icon" :class="{ expanded: ticketSectionExpanded }"><ArrowDown /></el-icon>
-                  </el-button>
-                </div>
-              </div>
-              <el-collapse-transition>
-                <div v-show="ticketSectionExpanded">
-                  <el-form label-position="top" class="section-form dense-form">
-                    <el-row :gutter="12">
-                      <el-col :xs="24" :sm="12" :md="ticketMetaSpan">
-                        <el-form-item label="来电号码">
-                          <el-input :model-value="phone" disabled />
-                        </el-form-item>
-                      </el-col>
-                      <el-col :xs="24" :sm="12" :md="ticketMetaSpan">
-                        <el-form-item label="关联客户">
-                          <el-input
-                            :model-value="customer?.customerName || customerName || (customer?.id ? `客户#${customer.id}` : '保存后自动关联')"
-                            disabled
-                          />
-                        </el-form-item>
-                      </el-col>
-                      <el-col
-                        v-for="item in ticketFieldLayout"
-                        :key="`t-${item.field.fieldCode}`"
-                        :xs="24"
-                        :sm="item.span >= 16 ? 24 : 12"
-                        :md="item.span"
-                      >
-                        <el-form-item :label="item.field.fieldName" :required="item.field.required">
-                          <el-input
-                            v-if="item.field.fieldType === 'INPUT'"
-                            v-model="ticketFormData[item.field.fieldCode]"
-                            :placeholder="item.field.placeholder"
-                          />
-                          <el-input
-                            v-else-if="item.field.fieldType === 'TEXTAREA'"
-                            v-model="ticketFormData[item.field.fieldCode]"
-                            type="textarea"
-                            :rows="3"
-                            :placeholder="item.field.placeholder"
-                          />
-                          <el-input-number
-                            v-else-if="item.field.fieldType === 'NUMBER'"
-                            v-model="ticketFormData[item.field.fieldCode]"
-                            style="width: 100%"
-                          />
-                          <file-upload
-                            v-else-if="item.field.fieldType === 'FILE'"
-                            v-model="ticketFormData[item.field.fieldCode]"
-                            :limit="5"
-                            :file-size="20"
-                          />
-                          <el-date-picker
-                            v-else-if="item.field.fieldType === 'DATE' || item.field.fieldType === 'DATETIME'"
-                            v-model="ticketFormData[item.field.fieldCode]"
-                            :type="item.field.fieldType === 'DATE' ? 'date' : 'datetime'"
-                            value-format="YYYY-MM-DD HH:mm:ss"
-                            style="width: 100%"
-                          />
-                          <el-radio-group
-                            v-else-if="item.field.fieldType === 'RADIO'"
-                            v-model="ticketFormData[item.field.fieldCode]"
-                            class="wrap-options"
-                          >
-                            <el-radio v-for="option in item.field.options" :key="option.value" :value="option.value">
-                              {{ option.label }}
-                            </el-radio>
-                          </el-radio-group>
-                          <el-checkbox-group
-                            v-else-if="item.field.fieldType === 'CHECKBOX'"
-                            v-model="ticketFormData[item.field.fieldCode]"
-                            class="wrap-options"
-                          >
-                            <el-checkbox v-for="option in item.field.options" :key="option.value" :value="option.value">
-                              {{ option.label }}
-                            </el-checkbox>
-                          </el-checkbox-group>
-                          <el-select
-                            v-else
-                            v-model="ticketFormData[item.field.fieldCode]"
-                            :multiple="item.field.fieldType === 'MULTI_SELECT'"
-                            clearable
-                            style="width: 100%"
-                          >
-                            <el-option v-for="option in item.field.options" :key="option.value" :label="option.label" :value="option.value" />
-                          </el-select>
-                        </el-form-item>
-                      </el-col>
-                    </el-row>
-                  </el-form>
-                  <div class="ticket-submit-actions">
-                    <el-button type="success" :loading="savingTicket" @click="submitWorkOrder(false)">提交工单</el-button>
-                    <el-button type="warning" :loading="savingTicket" @click="submitWorkOrder(true)">直接办结</el-button>
-                  </div>
-                </div>
-              </el-collapse-transition>
-            </div>
+                  </el-form-item>
+                </el-col>
+                <el-col :xs="24" :sm="12">
+                  <el-form-item label="紧急程度" required :class="{ 'urgency-critical': isCriticalUrgency }">
+                    <el-radio-group v-model="intake.urgencyLevelId" size="small" class="urgency-radio">
+                      <el-radio-button v-for="level in waterUrgencyLevels" :key="String(level.id)" :value="level.id">
+                        {{ level.levelName }}
+                      </el-radio-button>
+                    </el-radio-group>
+                  </el-form-item>
+                </el-col>
+              </template>
+            </el-row>
+          </el-form>
           </div>
 
-          <section class="workspace-history history-block">
-            <div class="history-head">
-              <div class="section-title">
-                <strong>互动记录</strong>
-                <span>通话 {{ callTotal }} · 工单 {{ ticketTotal }} · 跟进 {{ followUpTotal }}</span>
-              </div>
-            </div>
-            <el-tabs v-model="historyTab" class="history-tabs">
-              <el-tab-pane name="calls">
-                <template #label>
-                  <span class="tab-label"
-                    >通话 <em>{{ callTotal }}</em></span
-                  >
-                </template>
-                <div v-loading="callHistoryLoading" class="history-pane" :class="{ 'is-empty': !callRecords.length }">
-                  <template v-if="!callRecords.length && !callHistoryLoading">
-                    <div class="history-empty">
-                      <strong>暂无通话记录</strong>
-                      <p>外呼或接通后来电后，记录会出现在这里</p>
-                    </div>
-                  </template>
-                  <template v-else>
-                    <el-table :data="callRecords" class="compact-history-table" size="small">
-                      <el-table-column label="方向" width="88">
-                        <template #default="{ row }">
-                          <el-tag size="small" :type="row.direction === 'INBOUND' ? 'success' : 'primary'">
-                            {{ row.direction === 'INBOUND' ? '呼入' : row.direction === 'OUTBOUND' ? '呼出' : row.direction }}
-                          </el-tag>
-                        </template>
-                      </el-table-column>
-                      <el-table-column prop="callerNumber" label="主叫" min-width="120" show-overflow-tooltip />
-                      <el-table-column prop="calledNumber" label="被叫" min-width="120" show-overflow-tooltip />
-                      <el-table-column label="时长" width="88">
-                        <template #default="{ row }">{{ formatDuration(row.billableSeconds) }}</template>
-                      </el-table-column>
-                      <el-table-column prop="hangupCause" label="挂断原因" min-width="120" show-overflow-tooltip />
-                      <el-table-column prop="startedAt" label="时间" width="160" show-overflow-tooltip />
-                    </el-table>
-                    <el-pagination
-                      v-if="callTotal > 0"
-                      v-model:current-page="callPageNum"
-                      v-model:page-size="callPageSize"
-                      class="history-pagination"
-                      small
-                      background
-                      layout="total, prev, pager, next"
-                      :page-sizes="[5, 10, 20]"
-                      :total="callTotal"
-                      @current-change="loadCallHistory"
-                      @size-change="handleCallPageSizeChange"
-                    />
-                  </template>
-                </div>
-              </el-tab-pane>
-              <el-tab-pane name="tickets">
-                <template #label>
-                  <span class="tab-label"
-                    >工单 <em>{{ ticketTotal }}</em></span
-                  >
-                </template>
-                <div v-loading="ticketHistoryLoading" class="history-pane" :class="{ 'is-empty': !tickets.length }">
-                  <template v-if="!tickets.length && !ticketHistoryLoading">
-                    <div class="history-empty">
-                      <strong>暂无历史工单</strong>
-                      <p>上方提交工单后，可在这里快速回看</p>
-                    </div>
-                  </template>
-                  <template v-else>
-                    <el-table :data="tickets" class="compact-history-table" size="small">
-                      <el-table-column prop="ticketNo" label="工单编号" min-width="150" show-overflow-tooltip />
-                      <el-table-column prop="ticketStatus" label="状态" width="100" />
-                      <el-table-column label="节点" min-width="140" show-overflow-tooltip>
-                        <template #default="{ row }">{{ row.currentNodeName || row.processStatus || '-' }}</template>
-                      </el-table-column>
-                      <el-table-column prop="createTime" label="创建时间" width="160" show-overflow-tooltip />
-                    </el-table>
-                    <el-pagination
-                      v-if="ticketTotal > 0"
-                      v-model:current-page="ticketPageNum"
-                      v-model:page-size="ticketPageSize"
-                      class="history-pagination"
-                      small
-                      background
-                      layout="total, prev, pager, next"
-                      :page-sizes="[5, 10, 20]"
-                      :total="ticketTotal"
-                      @current-change="loadTicketHistory"
-                      @size-change="handleTicketPageSizeChange"
-                    />
-                  </template>
-                </div>
-              </el-tab-pane>
-              <el-tab-pane name="followUps">
-                <template #label>
-                  <span class="tab-label"
-                    >跟进 <em>{{ followUpTotal }}</em></span
-                  >
-                </template>
-                <div v-loading="followUpHistoryLoading" class="history-pane" :class="{ 'is-empty': !followUps.length }">
-                  <div v-if="customer?.id" class="follow-editor flat">
-                    <el-input v-model="followUpContent" type="textarea" :rows="2" maxlength="2000" show-word-limit placeholder="补充本次跟进" />
-                    <el-button type="primary" plain :loading="savingFollowUp" :disabled="!followUpContent.trim()" @click="addFollowUp">
-                      添加跟进
-                    </el-button>
-                  </div>
-                  <template v-if="!followUps.length && !followUpHistoryLoading">
-                    <div class="history-empty compact">
-                      <strong>暂无跟进记录</strong>
-                      <p>把沟通约定或处理结果记下来，方便下次接手</p>
-                    </div>
-                  </template>
-                  <template v-else>
-                    <div class="follow-list">
-                      <article v-for="row in followUps" :key="String(row.id)" class="follow-item">
-                        <div class="follow-item-head">
-                          <strong>{{ row.followUpByName || row.followUpBy || '跟进人' }}</strong>
-                          <span>{{ row.followUpTime }}</span>
-                        </div>
-                        <p>{{ row.content }}</p>
-                      </article>
-                    </div>
-                    <el-pagination
-                      v-if="followUpTotal > 0"
-                      v-model:current-page="followUpPageNum"
-                      v-model:page-size="followUpPageSize"
-                      class="history-pagination"
-                      small
-                      background
-                      layout="total, prev, pager, next"
-                      :page-sizes="[5, 10, 20]"
-                      :total="followUpTotal"
-                      @current-change="loadFollowUpHistory"
-                      @size-change="handleFollowUpPageSizeChange"
-                    />
-                  </template>
-                </div>
-              </el-tab-pane>
-            </el-tabs>
-          </section>
+          <div class="ticket-submit-actions ticket-footer">
+            <el-button
+              v-if="willCreateTicket"
+              type="primary"
+              :loading="savingTicket"
+              :disabled="!suggestedDeptCode"
+              @click="submitWorkOrder('formal')"
+            >
+              {{ suggestedDeptName ? `提交 · ${suggestedDeptName}` : '保存' }}
+            </el-button>
+            <el-button type="success" :loading="savingTicket" @click="submitWorkOrder('simple')">简易办结</el-button>
+            <el-button plain :loading="savingTicket" @click="submitWorkOrder('feedback')">信息反馈</el-button>
+            <span v-if="simpleAutoCallbackEnabled" class="simple-callback-hint">简易办结将按统一策略自动回访</span>
+          </div>
+        </section>
+
+        <section class="dual-pane pane-dialogue">
+          <AgentAssistPanel
+            v-if="canShowAssistPanel && effectiveCallId"
+            class="dual-assist"
+            variant="full"
+            title="通话对话 · 坐席辅助"
+            :business-call-id="effectiveCallId"
+            :realtime="true"
+            @apply-account="onApplyAccountFromDialogue"
+          />
+          <div v-else class="dual-empty">
+            <strong>通话对话 · 坐席辅助</strong>
+            <p>智能体与客户对话、转人工后的人工对话会按时间显示在这里；客户说话后会出现建议话术</p>
+          </div>
+        </section>
         </div>
+
+        <section class="work-bottom workspace-history history-block" :class="{ 'is-open': historyOpen }">
+          <button type="button" class="history-head-btn" @click="historyOpen = !historyOpen">
+            <div class="history-head-inline">
+              <strong>查阅记录</strong>
+              <span>用户 {{ userSearchRows.length }} · 工单 {{ ticketTotal }} · 通话 {{ callTotal }} · 跟进 {{ followUpTotal }} · 缴费/停水</span>
+            </div>
+            <span class="history-caret">{{ historyOpen ? '收起' : '展开' }}</span>
+          </button>
+          <div v-show="historyOpen" class="history-body">
+          <el-tabs v-model="historyTab" class="history-tabs" @tab-change="onHistoryTabChange">
+            <el-tab-pane name="users">
+              <template #label>
+                <span class="tab-label">用户信息 <em>{{ userSearchRows.length }}</em></span>
+              </template>
+              <div class="history-pane">
+                <div class="history-search">
+                  <el-input v-model="userSearchQuery.phone" clearable size="small" placeholder="电话号码" @keyup.enter="searchWaterUsers" />
+                  <el-input v-model="userSearchQuery.accountName" clearable size="small" placeholder="户名" @keyup.enter="searchWaterUsers" />
+                  <el-input v-model="userSearchQuery.accountNo" clearable size="small" placeholder="户号" @keyup.enter="searchWaterUsers" />
+                  <el-input v-model="userSearchQuery.address" clearable size="small" placeholder="客户地址" @keyup.enter="searchWaterUsers" />
+                  <el-button type="primary" size="small" :loading="userSearchLoading" @click="searchWaterUsers">查询</el-button>
+                  <el-button size="small" @click="resetUserSearch">重置</el-button>
+                </div>
+                <div v-loading="userSearchLoading" :class="{ 'is-empty': !userSearchRows.length && !userSearchLoading }">
+                  <template v-if="!userSearchRows.length && !userSearchLoading">
+                    <div class="history-empty">
+                      <strong>暂无用户信息</strong>
+                      <p>可按电话 / 户名 / 户号 / 地址查询</p>
+                    </div>
+                  </template>
+                  <el-table v-else :data="userSearchRows" class="compact-history-table" size="small" @row-click="onUserSearchRowClick">
+                    <el-table-column type="index" label="序号" width="56" />
+                    <el-table-column prop="accountName" label="姓名" min-width="100" show-overflow-tooltip />
+                    <el-table-column prop="accountNo" label="户号" min-width="120" show-overflow-tooltip />
+                    <el-table-column prop="balance" label="余额(元)" width="96" />
+                    <el-table-column prop="arrearsTotal" label="欠费金额(元)" width="110" />
+                    <el-table-column prop="reservedPhone" label="联系电话" min-width="120" show-overflow-tooltip />
+                    <el-table-column prop="address" label="客户地址" min-width="180" show-overflow-tooltip />
+                    <el-table-column label="操作" width="88" fixed="right">
+                      <template #default="{ row }">
+                        <el-button link type="primary" size="small" @click.stop="bindSearchedAccount(row)">关联</el-button>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                </div>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane name="tickets">
+              <template #label>
+                <span class="tab-label">工单 <em>{{ ticketTotal }}</em></span>
+              </template>
+              <div v-loading="ticketHistoryLoading" class="history-pane" :class="{ 'is-empty': !tickets.length }">
+                <template v-if="!tickets.length && !ticketHistoryLoading">
+                  <div class="history-empty">
+                    <strong>暂无历史工单</strong>
+                    <p>上方办结后会出现在这里</p>
+                  </div>
+                </template>
+                <template v-else>
+                  <el-table :data="tickets" class="compact-history-table" size="small">
+                    <el-table-column prop="ticketNo" label="工单编号" min-width="150" show-overflow-tooltip />
+                    <el-table-column prop="ticketStatus" label="状态" width="100" />
+                    <el-table-column label="节点" min-width="140" show-overflow-tooltip>
+                      <template #default="{ row }">{{ row.currentNodeName || row.processStatus || '-' }}</template>
+                    </el-table-column>
+                    <el-table-column prop="createTime" label="创建时间" width="160" show-overflow-tooltip />
+                  </el-table>
+                  <el-pagination
+                    v-if="ticketTotal > 0"
+                    v-model:current-page="ticketPageNum"
+                    v-model:page-size="ticketPageSize"
+                    class="history-pagination"
+                    small
+                    background
+                    layout="total, prev, pager, next"
+                    :total="ticketTotal"
+                    @current-change="loadTicketHistory"
+                    @size-change="handleTicketPageSizeChange"
+                  />
+                </template>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane name="calls">
+              <template #label>
+                <span class="tab-label">通话 <em>{{ callTotal }}</em></span>
+              </template>
+              <div v-loading="callHistoryLoading" class="history-pane" :class="{ 'is-empty': !callRecords.length }">
+                <template v-if="!callRecords.length && !callHistoryLoading">
+                  <div class="history-empty">
+                    <strong>暂无通话记录</strong>
+                    <p>接通或外呼后会出现在这里</p>
+                  </div>
+                </template>
+                <template v-else>
+                  <el-table
+                    :data="callRecords"
+                    class="compact-history-table"
+                    size="small"
+                    highlight-current-row
+                    @row-click="openCallRecordDetail"
+                  >
+                    <el-table-column label="方向" width="88">
+                      <template #default="{ row }">
+                        <el-tag size="small" :type="row.direction === 'INBOUND' ? 'success' : 'primary'">
+                          {{ row.direction === 'INBOUND' ? '呼入' : row.direction === 'OUTBOUND' ? '呼出' : row.direction }}
+                        </el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="callerNumber" label="主叫" min-width="120" show-overflow-tooltip />
+                    <el-table-column prop="calledNumber" label="被叫" min-width="120" show-overflow-tooltip />
+                    <el-table-column label="时长" width="88">
+                      <template #default="{ row }">{{ formatDuration(row.billableSeconds) }}</template>
+                    </el-table-column>
+                    <el-table-column prop="startedAt" label="时间" width="160" show-overflow-tooltip />
+                    <el-table-column label="对话" width="72">
+                      <template #default>
+                        <el-button link type="primary" size="small">查看</el-button>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                  <el-pagination
+                    v-if="callTotal > 0"
+                    v-model:current-page="callPageNum"
+                    v-model:page-size="callPageSize"
+                    class="history-pagination"
+                    small
+                    background
+                    layout="total, prev, pager, next"
+                    :total="callTotal"
+                    @current-change="loadCallHistory"
+                    @size-change="handleCallPageSizeChange"
+                  />
+                </template>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane name="followUps">
+              <template #label>
+                <span class="tab-label">跟进 <em>{{ followUpTotal }}</em></span>
+              </template>
+              <div v-loading="followUpHistoryLoading" class="history-pane" :class="{ 'is-empty': !followUps.length }">
+                <div v-if="customer?.id" class="follow-editor flat">
+                  <el-input v-model="followUpContent" type="textarea" :rows="2" maxlength="2000" show-word-limit placeholder="补充本次跟进" />
+                  <el-button type="primary" plain :loading="savingFollowUp" :disabled="!followUpContent.trim()" @click="addFollowUp">
+                    添加跟进
+                  </el-button>
+                </div>
+                <template v-if="!followUps.length && !followUpHistoryLoading">
+                  <div class="history-empty compact">
+                    <strong>暂无跟进记录</strong>
+                  </div>
+                </template>
+                <template v-else>
+                  <div class="follow-list">
+                    <article v-for="row in followUps" :key="String(row.id)" class="follow-item">
+                      <div class="follow-item-head">
+                        <strong>{{ row.followUpByName || row.followUpBy || '跟进人' }}</strong>
+                        <span>{{ row.followUpTime }}</span>
+                      </div>
+                      <p>{{ row.content }}</p>
+                    </article>
+                  </div>
+                  <el-pagination
+                    v-if="followUpTotal > 0"
+                    v-model:current-page="followUpPageNum"
+                    v-model:page-size="followUpPageSize"
+                    class="history-pagination"
+                    small
+                    background
+                    layout="total, prev, pager, next"
+                    :total="followUpTotal"
+                    @current-change="loadFollowUpHistory"
+                    @size-change="handleFollowUpPageSizeChange"
+                  />
+                </template>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane name="water">
+              <template #label>
+                <span class="tab-label">缴费/停水</span>
+              </template>
+              <div class="history-pane">
+                <WaterAccountPanel
+                  class="water-panel-embed"
+                  :phone="phone"
+                  show-detail-tabs
+                  @linked="onWaterLinked"
+                />
+              </div>
+            </el-tab-pane>
+          </el-tabs>
+          </div>
+        </section>
       </section>
     </div>
+
     <SendSmsDrawer v-model="smsVisible" :customer-id="customer?.id" />
+    <CallRecordDetailDrawer
+      v-model="callDetailVisible"
+      :session-id="callDetailSessionId"
+      :business-call-id="callDetailBusinessCallId"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ArrowDown, EditPen, Phone } from '@element-plus/icons-vue';
-import { ElMessage, type InputInstance } from 'element-plus';
+import { EditPen } from '@element-plus/icons-vue';
+import { ElMessage, ElMessageBox, type InputInstance } from 'element-plus';
 import AgentAssistPanel from '@/components/AgentAssistPanel/index.vue';
+import WaterAccountPanel from '@/components/WaterAccountPanel/index.vue';
 import SendSmsDrawer from '@/components/BusinessSms/SendSmsDrawer.vue';
+import CallRecordDetailDrawer from '@/components/CallRecordDetailDrawer/index.vue';
 import { generateAgentAssistTicketDraft, getAgentAssist, summarizeAgentAssistCustomer } from '@/api/callcenter/agent-assist';
 import { useAgentDialBus } from '@/composables/useAgentDial';
 import {
@@ -493,7 +513,44 @@ import { listCallRecords } from '@/api/callcenter/call-record';
 import type { CallRecordVO } from '@/api/callcenter/call-record/types';
 import { listFormTemplates } from '@/api/callcenter/form-template';
 import type { FormTemplate } from '@/api/callcenter/form-template/types';
-import { createTicket, listTickets, resolveTicketDirectly, TicketVO } from '@/api/callcenter/ticket';
+import {
+  armSimpleTicketCallback,
+  createTicket,
+  getTicket,
+  listTicketUrgencyLevels,
+  listTickets,
+  resolveTicketDirectly,
+  type TicketUrgencyLevelVO,
+  TicketVO
+} from '@/api/callcenter/ticket';
+import { getWaterVisitPolicy } from '@/api/callcenter/water-visit-policy';
+import {
+  getWaterCallHandoff,
+  listWaterDepartments,
+  pushWaterSecondaryTicket,
+  searchWaterAccounts,
+  suggestWaterDepartmentRemote,
+  type WaterAccountProfile,
+  type WaterAccountSearchRow,
+  type WaterCallHandoffContext,
+  type WaterDepartmentNode,
+  type WaterDeptSuggestion,
+  type WaterOutageResult
+} from '@/api/callcenter/water-integration';
+import {
+  WATER_BIZ_CATEGORY_OPTIONS,
+  WATER_BIZ_CATEGORY_TOPIC_MAP,
+  defaultTicketKindByCategory,
+  specialRuleTip
+} from '@/utils/callcenter/water-taxonomy';
+import { getCollectSchema, missingCollectFields } from '@/utils/callcenter/water-collect-schema';
+import { callSourceLabel as formatCallSource } from '@/utils/callcenter/ticketLabels';
+import { useDict } from '@/utils/dict';
+
+type TicketKindAction = 'formal' | 'simple' | 'feedback';
+
+const bizCategoryTopicMap = WATER_BIZ_CATEGORY_TOPIC_MAP;
+const bizCategoryOptions = WATER_BIZ_CATEGORY_OPTIONS;
 
 const props = withDefaults(
   defineProps<{
@@ -525,9 +582,13 @@ const agentDialBus = useAgentDialBus();
 
 const booting = ref(false);
 const phone = ref('');
+const previewPhone = ref('');
 const customerName = ref('');
 const customer = ref<CustomerVO>();
 const smsVisible = ref(false);
+const callDetailVisible = ref(false);
+const callDetailSessionId = ref<string | number>();
+const callDetailBusinessCallId = ref('');
 const customerTemplates = ref<FormTemplate[]>([]);
 const ticketTemplates = ref<FormTemplate[]>([]);
 const customerTemplateId = ref<string | number>();
@@ -538,14 +599,404 @@ const savingCustomer = ref(false);
 const savingTicket = ref(false);
 const generatingTicketDraft = ref(false);
 const summarizingCustomer = ref(false);
+const waterPanelRef = ref<InstanceType<typeof WaterAccountPanel>>();
+const linkedAccountNo = ref('');
+const linkedProfile = ref<WaterAccountProfile>();
+const linkedOutage = ref<WaterOutageResult | null>();
+const bindingTicketAccount = ref(false);
+const willCreateTicket = ref(true);
+/** 咨询/简易：统一策略是否自动回访（供水热线 → 业务配置） */
+const simpleAutoCallbackEnabled = ref(false);
+/** 发单时间 */
+const ticketDispatchAt = ref('');
+const formatDispatchNow = () => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+const ensureDispatchAt = () => {
+  if (!ticketDispatchAt.value) ticketDispatchAt.value = formatDispatchNow();
+};
+const suggestedDeptCode = ref<string>();
+const suggestedDeptName = ref('');
+const aiDeptSuggestion = ref<WaterDeptSuggestion | null>(null);
+/** draft=草稿 / suggest=现场建议 */
+const aiDeptSource = ref<'draft' | 'suggest' | null>(null);
+/** none=未建议, pending=已建议待确认, accepted=已采纳, modified=坐席改选 */
+const deptReviewState = ref<'none' | 'pending' | 'accepted' | 'modified'>('none');
+const departmentNodes = ref<WaterDepartmentNode[]>([]);
+const suggestingDept = ref(false);
+const deptReviewHint = computed(() => {
+  if (deptReviewState.value === 'pending') return '请确认或改选';
+  if (deptReviewState.value === 'accepted') return '已确认';
+  if (deptReviewState.value === 'modified') return '已改选';
+  return '';
+});
+const deptReviewClass = computed(() => ({
+  'is-pending': deptReviewState.value === 'pending',
+  'is-accepted': deptReviewState.value === 'accepted',
+  'is-modified': deptReviewState.value === 'modified'
+}));
+const handoff = ref<WaterCallHandoffContext | null>(null);
+const urgencyLevels = ref<TicketUrgencyLevelVO[]>([]);
+const intake = reactive({
+  callSource: 'USER',
+  sourceRefNo: '',
+  callReason: '',
+  bizCategory: '',
+  bizTopic: '',
+  region: '',
+  address: '',
+  communityName: '',
+  urgencyLevelId: undefined as string | number | undefined
+});
+const DISTRICT_FALLBACK = ['城东区', '城西区', '城北区', '城南新区', '经开区', '海湖新区', '生物园区', '装备园区', '多巴', '其他'];
+const { water_district } = toRefs(useDict('water_district'));
+const regionOptions = computed(() => {
+  const list = water_district.value || [];
+  if (!list.length) return DISTRICT_FALLBACK;
+  return list.map((d: DictDataOption) => d.label);
+});
+const collectNodes = reactive<Record<string, string>>({});
+const bizTopicOptions = computed(() => bizCategoryTopicMap[intake.bizCategory as keyof typeof bizCategoryTopicMap] || []);
+const collectSchema = computed(() => getCollectSchema(intake.bizCategory, intake.bizTopic));
+const missingCollectLabels = computed(() => missingCollectFields(intake.bizCategory, intake.bizTopic, collectNodes));
+const syncCollectNodeKeys = () => {
+  const next = new Set(collectSchema.value.fields);
+  Object.keys(collectNodes).forEach((key) => {
+    if (!next.has(key)) delete collectNodes[key];
+  });
+  next.forEach((label) => {
+    if (collectNodes[label] == null) collectNodes[label] = '';
+  });
+  collectSchema.value.fields.forEach((label) => {
+    if (/联系人/.test(label) && customerName.value) collectNodes[label] = customerName.value;
+    if (/联系方式|联系电话/.test(label) && phone.value) collectNodes[label] = phone.value;
+    if (/^地址/.test(label) && intake.address) collectNodes[label] = intake.address;
+    if (/问题描述|来电原因/.test(label) && intake.callReason) collectNodes[label] = intake.callReason;
+  });
+};
+const displayAccountNo = computed(() => linkedAccountNo.value || handoff.value?.accountNo || '');
+const showHandoffCard = computed(
+  () =>
+    !props.customerView &&
+    Boolean(
+      handoff.value &&
+        (handoff.value.forceHuman ||
+          handoff.value.fromAiTransfer ||
+          handoff.value.summary ||
+          handoff.value.hasAiConversation ||
+          handoff.value.callSource !== 'USER')
+    )
+);
+const specialRuleText = computed(() =>
+  specialRuleTip({
+    category: intake.bizCategory,
+    topic: intake.bizTopic,
+    hasOutage: linkedOutage.value?.hasOutage === true
+  })
+);
+const suggestedKind = computed(() => defaultTicketKindByCategory(intake.bizCategory));
+const suggestedKindLabel = computed(() => {
+  if (!willCreateTicket.value) return '仅登记 / 可不建单';
+  if (suggestedKind.value === 'simple') return '建议简易办结';
+  if (suggestedKind.value === 'feedback') return '建议信息反馈';
+  return '建议创建工单并推二级';
+});
+const outageHint = computed(() =>
+  linkedOutage.value?.hasOutage
+    ? '当前户号存在停水通知：若属“有通知无水”咨询，可直接办结，不必推二级工单。'
+    : ''
+);
+const waterUrgencyLevels = computed(() => {
+  const preferred = ['紧急', '非常紧急'];
+  const matched = preferred
+    .map((name) => urgencyLevels.value.find((item) => item.levelName === name || item.levelName.includes(name)))
+    .filter(Boolean) as TicketUrgencyLevelVO[];
+  if (matched.length) {
+    const seen = new Set<string>();
+    return matched.filter((item) => {
+      const key = String(item.id);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+  return urgencyLevels.value.filter((item) => ['URGENT', 'CRITICAL'].includes(String(item.levelCode || '').toUpperCase()));
+});
+const findUrgencyByName = (...names: string[]) =>
+  waterUrgencyLevels.value.find((item) => names.some((name) => item.levelName.includes(name))) ||
+  urgencyLevels.value.find((item) => names.some((name) => item.levelName.includes(name)));
+const applySourceUrgency = () => {
+  // 12345 / 媒体：默认非常紧急；普通用户来电默认紧急
+  if (intake.callSource === 'GOV_12345' || intake.callSource === 'MEDIA') {
+    const level = findUrgencyByName('非常紧急', '特急') || findUrgencyByName('紧急');
+    if (level) intake.urgencyLevelId = level.id;
+    return;
+  }
+  if (!intake.urgencyLevelId) {
+    const level = findUrgencyByName('紧急') || waterUrgencyLevels.value[0];
+    if (level) intake.urgencyLevelId = level.id;
+  }
+};
+watch(
+  () => [suggestedKind.value, linkedOutage.value?.hasOutage] as const,
+  ([kind, hasOutage]) => {
+    if (kind === 'simple' || kind === 'feedback' || hasOutage) {
+      willCreateTicket.value = false;
+    } else if (kind === 'formal') {
+      willCreateTicket.value = true;
+    }
+  }
+);
+watch(willCreateTicket, (on) => {
+  if (on) ensureDispatchAt();
+});
+
+const resetIntake = () => {
+  willCreateTicket.value = true;
+  ticketDispatchAt.value = formatDispatchNow();
+  intake.callSource = 'USER';
+  intake.sourceRefNo = '';
+  intake.callReason = '';
+  intake.bizCategory = '';
+  intake.bizTopic = '';
+  intake.region = '';
+  intake.address = '';
+  intake.communityName = '';
+  intake.urgencyLevelId = undefined;
+  Object.keys(collectNodes).forEach((key) => delete collectNodes[key]);
+};
+const onBizCategoryChange = () => {
+  if (intake.bizTopic && !bizTopicOptions.value.includes(intake.bizTopic)) {
+    intake.bizTopic = '';
+  }
+  syncCollectNodeKeys();
+  void maybeRefreshDeptSuggestion();
+};
+const onBizTopicChange = () => {
+  syncCollectNodeKeys();
+  void maybeRefreshDeptSuggestion();
+};
+const loadUrgencyLevels = async () => {
+  try {
+    const response = await listTicketUrgencyLevels();
+    urgencyLevels.value = response.data || [];
+  } catch {
+    urgencyLevels.value = [];
+  }
+};
+
+let deptSuggestTimer: ReturnType<typeof setTimeout> | undefined;
+const maybeRefreshDeptSuggestion = () => {
+  // 已有智能体草稿转办建议时，不自动覆盖，避免和草稿表结果打架；需改再手动点「智能体建议」
+  if (aiDeptSource.value === 'draft' && aiDeptSuggestion.value) return;
+  if (!intake.bizCategory && !intake.callReason) return;
+  if (deptSuggestTimer) clearTimeout(deptSuggestTimer);
+  deptSuggestTimer = setTimeout(() => {
+    void applyAiDeptSuggestion();
+  }, 450);
+};
+const applyHandoffToIntake = (ctx: WaterCallHandoffContext) => {
+  if (ctx.callSource) intake.callSource = String(ctx.callSource);
+  if (ctx.sourceRefNo) intake.sourceRefNo = ctx.sourceRefNo;
+  if (ctx.suggestedBizCategory) intake.bizCategory = ctx.suggestedBizCategory;
+  if (ctx.suggestedBizTopic) intake.bizTopic = ctx.suggestedBizTopic;
+  if (ctx.summary && !intake.callReason) intake.callReason = ctx.summary;
+  applySourceUrgency();
+  if (ctx.suggestedUrgency) {
+    const level = findUrgencyByName(ctx.suggestedUrgency);
+    if (level) intake.urgencyLevelId = level.id;
+  }
+  if (ctx.accountNo && !linkedAccountNo.value) linkedAccountNo.value = ctx.accountNo;
+  if (ctx.suggestedDeptCode) {
+    applyDeptSelection(ctx.suggestedDeptCode, ctx.suggestedDeptName);
+    aiDeptSuggestion.value = {
+      deptCode: ctx.suggestedDeptCode,
+      deptName: ctx.suggestedDeptName || ctx.suggestedDeptCode,
+      reason: ctx.draftId ? '来自智能体工单草稿（转人工已生成）' : '来自转人工交接建议'
+    };
+    aiDeptSource.value = 'draft';
+    deptReviewState.value = 'pending';
+  }
+};
+const loadHandoff = async () => {
+  if (!props.callId || props.customerView) {
+    handoff.value = null;
+    return;
+  }
+  try {
+    const ctx = await getWaterCallHandoff(props.callId, phone.value || props.phoneNumber);
+    handoff.value = ctx;
+    applyHandoffToIntake(ctx);
+  } catch {
+    handoff.value = null;
+  }
+};
+const departmentTree = computed(() => {
+  const nodes = departmentNodes.value;
+  const byParent = new Map<string, WaterDepartmentNode[]>();
+  nodes.forEach((node) => {
+    const key = node.parentDeptCode || '__root__';
+    const list = byParent.get(key) || [];
+    list.push(node);
+    byParent.set(key, list);
+  });
+  const build = (parent?: string): Array<{ value: string; label: string; children?: any[] }> =>
+    (byParent.get(parent || '__root__') || []).map((node) => {
+      const children = build(node.deptCode);
+      return {
+        value: node.deptCode,
+        label: node.deptName,
+        children: children.length ? children : undefined
+      };
+    });
+  return build();
+});
+const onWaterLinked = (payload: { accountNo: string; profile?: WaterAccountProfile; outage?: WaterOutageResult | null }) => {
+  linkedAccountNo.value = payload.accountNo || '';
+  linkedProfile.value = payload.profile;
+  linkedOutage.value = payload.outage || null;
+  if (payload.profile?.accountName && !customerName.value.trim()) {
+    customerName.value = payload.profile.accountName;
+  }
+  if (payload.accountNo) {
+    ticketFormData['accountNo'] = payload.accountNo;
+    ticketFormData['户号'] = payload.accountNo;
+  }
+  if (payload.profile?.address) {
+    ticketFormData['address'] = payload.profile.address;
+    ticketFormData['地址'] = payload.profile.address;
+    if (!intake.address) intake.address = payload.profile.address;
+  }
+  if (payload.profile?.region && !intake.region) {
+    intake.region = payload.profile.region;
+  }
+};
+/** 工单侧补录户号：同步认户条并拉取档案 */
+const bindTicketAccount = async (accountNoInput?: string) => {
+  const accountNo = String(accountNoInput || linkedAccountNo.value || '').trim();
+  if (!accountNo) {
+    ElMessage.warning('请先填写户号');
+    return;
+  }
+  linkedAccountNo.value = accountNo;
+  bindingTicketAccount.value = true;
+  try {
+    if (waterPanelRef.value?.bindByAccount) {
+      await waterPanelRef.value.bindByAccount(accountNo);
+    } else {
+      ticketFormData['accountNo'] = accountNo;
+      ticketFormData['户号'] = accountNo;
+      ElMessage.success(`已记下户号 ${accountNo}`);
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.message || '关联户号失败');
+  } finally {
+    bindingTicketAccount.value = false;
+  }
+};
+
+/** 对话里点「带入户号」 */
+const onApplyAccountFromDialogue = (accountNo: string) => {
+  void bindTicketAccount(accountNo);
+};
+const applyDeptSelection = (code?: string, name?: string) => {
+  if (!code) {
+    suggestedDeptCode.value = undefined;
+    suggestedDeptName.value = '';
+    return;
+  }
+  const hit = departmentNodes.value.find((item) => item.deptCode === code);
+  suggestedDeptCode.value = code;
+  suggestedDeptName.value = name || hit?.deptName || '';
+  ticketFormData['suggestedDeptCode'] = code;
+  ticketFormData['suggestedDeptName'] = suggestedDeptName.value;
+  ticketFormData['转办部门'] = suggestedDeptName.value;
+};
+
+const onDeptChange = (code: string) => {
+  applyDeptSelection(code);
+  if (!code) {
+    deptReviewState.value = aiDeptSuggestion.value ? 'pending' : 'none';
+    return;
+  }
+  if (aiDeptSuggestion.value && code === aiDeptSuggestion.value.deptCode) {
+    deptReviewState.value = 'accepted';
+    return;
+  }
+  deptReviewState.value = aiDeptSuggestion.value ? 'modified' : 'accepted';
+};
+
+const acceptAiDeptSuggestion = () => {
+  if (!aiDeptSuggestion.value) return;
+  applyDeptSelection(aiDeptSuggestion.value.deptCode, aiDeptSuggestion.value.deptName);
+  deptReviewState.value = 'accepted';
+};
+
+const applyAiDeptSuggestion = async (formData?: Record<string, unknown>, options?: { autoAccept?: boolean }) => {
+  suggestingDept.value = true;
+  try {
+    if (!departmentNodes.value.length) {
+      await loadWaterDepartments();
+    }
+    const payload = {
+      ...(formData || { ...ticketFormData }),
+      bizCategory: intake.bizCategory,
+      bizTopic: intake.bizTopic,
+      summary: intake.callReason || handoff.value?.summary,
+      issueDescription: intake.callReason,
+      callReason: intake.callReason,
+      accountNo: linkedAccountNo.value || handoff.value?.accountNo,
+      address: intake.address || linkedProfile.value?.address,
+      district: intake.region || linkedProfile.value?.region
+    };
+    // 重新建议时，不把当前坐席已选部门当作“已有建议”，避免推荐被锁死
+    delete (payload as Record<string, unknown>).suggestedDeptCode;
+    delete (payload as Record<string, unknown>).suggestedDeptName;
+    delete (payload as Record<string, unknown>).assignDeptCode;
+    delete (payload as Record<string, unknown>).assignDeptName;
+    delete (payload as Record<string, unknown>)['转办部门'];
+
+    const suggestion = await suggestWaterDepartmentRemote(payload, departmentNodes.value);
+    aiDeptSuggestion.value = suggestion;
+    if (!suggestion) {
+      deptReviewState.value = suggestedDeptCode.value ? 'modified' : 'none';
+      return;
+    }
+    // 现场建议：只预填待确认，不写正式工单表；提交时才 assignDept*
+    applyDeptSelection(suggestion.deptCode, suggestion.deptName);
+    aiDeptSource.value = 'suggest';
+    deptReviewState.value = options?.autoAccept ? 'accepted' : 'pending';
+  } finally {
+    suggestingDept.value = false;
+  }
+};
+
+const loadWaterDepartments = async () => {
+  try {
+    departmentNodes.value = await listWaterDepartments();
+  } catch {
+    departmentNodes.value = [];
+  }
+};
 const assistEnabled = ref(false);
-const ticketSectionExpanded = ref(!props.customerView);
+const ticketSectionExpanded = ref(true);
+const historyOpen = ref(true);
 const savingFollowUp = ref(false);
 const followUpContent = ref('');
 const historyTab = ref('calls');
 const callRecords = ref<CallRecordVO[]>([]);
 const tickets = ref<TicketVO[]>([]);
 const followUps = ref<CustomerFollowUpVO[]>([]);
+const userSearchQuery = reactive({
+  phone: '',
+  accountName: '',
+  accountNo: '',
+  address: ''
+});
+const userSearchRows = ref<WaterAccountSearchRow[]>([]);
+const userSearchLoading = ref(false);
 const callHistoryLoading = ref(false);
 const ticketHistoryLoading = ref(false);
 const followUpHistoryLoading = ref(false);
@@ -564,9 +1015,53 @@ const nameInputRef = ref<InputInstance>();
 const selectedCustomerTemplate = computed(() => customerTemplates.value.find((item) => String(item.id) === String(customerTemplateId.value)));
 const selectedTicketTemplate = computed(() => ticketTemplates.value.find((item) => String(item.id) === String(ticketTemplateId.value)));
 const avatarText = computed(() => (customerName.value || customer.value?.customerName || phone.value || '客').slice(0, 1));
-const callTone = computed(() => (props.incoming ? 'incoming' : props.active ? 'active' : 'idle'));
-const showAssist = computed(() => Boolean(props.callId) && !props.customerView && assistEnabled.value);
+const effectiveCallId = computed(() => props.callId || '');
+const canShowAssistPanel = computed(() => Boolean(effectiveCallId.value) && !props.customerView);
+const showAssist = computed(() => canShowAssistPanel.value && assistEnabled.value);
+const isIdlePreview = computed(() => !props.customerView && !props.callId && !props.phoneNumber?.trim() && !phone.value);
+const callStatusText = computed(() => {
+  if (props.callId || props.active || props.incoming) return props.callStatusText;
+  if (phone.value) return '号码预览';
+  return props.callStatusText || '待接听 / 预览';
+});
 const numberLocationText = computed(() => props.numberLocation || '');
+const durationText = computed(() => props.durationText || '');
+const callTone = computed(() => (props.incoming ? 'incoming' : props.active ? 'active' : 'idle'));
+
+const applyPreviewPhone = () => {
+  const next = previewPhone.value.trim();
+  if (!next) {
+    ElMessage.warning('请输入要预览的号码');
+    return;
+  }
+  phone.value = next;
+  previewPhone.value = next;
+  void bootstrapFromPhone(next);
+};
+
+const selectedUrgency = computed(() =>
+  urgencyLevels.value.find((item) => String(item.id) === String(intake.urgencyLevelId))
+);
+const isCriticalUrgency = computed(() => {
+  const name = selectedUrgency.value?.levelName || '';
+  const weight = Number(selectedUrgency.value?.priorityWeight || 0);
+  return name.includes('非常紧急') || name.includes('特急') || weight >= 80;
+});
+watch(
+  waterUrgencyLevels,
+  (levels) => {
+    if (!levels.length) return;
+    const stillValid = levels.some((item) => String(item.id) === String(intake.urgencyLevelId));
+    if (!stillValid) {
+      const preferred =
+        intake.callSource === 'GOV_12345' || intake.callSource === 'MEDIA'
+          ? findUrgencyByName('非常紧急') || levels[levels.length - 1]
+          : findUrgencyByName('紧急') || levels[0];
+      if (preferred) intake.urgencyLevelId = preferred.id;
+    }
+  },
+  { immediate: true }
+);
 const assignmentLabel = computed(() => {
   if (customer.value?.agentName) return `坐席 ${customer.value.agentName}`;
   if (customer.value?.agentId) return `坐席 #${customer.value.agentId}`;
@@ -622,102 +1117,78 @@ const dialCustomer = () => {
   });
 };
 
-const jumpHistory = async (tab: 'calls' | 'tickets' | 'followUps') => {
-  historyTab.value = tab;
-  await nextTick();
-  document.querySelector('.history-block')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-};
-
-type LayoutField = {
-  fieldType?: string;
-  fieldCode?: string;
-  fieldName?: string;
-  layoutSpan?: number;
-  options?: Array<{ label: string; value: string }>;
-};
-
-/** 模板约定 12/24；本页用 8/16/24 三列网格，并尊重自定义 layoutSpan */
-const preferredFieldSpan = (field: LayoutField) => {
-  if (field.fieldType === 'TEXTAREA' || field.fieldType === 'FILE') return 24;
-  if (field.layoutSpan === 24) return 24;
-
-  const code = String(field.fieldCode || '').toLowerCase();
-  const name = String(field.fieldName || '');
-  const looksWide = /address|addr|remark|note|content|desc|detail/.test(code) || /地址|备注|说明|内容|描述|详情/.test(name);
-  if (looksWide) return 16;
-
-  if (field.fieldType === 'RADIO' || field.fieldType === 'CHECKBOX') {
-    return (field.options?.length || 0) > 3 ? 16 : 8;
+const jumpHistory = async (tab: 'calls' | 'tickets' | 'followUps' | 'water' | 'users') => {
+  historyTab.value = tab === 'water' ? 'water' : tab;
+  historyOpen.value = true;
+  if (tab === 'users' || tab === 'water') {
+    seedUserSearchFromContext();
+    if (tab === 'users') await searchWaterUsers();
   }
-
-  // layoutSpan=12 或未设置 → 三列短字段
-  return 8;
+  await nextTick();
 };
 
-const packTemplateFields = <T extends LayoutField>(fields: T[], initialUsed: number) => {
-  const result: Array<{ field: T; span: number }> = [];
-  let rowUsed = initialUsed;
-
-  const expandPrev = (add: number) => {
-    if (add <= 0 || !result.length) return;
-    const prev = result[result.length - 1];
-    if (prev.span < 24) prev.span = Math.min(24, prev.span + add);
-  };
-
-  fields.forEach((field, index) => {
-    let span = preferredFieldSpan(field);
-
-    if (span >= 24) {
-      if (rowUsed > 0 && rowUsed < 24) expandPrev(24 - rowUsed);
-      result.push({ field, span: 24 });
-      rowUsed = 0;
-      return;
-    }
-
-    if (rowUsed > 0 && rowUsed + span > 24) {
-      expandPrev(24 - rowUsed);
-      rowUsed = 0;
-    }
-
-    const remaining = 24 - rowUsed;
-    if (span > remaining) span = remaining;
-
-    const laterCanFill = fields.slice(index + 1).some((item) => {
-      const next = preferredFieldSpan(item);
-      return next < 24 && next <= remaining - span;
-    });
-    if (!laterCanFill && span < remaining) {
-      span = remaining;
-    }
-
-    result.push({ field, span });
-    rowUsed = (rowUsed + span) % 24;
-  });
-
-  return result;
+const seedUserSearchFromContext = () => {
+  if (!userSearchQuery.phone && phone.value) userSearchQuery.phone = phone.value;
+  if (!userSearchQuery.accountNo && linkedAccountNo.value) userSearchQuery.accountNo = linkedAccountNo.value;
+  if (!userSearchQuery.accountName && customerName.value) userSearchQuery.accountName = customerName.value;
 };
 
-const customerMetaSpan = computed(() => {
-  const fields = selectedCustomerTemplate.value?.fields || [];
-  return fields.some((field) => preferredFieldSpan(field) < 24) ? 8 : 12;
-});
+const searchWaterUsers = async () => {
+  userSearchLoading.value = true;
+  try {
+    userSearchRows.value = await searchWaterAccounts({ ...userSearchQuery });
+  } catch (error: any) {
+    userSearchRows.value = [];
+    ElMessage.error(error?.message || '用户信息查询失败');
+  } finally {
+    userSearchLoading.value = false;
+  }
+};
 
-const customerFieldLayout = computed(() => {
-  const fields = selectedCustomerTemplate.value?.fields || [];
-  const initialUsed = customerMetaSpan.value === 8 ? 16 : 24;
-  return packTemplateFields(fields, initialUsed);
-});
+const resetUserSearch = () => {
+  userSearchQuery.phone = '';
+  userSearchQuery.accountName = '';
+  userSearchQuery.accountNo = '';
+  userSearchQuery.address = '';
+  userSearchRows.value = [];
+};
 
-const ticketMetaSpan = computed(() => {
-  const fields = selectedTicketTemplate.value?.fields || [];
-  return fields.some((field) => preferredFieldSpan(field) < 24) ? 8 : 12;
-});
+const bindSearchedAccount = async (row: WaterAccountSearchRow) => {
+  if (!row?.accountNo) return;
+  linkedAccountNo.value = row.accountNo;
+  if (row.accountName && !customerName.value.trim()) customerName.value = row.accountName;
+  if (row.address && !intake.address) intake.address = row.address;
+  if (row.region && !intake.region) intake.region = row.region;
+  bindingTicketAccount.value = true;
+  try {
+    if (waterPanelRef.value?.bindByAccount) {
+      await waterPanelRef.value.bindByAccount(row.accountNo);
+    } else {
+      ticketFormData['accountNo'] = row.accountNo;
+      ticketFormData['户号'] = row.accountNo;
+      if (row.address) {
+        ticketFormData['address'] = row.address;
+        ticketFormData['地址'] = row.address;
+      }
+      ElMessage.success(`已关联户号 ${row.accountNo}`);
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.message || '关联失败');
+  } finally {
+    bindingTicketAccount.value = false;
+  }
+};
 
-const ticketFieldLayout = computed(() => {
-  const fields = selectedTicketTemplate.value?.fields || [];
-  const initialUsed = ticketMetaSpan.value === 8 ? 16 : 24;
-  return packTemplateFields(fields, initialUsed);
-});
+const onUserSearchRowClick = (row: WaterAccountSearchRow) => {
+  void bindSearchedAccount(row);
+};
+
+const onHistoryTabChange = (name: string | number) => {
+  if (String(name) === 'users') {
+    seedUserSearchFromContext();
+    if (!userSearchRows.value.length) void searchWaterUsers();
+  }
+};
 
 const populateFormData = (target: Record<string, any>, template?: FormTemplate, source?: Record<string, unknown>) => {
   Object.keys(target).forEach((key) => delete target[key]);
@@ -751,6 +1222,13 @@ const loadCallHistory = async () => {
   } finally {
     callHistoryLoading.value = false;
   }
+};
+
+const openCallRecordDetail = (row: CallRecordVO) => {
+  if (!row?.id) return;
+  callDetailSessionId.value = row.id;
+  callDetailBusinessCallId.value = String(row.businessCallId || '').trim();
+  callDetailVisible.value = true;
 };
 
 const loadTicketHistory = async () => {
@@ -808,31 +1286,48 @@ const handleFollowUpPageSizeChange = () => {
   void loadFollowUpHistory();
 };
 
-const bootstrap = async () => {
+const bootstrapFromPhone = async (overridePhone?: string) => {
   booting.value = true;
   try {
-    phone.value = props.phoneNumber.trim();
+    if (overridePhone != null) {
+      phone.value = overridePhone.trim();
+    } else if (props.phoneNumber?.trim()) {
+      phone.value = props.phoneNumber.trim();
+    }
     customerName.value = '';
     assistEnabled.value = false;
     customer.value = undefined;
     followUpContent.value = '';
-    ticketSectionExpanded.value = !props.customerView;
+    ticketSectionExpanded.value = true;
     historyTab.value = 'calls';
     callPageNum.value = 1;
     ticketPageNum.value = 1;
     followUpPageNum.value = 1;
-    const [customerTplRes, ticketTplRes, assistRes] = await Promise.all([
+    const [customerTplRes, ticketTplRes, assistRes, visitPolicyRes] = await Promise.all([
       listFormTemplates('CUSTOMER'),
       listFormTemplates('TICKET'),
-      props.callId && !props.customerView ? getAgentAssist(props.callId) : Promise.resolve(undefined)
+      props.callId && !props.customerView ? getAgentAssist(props.callId) : Promise.resolve(undefined),
+      getWaterVisitPolicy().catch(() => undefined),
+      loadWaterDepartments()
     ]);
     assistEnabled.value = Boolean(assistRes?.data?.assistEnabled);
+    simpleAutoCallbackEnabled.value = visitPolicyRes?.data?.simpleDefaultCallback === true;
+    linkedAccountNo.value = '';
+    linkedProfile.value = undefined;
+    linkedOutage.value = null;
+    suggestedDeptCode.value = undefined;
+    suggestedDeptName.value = '';
+    aiDeptSuggestion.value = null;
+    deptReviewState.value = 'none';
+    resetIntake();
     customerTemplates.value = customerTplRes.data || [];
     ticketTemplates.value = ticketTplRes.data || [];
     const enabledCustomer = customerTemplates.value.filter((item) => item.enabled);
     const enabledTicket = ticketTemplates.value.filter((item) => item.enabled);
     customerTemplateId.value = enabledCustomer.length === 1 ? enabledCustomer[0].id : undefined;
     ticketTemplateId.value = enabledTicket.length === 1 ? enabledTicket[0].id : undefined;
+    await Promise.all([loadHandoff(), loadUrgencyLevels()]);
+    applySourceUrgency();
 
     if (props.customerId) {
       const matched = (await getCustomer(props.customerId)).data || undefined;
@@ -858,6 +1353,8 @@ const bootstrap = async () => {
   }
 };
 
+const bootstrap = () => bootstrapFromPhone();
+
 watch(selectedCustomerTemplate, (template) => {
   populateFormData(customerFormData, template, customer.value?.formData);
 });
@@ -866,7 +1363,16 @@ watch(selectedTicketTemplate, (template) => {
   populateFormData(ticketFormData, template);
 });
 
-watch([() => props.customerId, () => props.phoneNumber], () => void bootstrap());
+watch(
+  () => [intake.bizTopic, intake.callReason] as const,
+  () => {
+    if (intake.bizCategory || intake.bizTopic || intake.callReason) {
+      maybeRefreshDeptSuggestion();
+    }
+  }
+);
+
+watch([() => props.customerId, () => props.phoneNumber, () => props.callId], () => void bootstrap());
 
 onMounted(() => void bootstrap());
 
@@ -944,33 +1450,180 @@ const generateTicketDraft = async () => {
   if (!props.callId) return;
   generatingTicketDraft.value = true;
   try {
+    if (!departmentNodes.value.length) {
+      await loadWaterDepartments();
+    }
     const response = await generateAgentAssistTicketDraft(props.callId);
     const draft = response.data;
     ticketTemplateId.value = draft.ticketTemplateId;
     await nextTick();
     populateFormData(ticketFormData, selectedTicketTemplate.value, draft.formData);
+    if (draft.summary && !intake.callReason) intake.callReason = draft.summary;
+    if (draft.formData?.bizCategory) intake.bizCategory = String(draft.formData.bizCategory);
+    if (draft.formData?.bizTopic) intake.bizTopic = String(draft.formData.bizTopic);
+    await applyAiDeptSuggestion({
+      ...draft.formData,
+      summary: draft.summary,
+      title: draft.title
+    });
     ticketSectionExpanded.value = true;
-    ElMessage.success('AI 已填写工单字段，请确认后提交');
   } finally {
     generatingTicketDraft.value = false;
   }
 };
 
-const submitWorkOrder = async (directHandle: boolean) => {
+const submitWorkOrder = async (kind: TicketKindAction) => {
+  if (!intake.callReason.trim()) {
+    ElMessage.warning('请填写问题描述');
+    ticketSectionExpanded.value = true;
+    return;
+  }
+  if (!intake.bizCategory.trim()) {
+    ElMessage.warning('请选择一级类型');
+    ticketSectionExpanded.value = true;
+    return;
+  }
+  if (!intake.bizTopic.trim()) {
+    ElMessage.warning('请选择二级主题');
+    ticketSectionExpanded.value = true;
+    return;
+  }
+  syncCollectNodeKeys();
+  if (missingCollectLabels.value.length) {
+    ElMessage.warning(`请补齐必采项：${missingCollectLabels.value.slice(0, 4).join('、')}${missingCollectLabels.value.length > 4 ? '…' : ''}`);
+    ticketSectionExpanded.value = true;
+    return;
+  }
+  if (kind === 'formal' && linkedOutage.value?.hasOutage && (intake.bizTopic.includes('无水') || intake.bizTopic.includes('水压'))) {
+    try {
+      await ElMessageBox.confirm(
+        '当前户号已有停水通知。按业务规则通常不建正式工单，可改走简易办结。仍要创建正式工单吗？',
+        '停水通知提示',
+        { type: 'warning', confirmButtonText: '仍建正式工单', cancelButtonText: '取消' }
+      );
+    } catch {
+      return;
+    }
+  }
+  if (kind === 'formal' && !willCreateTicket.value) {
+    ElMessage.warning('未勾选「是否创建工单」，请改走简易办结或信息反馈，或勾选后再提交正式工单');
+    return;
+  }
+  if (kind === 'formal' && !suggestedDeptCode.value) {
+    ElMessage.warning('正式工单推送二级前请确认或选择转办部门');
+    return;
+  }
+  if (kind === 'formal' && !intake.urgencyLevelId) {
+    ElMessage.warning('请选择紧急程度');
+    return;
+  }
+  if (kind === 'formal') {
+    ensureDispatchAt();
+    if (!ticketDispatchAt.value) {
+      ElMessage.warning('请填写发单时间');
+      return;
+    }
+  }
+  if (kind === 'formal' && deptReviewState.value === 'pending') {
+    try {
+      await ElMessageBox.confirm(
+        `当前转办部门为智能体建议「${suggestedDeptName.value}」，尚未点确认。是否按该部门提交？`,
+        '确认转办部门',
+        { type: 'warning', confirmButtonText: '确认并提交', cancelButtonText: '再改一下' }
+      );
+      deptReviewState.value = 'accepted';
+    } catch {
+      return;
+    }
+  }
   savingTicket.value = true;
   try {
     const savedCustomer = await ensureCustomerSaved();
+    const accountNo = linkedAccountNo.value || waterPanelRef.value?.getAccountNo?.() || handoff.value?.accountNo || '';
+    const issueDescription =
+      intake.callReason ||
+      String(
+        ticketFormData.issueDescription ||
+          ticketFormData['问题描述'] ||
+          ticketFormData.description ||
+          ticketFormData['受理内容'] ||
+          ''
+      );
+    const visitMode = kind === 'simple' && simpleAutoCallbackEnabled.value ? 'AI' : 'NONE';
     const created = await createTicket({
       customerId: savedCustomer?.id,
       callerNumber: phone.value,
       templateId: ticketTemplateId.value,
       sourceCallId: props.callId || undefined,
-      formData: ticketFormData
+      urgencyLevelId: intake.urgencyLevelId,
+      ticketKind: kind,
+      visitMode,
+      bizCategory: intake.bizCategory || undefined,
+      bizTopic: intake.bizTopic || undefined,
+      accountNo: accountNo || undefined,
+      assignDeptCode: kind === 'formal' ? suggestedDeptCode.value || undefined : undefined,
+      assignDeptName: kind === 'formal' ? suggestedDeptName.value || undefined : undefined,
+      district: intake.region || linkedProfile.value?.region || undefined,
+      outageHit: linkedOutage.value?.hasOutage === true,
+      callSource: intake.callSource || undefined,
+      sourceRefNo: intake.sourceRefNo || undefined,
+      callReason: intake.callReason || undefined,
+      formData: {
+        ...ticketFormData,
+        accountNo: accountNo || ticketFormData.accountNo,
+        address: intake.address || linkedProfile.value?.address || ticketFormData.address,
+        communityName: intake.communityName || undefined,
+        小区名称: intake.communityName || undefined,
+        contactName: customerName.value || undefined,
+        suggestedDeptCode: suggestedDeptCode.value,
+        suggestedDeptName: suggestedDeptName.value,
+        ticketKind: kind,
+        visitMode,
+        bizCategory: intake.bizCategory,
+        bizTopic: intake.bizTopic,
+        callSource: intake.callSource,
+        sourceRefNo: intake.sourceRefNo,
+        callReason: intake.callReason,
+        issueDescription,
+        district: intake.region || linkedProfile.value?.region,
+        outageHit: linkedOutage.value?.hasOutage === true,
+        dispatchAt: kind === 'formal' ? ticketDispatchAt.value : undefined,
+        发单时间: kind === 'formal' ? ticketDispatchAt.value : undefined,
+        collectNodes: { ...collectNodes }
+      }
     });
     const ticketId = created.data;
-    if (directHandle && ticketId) {
+    if ((kind === 'simple' || kind === 'feedback') && ticketId) {
       await resolveTicketDirectly(ticketId);
-      ElMessage.success('工单已创建并直接办结');
+      if (kind === 'simple' && visitMode === 'AI') {
+        try {
+          await armSimpleTicketCallback(ticketId);
+          ElMessage.success('简易工单已办结，已进入智能体自动回访');
+        } catch (error: any) {
+          ElMessage.warning(`简易工单已办结，但自动回访未入队：${error?.message || '请检查智能体外呼任务配置'}`);
+        }
+      } else {
+        ElMessage.success(kind === 'feedback' ? '信息反馈已登记并关闭' : '简易工单已创建并直接办结');
+      }
+    } else if (kind === 'formal' && ticketId) {
+      const detail = (await getTicket(ticketId)).data;
+      try {
+        const pushResult = await pushWaterSecondaryTicket({
+          ticketNo: detail.ticketNo,
+          callerNumber: phone.value,
+          accountNo: accountNo || undefined,
+          address: intake.address || linkedProfile.value?.address,
+          contactName: customerName.value || undefined,
+          issueDescription: issueDescription || '坐席提交正式工单',
+          urgency: detail.urgencyName || selectedUrgency.value?.levelName || handoff.value?.suggestedUrgency || '普通',
+          suggestedDeptCode: String(suggestedDeptCode.value),
+          suggestedDeptName: suggestedDeptName.value,
+          pushedAt: ticketDispatchAt.value || new Date().toISOString()
+        });
+        ElMessage.success(`正式工单已创建并推送二级：${pushResult.externalTicketNo}`);
+      } catch (error: any) {
+        ElMessage.warning(`工单已创建，但二级推送失败：${error?.message || '请稍后在工单详情重试'}`);
+      }
     } else {
       ElMessage.success('工单已创建');
     }
@@ -1000,650 +1653,632 @@ const handleClosed = () => emit('closed');
 </script>
 
 <style scoped lang="scss">
-.incoming-call-workspace {
-  --ink: #15233d;
+.incoming-call-workspace.operator-flow {
+  --accent: #2563eb;
+  --accent-deep: #1d4ed8;
   --muted: #64748b;
-  --line: #e4ecf6;
-  --soft: #f4f7fb;
-  --card: #ffffff;
-  --accent: #2459cf;
-  --accent-soft: #eef4ff;
+  --line: #e2e8f0;
+  --panel: #ffffff;
+  --ink: #0f172a;
+  --soft: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 84px);
+  min-height: 560px;
+  padding: 12px 14px 12px;
+  overflow: hidden;
+  background: #f1f5f9;
+  color: var(--ink);
   box-sizing: border-box;
-  min-height: calc(100vh - 104px);
-  padding: 16px 18px 22px;
-  background: radial-gradient(circle at top right, rgba(47, 107, 255, 0.08), transparent 28%), linear-gradient(180deg, #f7f9fc 0%, var(--soft) 100%);
 }
 
-.workspace-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 8px 24px rgba(21, 35, 61, 0.04);
-}
-
-.pop-header-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+.pop-body {
+  flex: 1;
+  min-height: 0;
   min-width: 0;
+  overflow: hidden;
 }
+.pop-body :deep(.el-loading-mask) {
+  border-radius: 12px;
+}
+
+.force-tag { color: #dc2626; font-weight: 700; font-size: 12px; }
+.header-preview-phone { width: 140px; }
 
 .pop-badge {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 10px;
+  padding: 2px 8px;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 600;
-}
-
-.pop-badge.incoming {
-  background: #fee2e2;
-  color: #dc2626;
-}
-
-.pop-badge.active {
-  background: #dcfce7;
-  color: #15803d;
-}
-
-.pop-badge.idle {
-  background: #e8eef8;
-  color: #3b587c;
-}
-
-.pop-phone {
-  color: var(--accent);
-  font-size: 16px;
   font-weight: 700;
+  flex-shrink: 0;
 }
+.pop-badge.incoming { background: #fef2f2; color: #dc2626; }
+.pop-badge.active { background: #eff6ff; color: var(--accent-deep); }
+.pop-badge.idle { background: #f1f5f9; color: #475569; }
 
-.pop-location,
-.pop-duration {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.pop-body {
-  display: grid;
-  grid-template-columns: minmax(360px, 31%) minmax(0, 1fr);
-  gap: 14px;
-  min-height: calc(100vh - 190px);
-}
-
-.pop-body.without-assist {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.pop-side,
 .pop-main {
-  min-width: 0;
-}
-
-.pop-side {
-  position: sticky;
-  top: 12px;
   display: flex;
-  align-self: start;
-  height: calc(100vh - 126px);
-  min-height: 480px;
-  max-height: calc(100vh - 126px);
-}
-
-.screen-assist-panel {
-  display: flex;
-  flex: 1;
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-.screen-assist-panel :deep(.assist-transcript) {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: none;
-}
-
-.screen-assist-panel :deep(.assist-transcript.is-empty) {
-  flex: 1 1 auto;
-  max-height: none;
-}
-
-.customer-hero {
-  display: grid;
-  gap: 14px;
-  margin-bottom: 14px;
-  padding: 16px 18px;
-  border: 1px solid #d9e6fb;
-  border-radius: 18px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(238, 244, 255, 0.96) 100%);
-  box-shadow: 0 10px 28px rgba(36, 89, 207, 0.06);
-}
-
-.hero-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.hero-bottom {
-  padding-top: 12px;
-  border-top: 1px solid rgba(219, 231, 247, 0.9);
-}
-
-.hero-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  width: 100%;
-}
-
-.hero-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-height: 48px;
-  padding: 8px 10px;
-  border: 1px solid #dbe7f7;
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(245, 249, 255, 0.94) 100%);
-  box-shadow: 0 4px 12px rgba(36, 89, 207, 0.04);
-  color: inherit;
-  cursor: pointer;
-  text-align: center;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease;
-}
-
-.hero-stat:hover {
-  border-color: #9db7eb;
-  background: #fff;
-  box-shadow: 0 8px 16px rgba(36, 89, 207, 0.08);
-  transform: translateY(-1px);
-}
-
-.hero-stat strong {
-  color: var(--accent);
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.hero-stat span {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-.hero-identity {
-  display: flex;
-  gap: 14px;
-  align-items: center;
+  height: 100%;
   min-width: 0;
-  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.avatar {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, #3b82f6 0%, #2459cf 100%);
-  color: #fff;
-  font-size: 22px;
-  font-weight: 700;
-  box-shadow: 0 10px 18px rgba(36, 89, 207, 0.22);
-}
-
-.hero-copy {
-  flex: 1;
+/* —— 紧凑客户条：两行分组 —— */
+.customer-bar {
+  flex-shrink: 0;
   min-width: 0;
-  display: grid;
-  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
 }
-
-.hero-name-row {
+.bar-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  min-height: 32px;
 }
+.bar-row-customer {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.bar-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.bar-phone {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.bar-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.bar-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.bar-handoff .muted { color: var(--muted); font-weight: 500; }
+.bar-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.bar-actions :deep(.el-button) {
+  height: 28px;
+  margin: 0;
+  padding: 0 10px;
+  line-height: 26px;
+}
+.bar-handoff {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+  font-size: 12px;
+  color: #334155;
+  line-height: 1.4;
+  overflow: hidden;
+}
+.bar-handoff > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-handoff strong { flex-shrink: 0; color: var(--ink); }
+.bar-handoff.critical { color: #9f1239; }
+.bar-handoff .warn { color: #b45309; }
 
 .hero-name-display {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: min(360px, 100%);
-  padding: 0;
+  gap: 4px;
   border: 0;
   background: transparent;
-  color: var(--ink);
+  padding: 0;
   cursor: pointer;
-  text-align: left;
 }
-
-.hero-name-display strong {
-  overflow: hidden;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.2;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.hero-name-display strong.placeholder {
-  color: #94a3b8;
-}
-
-.hero-name-display .el-icon {
-  color: #94a3b8;
-  font-size: 14px;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.hero-name-display:hover .el-icon {
-  opacity: 1;
-}
-
-.name-input {
-  max-width: 280px;
-}
-
-.name-input :deep(.el-input__wrapper) {
-  box-shadow: 0 0 0 1px #c9daf8 inset;
-  background: #fff;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.hero-phone-row {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+.hero-name-display strong { font-size: 15px; font-weight: 800; }
+.hero-name-display strong.placeholder { color: #94a3b8; }
+.name-input { width: 120px; }
+.meta-jump {
+  border: 0;
+  padding: 0;
+  background: transparent;
   color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.soft-toggle {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.soft-toggle.on { color: #334155; }
+
+/* —— 左认户+工单 | 右坐席辅助 —— 外层不滚，左右内部各一条滚动 —— */
+.work-dual {
+  display: grid;
+  grid-template-columns: minmax(380px, 1.15fr) minmax(280px, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.dual-pane {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+}
+.pane-ticket {
+  overflow: hidden;
+  padding: 14px 14px 0;
+}
+.ticket-account {
+  flex-shrink: 0;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+.create-switch-row {
+  display: flex;
+  align-items: center;
+  margin: 2px 0 8px;
+}
+.ticket-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.ticket-body :deep(.el-row) {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+.ticket-body :deep(.el-col) {
+  max-width: 100%;
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+.dual-assist {
+  flex: 1;
+  min-height: 0;
+  display: flex !important;
+  flex-direction: column;
+  border: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  overflow: hidden;
+}
+.pane-dialogue .dual-empty {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.dual-assist :deep(.assist-header) {
+  flex-shrink: 0;
+}
+.dual-assist :deep(.assist-transcript) {
+  flex: 1;
+  min-height: 0;
+  max-height: none !important;
+  height: auto !important;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.dual-empty {
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  height: 100%;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 24px;
+}
+.dual-empty strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.dual-empty p { margin: 0; line-height: 1.5; }
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.section-title strong { font-size: 15px; font-weight: 800; }
+.create-ticket-check {
+  height: 32px;
+  flex-shrink: 0;
+  margin: 0;
+}
+.create-ticket-check :deep(.el-checkbox__label) {
   font-size: 13px;
   font-weight: 600;
+  color: #334155;
+  padding-left: 6px;
 }
-
-.hero-divider {
-  color: #94a3b8;
-  font-weight: 400;
-}
-
-.hero-meta-text {
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.hero-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.hero-chip {
-  display: inline-flex;
-  align-items: center;
-  max-width: 180px;
-  height: 24px;
-  padding: 0 10px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgba(47, 107, 255, 0.08);
-  color: #3b587c;
-  font-size: 12px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
-.workspace-stack {
-  display: grid;
-  gap: 14px;
-}
-
-.workspace-primary,
-.workspace-history {
-  min-width: 0;
-}
-
-.section-block,
-.workspace-history {
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--card);
-  box-shadow: 0 8px 24px rgba(21, 35, 61, 0.03);
-}
-
-.section-block {
-  margin-bottom: 14px;
-  padding: 14px 14px 10px;
-}
-
-.workspace-primary .section-block:last-child {
-  margin-bottom: 0;
-}
-
-.ticket-section.collapsed {
-  padding-bottom: 14px;
-}
-
-.section-head,
-.history-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.section-title {
-  display: grid;
-  gap: 4px;
-}
-
-.section-title strong {
-  color: var(--ink);
-  font-size: 15px;
-}
-
-.section-title span,
-.section-hint {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.template-select {
-  width: 200px;
-}
-
-.section-head-actions,
-.ticket-section-actions,
-.ticket-submit-actions,
-.section-footer {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.section-head-actions,
 .ticket-section-actions {
-  justify-content: flex-end;
+  display: flex;
   flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
+.template-select { width: 128px; }
 
-.ticket-toggle-icon {
-  margin-left: 4px;
-  transition: transform 0.2s ease;
-}
-
-.ticket-toggle-icon.expanded {
-  transform: rotate(180deg);
-}
-
-.ticket-submit-actions {
-  justify-content: flex-end;
-  padding: 4px 0 8px;
-}
-
-.section-footer {
-  justify-content: space-between;
+.intake-section { margin-bottom: 12px; }
+.intake-section + .intake-section {
   padding-top: 4px;
-  border-top: 1px dashed #e8eef6;
+  border-top: 1px dashed var(--line);
 }
-
-.dense-form {
-  margin-top: 2px;
+.intake-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 800;
 }
+.intake-step .el-tag {
+  font-weight: 600;
+}
+.intake-step::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.intake-step.soft { margin-top: 8px; color: #334155; }
+.intake-step.soft::before { background: #94a3b8; }
 
 .dense-form :deep(.el-form-item) {
   margin-bottom: 10px;
+  max-width: 100%;
+  align-items: center;
 }
-
 .dense-form :deep(.el-form-item__label) {
-  margin-bottom: 4px !important;
-  overflow: hidden;
-  color: #64748b;
+  color: #475569;
   font-size: 12px;
-  line-height: 1.2;
+  font-weight: 600;
+  height: 32px;
+  line-height: 32px;
+  padding: 0 8px 0 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.dense-form :deep(.el-form-item__content) {
+  min-width: 0;
+  flex: 1;
+  line-height: 32px;
+  align-items: center;
+}
+.dense-form :deep(.el-input),
+.dense-form :deep(.el-select),
+.dense-form :deep(.el-date-editor),
+.dense-form :deep(.el-tree-select) {
+  width: 100%;
+}
+.dense-form :deep(.el-textarea) {
+  vertical-align: top;
+}
+.dense-form :deep(.el-form-item:has(.el-textarea)) {
+  align-items: flex-start;
+}
+.dense-form :deep(.el-form-item:has(.el-textarea) .el-form-item__label) {
+  height: auto;
+  line-height: 22px;
+  padding-top: 6px;
+}
+.urgency-radio {
+  display: inline-flex !important;
+  flex-wrap: nowrap;
+  width: auto !important;
+  vertical-align: middle;
+}
+.urgency-radio :deep(.el-radio-button__inner) {
+  padding: 5px 12px;
+}
+.urgency-critical :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+  background: #dc2626;
+  border-color: #dc2626;
+  box-shadow: -1px 0 0 0 #dc2626;
+}
+.dept-with-ai {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.dept-with-ai .dept-select {
+  flex: 0 0 220px;
+  width: 220px !important;
+  max-width: 220px;
+}
+.dept-with-ai .dept-select :deep(.el-select),
+.dept-with-ai .dept-select :deep(.el-tooltip__trigger) {
+  width: 220px !important;
+}
+.dept-with-ai .el-button {
+  flex-shrink: 0;
+}
+.dept-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+.dept-hint.is-pending { color: #b45309; }
+.dept-hint.is-accepted { color: #15803d; }
+.dept-hint.is-modified { color: #1d4ed8; }
+.ticket-submit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.simple-callback-hint {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--muted, #64748b);
+  white-space: nowrap;
+}
+.ticket-footer {
+  flex-shrink: 0;
+  margin: 0 -14px 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.ticket-footer :deep(.el-button) {
+  height: 32px;
+  margin: 0 !important;
+  padding: 0 12px;
+  line-height: 30px;
   white-space: nowrap;
 }
 
-.dense-form :deep(.wrap-options) {
+.work-bottom.history-block {
+  flex: 0 0 42px;
+  height: 42px;
+  overflow: hidden;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+  flex-direction: column;
+  box-sizing: border-box;
 }
-
-.dense-form :deep(.el-input__wrapper),
-.dense-form :deep(.el-textarea__inner),
-.dense-form :deep(.el-select__wrapper) {
-  min-height: 34px;
-  border-radius: 10px;
+.work-bottom.history-block.is-open {
+  flex: 0 0 188px;
+  height: 188px;
 }
-
-.workspace-history {
-  padding: 14px 16px 12px;
-}
-
-.history-tabs :deep(.el-tabs__header) {
-  margin-bottom: 10px;
-}
-
-.history-tabs :deep(.el-tabs__nav-wrap::after) {
-  height: 1px;
-  background: #edf2f7;
-}
-
-.history-pane {
-  min-height: 0;
-}
-
-.history-pane.is-empty {
-  min-height: 0;
-}
-
-.history-empty {
-  display: grid;
-  gap: 6px;
-  place-content: center;
-  min-height: 148px;
-  padding: 28px 16px;
-  border: 1px dashed #e2e8f0;
-  border-radius: 12px;
-  background: #f8fafc;
-  color: var(--muted);
-  text-align: center;
-}
-
-.history-empty.compact {
-  min-height: 112px;
-  padding: 20px 16px;
-}
-
-.history-empty strong {
-  color: #475569;
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.history-empty p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.follow-editor {
-  display: grid;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.follow-editor.flat {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-}
-
-.follow-list {
-  display: grid;
-  gap: 10px;
-}
-
-.follow-item {
-  padding: 12px 14px;
-  border: 1px solid #e8eef6;
-  border-radius: 12px;
-  background: #fbfcfe;
-}
-
-.follow-item-head {
+.history-head-btn {
+  flex: 0 0 42px;
+  height: 42px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
 }
-
-.follow-item-head strong {
+.history-head-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.history-head-inline strong {
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
 }
-
-.follow-item-head span {
+.history-head-inline span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-caret {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+.history-body {
+  flex: 1 1 auto;
+  height: 146px;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 6px;
+  box-sizing: border-box;
+}
+.history-tabs {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.history-tabs :deep(.el-tabs__header) {
+  flex-shrink: 0;
+  margin-bottom: 8px;
+}
+.history-tabs :deep(.el-tabs__content) {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.history-tabs :deep(.el-tab-pane) {
+  height: 100%;
+}
+.history-search {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(100px, 1fr)) auto auto;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f5f8fc;
+  align-items: center;
+}
+@media (max-width: 1100px) {
+  .history-search {
+    grid-template-columns: repeat(2, minmax(120px, 1fr));
+  }
+}
+.tab-label em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--accent);
+}
+.history-pane {
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
+}
+.history-pane.is-empty { display: grid; place-items: center; }
+.history-empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 18px 8px;
+}
+.history-empty strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #334155;
+}
+.history-pagination {
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.follow-editor.flat {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.follow-list { display: flex; flex-direction: column; gap: 8px; }
+.follow-item {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.follow-item-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
   color: var(--muted);
   font-size: 12px;
 }
-
 .follow-item p {
   margin: 0;
   color: #334155;
   font-size: 13px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  word-break: break-word;
+  line-height: 1.5;
 }
 
-.tab-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
+.compact-embed { margin: 0; }
+.mb-2 { margin-bottom: 8px; }
+.wrap-options { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 
-.tab-label em {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-style: normal;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.compact-history-table {
-  font-size: 12px;
-}
-
-.compact-history-table :deep(.el-table__cell) {
-  padding: 7px 0;
-}
-
-.compact-history-table :deep(.cell) {
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.history-pagination {
-  justify-content: flex-end;
-  margin-top: 10px;
-  font-size: 12px;
-}
-
-@media (max-width: 1180px) {
-  .incoming-call-workspace {
-    padding: 12px;
-  }
-
-  .pop-body {
-    grid-template-columns: 1fr;
-  }
-
-  .pop-side {
-    position: static;
-    display: block;
+@media (max-width: 1100px) {
+  .incoming-call-workspace.operator-flow {
     height: auto;
-    min-height: 0;
-    max-height: none;
+    min-height: calc(100vh - 84px);
+    overflow: auto;
   }
-
-  .screen-assist-panel {
-    min-height: 420px;
+  .pop-body,
+  .pop-main {
+    overflow: visible;
+    height: auto;
   }
-
-  .screen-assist-panel :deep(.assist-transcript) {
-    min-height: 340px;
-    max-height: 520px;
-  }
-
-  .hero-top {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .hero-actions {
-    justify-content: flex-start;
-  }
-
-  .follow-editor.flat {
+  .work-dual {
     grid-template-columns: 1fr;
+    flex: none;
+    overflow: visible;
   }
-
-  .section-footer {
-    justify-content: flex-start;
-    flex-wrap: wrap;
+  .dual-pane {
+    height: auto;
+    min-height: 360px;
+    max-height: 70vh;
+    overflow: hidden;
   }
-
-  .section-head,
-  .section-head-actions,
-  .ticket-section-actions {
-    align-items: flex-start;
-  }
-
-  .template-select {
-    width: 160px;
-  }
+}
+@media (max-width: 900px) {
+  .follow-editor.flat { grid-template-columns: 1fr; }
+  .header-preview-phone { width: 120px; }
+  .ticket-footer { margin: 0; }
+  .ticket-footer :deep(.el-button) { flex: 1 1 auto; }
 }
 </style>

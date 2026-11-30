@@ -1,8 +1,7 @@
 <template>
   <div class="navbar" :class="'nav' + navType">
     <hamburger id="hamburger-container" :is-active="appStore.sidebar.opened" class="hamburger-container" @toggle-click="toggleSideBar" />
-<!--TODO 暂时屏蔽 -->
-<!--    <breadcrumb v-if="navType == NavTypeEnum.LEFT" id="breadcrumb-container" class="breadcrumb-container" />-->
+    <breadcrumb v-if="navType == NavTypeEnum.LEFT" id="breadcrumb-container" class="breadcrumb-container" />
     <top-nav v-if="navType == NavTypeEnum.MIX" id="topmenu-container" class="topmenu-container" />
 
     <template v-if="navType == NavTypeEnum.TOP">
@@ -75,6 +74,7 @@ import Logo from '@/layout/components/Sidebar/Logo.vue';
 import TopBar from './TopBar';
 import AiAssistantDrawer from './AiAssistantDrawer.vue';
 import AgentToolbar from './AgentToolbar.vue';
+import Breadcrumb from '@/components/Breadcrumb/index.vue';
 
 const appStore = useAppStore();
 const userStore = useUserStore();

@@ -75,7 +75,7 @@
         <el-empty v-if="!deductionItems.length" description="当前范围暂无扣分项" :image-size="70" />
       </el-card>
       <el-card class="analysis-card" shadow="never">
-        <template #header>AI 初审采纳分析</template>
+        <template #header>智能体初审采纳分析</template>
         <div class="ai-summary">
           <div>
             <strong>{{ percent(aiAdoption?.adoptionRate) }}</strong
@@ -83,7 +83,7 @@
           </div>
           <div>
             <strong>{{ aiAdoption?.aiTaskCount ?? 0 }}</strong
-            ><span>AI 初审任务</span>
+            ><span>智能体初审任务</span>
           </div>
           <div>
             <strong>{{ aiAdoption?.adoptedItemCount ?? 0 }}</strong
@@ -109,7 +109,7 @@
           <el-tab-pane label="按质检员" name="REVIEWER" />
           <el-tab-pane label="按模板" name="TEMPLATE" />
         </el-tabs>
-        <el-table v-if="aiAnalysisTab !== 'MODIFIED'" :data="aiRanking" size="small" max-height="200" empty-text="当前范围暂无 AI 初审">
+        <el-table v-if="aiAnalysisTab !== 'MODIFIED'" :data="aiRanking" size="small" max-height="200" empty-text="当前范围暂无智能体初审">
           <el-table-column prop="dimensionName" label="对象" min-width="120" show-overflow-tooltip />
           <el-table-column prop="aiTaskCount" label="任务" width="62" align="center" />
           <el-table-column prop="evaluatedItemCount" label="判断项" width="68" align="center" />

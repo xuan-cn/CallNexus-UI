@@ -81,12 +81,16 @@ export const constantRoutes: RouteRecordRaw[] = [
     hidden: true
   },
   {
-    path: '',
-    component: Layout,
+    path: '/',
     redirect: '/index',
+    hidden: true
+  },
+  {
+    path: '/index',
+    component: Layout,
     children: [
       {
-        path: '/index',
+        path: '',
         component: () => import('@/views/index.vue'),
         name: 'Index',
         meta: { title: '首页', icon: 'dashboard', affix: true }
@@ -108,6 +112,118 @@ export const constantRoutes: RouteRecordRaw[] = [
     ]
   },
   {
+    path: '/water-hotline-screen',
+    component: () => import('@/views/water-hotline/screen/SituationView.vue'),
+    name: 'WaterHotlineScreen',
+    hidden: true,
+    meta: { title: '热线数据大屏', noCache: true }
+  },
+  {
+    path: '/water-hotline',
+    component: Layout,
+    redirect: '/water-hotline/report/traffic',
+    hidden: true,
+    meta: { title: '供水热线', icon: 'phone' },
+    children: [
+      {
+        path: 'ai-flow',
+        redirect: '/water-hotline/report/ai',
+        hidden: true,
+        meta: { title: '智能客服概况' }
+      },
+      {
+        path: 'call',
+        redirect: '/water-hotline/report/traffic',
+        hidden: true,
+        meta: { title: '来电弹屏' }
+      },
+      {
+        path: 'tickets/internal',
+        redirect: '/callcenter/ticket',
+        hidden: true,
+        meta: { title: '内部工单' }
+      },
+      {
+        path: 'tickets/query',
+        redirect: '/callcenter/ticket',
+        hidden: true,
+        meta: { title: '工单综合查询' }
+      },
+      {
+        path: 'tickets/simple',
+        redirect: '/callcenter/ticket',
+        hidden: true,
+        meta: { title: '简易工单' }
+      },
+      {
+        path: 'visits',
+        redirect: '/callcenter/ticket',
+        hidden: true,
+        meta: { title: '回访列表' }
+      },
+      {
+        path: 'tickets',
+        redirect: '/callcenter/ticket',
+        hidden: true,
+        meta: { title: '内部工单' }
+      },
+      {
+        path: 'reports',
+        redirect: '/water-hotline/report/traffic',
+        hidden: true,
+        meta: { title: '报表中心', activeMenu: '/water-hotline/report/traffic' }
+      },
+      {
+        path: 'report/traffic',
+        component: () => import('@/views/water-hotline/report/DetailView.vue'),
+        name: 'WaterHotlineReportTraffic',
+        meta: { title: '话务量一览', icon: 'chart', reportId: 'traffic' }
+      },
+      {
+        path: 'report/detail',
+        component: () => import('@/views/water-hotline/report/DetailView.vue'),
+        name: 'WaterHotlineReportDetail',
+        meta: { title: '办理事项详单', icon: 'table', reportId: 'detail' }
+      },
+      {
+        path: 'report/ticket',
+        component: () => import('@/views/water-hotline/report/DetailView.vue'),
+        name: 'WaterHotlineReportTicket',
+        meta: { title: '交办事项一览', icon: 'form', reportId: 'ticket' }
+      },
+      {
+        path: 'report/daily',
+        component: () => import('@/views/water-hotline/report/DetailView.vue'),
+        name: 'WaterHotlineReportDaily',
+        meta: { title: '客服日报', icon: 'time', reportId: 'daily' }
+      },
+      {
+        path: 'report/sla',
+        redirect: '/water-hotline/report/daily',
+        hidden: true,
+        meta: { title: '客服日报', activeMenu: '/water-hotline/report/daily' }
+      },
+      {
+        path: 'report/ai',
+        component: () => import('@/views/water-hotline/report/DetailView.vue'),
+        name: 'WaterHotlineReportAi',
+        meta: { title: '智能客服概况', icon: 'guide', reportId: 'ai' }
+      },
+      {
+        path: 'screen',
+        component: () => import('@/views/screen/ScreenLaunch.vue'),
+        name: 'WaterHotlineScreenLaunch',
+        meta: { title: '热线数据大屏', icon: 'monitor', screenPath: '/water-hotline-screen', noCache: true }
+      },
+      {
+        path: 'ticket/:id',
+        redirect: (to) => `/callcenter/ticket/process/${to.params.id}`,
+        hidden: true,
+        meta: { title: '工单详情' }
+      }
+    ]
+  },
+  {
     path: '/callcenter/ticket',
     component: Layout,
     hidden: true,
@@ -117,10 +233,76 @@ export const constantRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/callcenter/ticket/index.vue'),
         name: 'TicketWorkflowForm',
         meta: { title: '工单办理', activeMenu: '/callcenter/callcenter-operation/ticket' }
+      },
+      {
+        path: 'process/:id',
+        component: () => import('@/views/callcenter/ticket/process.vue'),
+        name: 'TicketProcess',
+        meta: {
+          title: '工单处理',
+          activeMenu: '/callcenter/callcenter-operation/ticket',
+          noCache: true
+        }
       }
     ]
   },
   {
+    path: '/callcenter/water-integration',
+    component: Layout,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/callcenter/water-integration/index.vue'),
+        name: 'WaterIntegrationConfig',
+        meta: { title: '供水对接', icon: 'tool' }
+      }
+    ]
+  },
+  {
+    path: '/callcenter/water-business-config',
+    component: Layout,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/callcenter/water-business-config/index.vue'),
+        name: 'WaterBusinessConfig',
+        meta: { title: '供水业务配置', icon: 'edit' }
+      }
+    ]
+  },
+  // 兼容误点到供水热线下的错误路径
+  {
+    path: '/water-hotline/water-integration',
+    redirect: '/callcenter/water-integration',
+    hidden: true
+  },
+  {
+    path: '/water-hotline/water-business-config',
+    redirect: '/callcenter/water-business-config',
+    hidden: true
+  },
+  {
+    path: '/water-hotline/business-config',
+    redirect: '/callcenter/water-business-config',
+    hidden: true
+  },
+  {
+    path: '/water-business-config',
+    redirect: '/callcenter/water-business-config',
+    hidden: true
+  },
+  {
+    path: '/water-integration',
+    redirect: '/callcenter/water-integration',
+    hidden: true
+  },
+  {
+    path: '/water-integration/config',
+    redirect: '/callcenter/water-integration',
+    hidden: true
+  },
+  {
+    // 侧栏由 sys_menu 提供；此处仅作路由兜底
     path: '/callcenter/agent-workspace',
     component: Layout,
     hidden: true,
@@ -129,7 +311,7 @@ export const constantRoutes: RouteRecordRaw[] = [
         path: '',
         component: () => import('@/views/callcenter/agent-workspace/index.vue'),
         name: 'AgentCallWorkspace',
-        meta: { title: '坐席工作台', noCache: true }
+        meta: { title: '坐席工作台', icon: 'phone', noCache: true }
       }
     ]
   },
@@ -140,7 +322,7 @@ export const constantRoutes: RouteRecordRaw[] = [
     children: [
       {
         path: ':customerId',
-        component: () => import('@/views/callcenter/agent-workspace/index.vue'),
+        component: () => import('@/views/callcenter/customer/detail.vue'),
         name: 'CustomerDetailWorkspace',
         meta: { title: '客户详情', noCache: true, activeMenu: '/customer/customer' }
       }

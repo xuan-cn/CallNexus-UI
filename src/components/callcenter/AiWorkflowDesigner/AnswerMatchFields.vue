@@ -36,7 +36,7 @@
         placeholder="排除词，每行一条；包含任一排除词不命中"
         @update:model-value="set('excludedKeywords', $event)"
       />
-      <span class="keyword-warning">关键词是包含匹配，不理解否定或疑问，请配置排除词；冲突时交由 AI 或澄清。</span>
+      <span class="keyword-warning">关键词是包含匹配，不理解否定或疑问，请配置排除词；冲突时交由智能体或澄清。</span>
     </template>
   </template>
 </template>

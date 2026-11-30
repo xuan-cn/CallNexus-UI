@@ -80,7 +80,7 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
     label: '对话步骤',
     color: '#0f766e',
     branch: true,
-    description: '一步完成提问、等待和有限澄清；明确回答优先匹配，可开启 AI 辅助理解与知识插问。',
+    description: '一步完成提问、等待和有限澄清；明确回答优先匹配，可开启智能体辅助理解与知识插问。',
     properties: [
       {
         key: 'goal',
@@ -88,13 +88,13 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
         type: 'TEXTAREA',
         placeholder: '说明本步骤要判断什么、各选项的判断条件，以及不确定时如何处理。支持分行填写。'
       },
-      { key: 'aiUnderstandingEnabled', label: 'AI 辅助理解复杂表达', type: 'SWITCH', defaultValue: false },
+      { key: 'aiUnderstandingEnabled', label: '智能体辅助理解复杂表达', type: 'SWITCH', defaultValue: false },
       { key: 'collectedFields', label: '本步必填流程文本字段（先在顶部变量中创建）', type: 'SLOT_TARGET_MULTI_SELECT', defaultValue: [] },
       { key: 'reuseCollectedFields', label: '字段已齐全时复用并跳过本步提问', type: 'SWITCH', defaultValue: false },
       { key: 'aiAutoAdvance', label: '允许高置信度业务选项/确认/拒绝推进（否则再次确认）', type: 'SWITCH', defaultValue: false },
       {
         key: 'answerMode',
-        label: '插问回答方式（需开启 AI 辅助理解，最多 5 次）',
+        label: '插问回答方式（需开启智能体辅助理解，最多 5 次）',
         type: 'OPTIONS_SELECT',
         defaultValue: 'OFF',
         options: answerModeOptions
@@ -106,7 +106,7 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
       { key: 'maxRetries', label: '最多澄清次数（不含首次提问）', type: 'NUMBER', defaultValue: 2, min: 1, max: 10 }
     ]
   },
-  { type: 'START', label: '开始', color: '#0f4c81', description: 'AI 编排入口', properties: [] },
+  { type: 'START', label: '开始', color: '#0f4c81', description: '智能体编排入口', properties: [] },
   {
     type: 'TEMPLATE_REPLY',
     label: '模板回复',
@@ -172,9 +172,9 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
           { label: '继承流程公共策略', value: 'INHERIT' },
           { label: '按原方式走未命中连线', value: 'EDGE' },
           { label: '回复固定话术并重新询问', value: 'FIXED_RETRY' },
-          { label: 'AI 回答后重新询问', value: 'AI_RETRY' },
+          { label: '智能体回答后重新询问', value: 'AI_RETRY' },
           { label: '回复固定话术后继续流程', value: 'FIXED_CONTINUE' },
-          { label: 'AI 回答后继续流程', value: 'AI_CONTINUE' }
+          { label: '智能体回答后继续流程', value: 'AI_CONTINUE' }
         ]
       },
       {
@@ -185,9 +185,9 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
       },
       {
         key: 'fallbackPrompt',
-        label: 'AI 回答要求',
+        label: '智能体回答要求',
         type: 'TEMPLATE',
-        placeholder: '可留空，系统会要求 AI 简短回答；重新询问模式还会让 AI 自然地再次提问。'
+        placeholder: '可留空，系统会要求智能体简短回答；重新询问模式还会让智能体自然地再次提问。'
       },
       { key: 'maxRetries', label: '最多重新询问', type: 'NUMBER', defaultValue: 2, min: 1, max: 10 },
       {
@@ -201,7 +201,7 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
           { label: '直接转技能组', value: 'TRANSFER_QUEUE' },
           { label: '直接转分机', value: 'TRANSFER_EXTENSION' },
           { label: '直接挂机', value: 'HANGUP' },
-          { label: '结束编排并返回普通 AI 对话', value: 'END' }
+          { label: '结束编排并返回普通智能体对话', value: 'END' }
         ]
       },
       { key: 'limitQueueCode', label: '达到上限转入技能组', type: 'QUEUE_SELECT' },
@@ -272,21 +272,21 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
     type: 'KNOWLEDGE_QUERY',
     label: '知识库回答',
     color: '#16a34a',
-    description: '使用当前 AI 助手绑定的 FAQ/RAG',
+    description: '使用当前智能体绑定的 FAQ/RAG',
     properties: [{ key: 'queryTemplate', label: '查询内容', type: 'TEMPLATE', defaultValue: '{{conversation.currentInput}}' }]
   },
   {
     type: 'MODEL_REPLY',
     label: '模型回答',
     color: '#0d9488',
-    description: '使用当前 AI 助手模型生成自然回复',
+    description: '使用当前智能体模型生成自然回复',
     properties: [{ key: 'promptTemplate', label: '补充提示词', type: 'TEMPLATE', placeholder: '可留空，或输入本节点的补充要求' }]
   },
   {
     type: 'TICKET_DRAFT_CREATE',
     label: '工单草稿',
     color: '#9333ea',
-    description: '调用现有 AI 工单草稿能力',
+    description: '调用现有智能体工单草稿能力',
     properties: [{ key: 'waitResult', label: '等待生成结果', type: 'SWITCH', defaultValue: false }]
   },
   {
@@ -373,7 +373,7 @@ for (const definition of aiWorkflowNodeDefinitions) {
       type: 'OPTIONS_SELECT',
       defaultValue: 'INHERIT',
       options: [
-        { label: '继承 AI 助手', value: 'INHERIT' },
+        { label: '继承智能体', value: 'INHERIT' },
         { label: '禁止打断', value: 'DISABLED' },
         { label: '允许打断，直接回应', value: 'INTERRUPT' },
         { label: '允许打断，控场替换当前话术', value: 'CONTROL_RESUME' }

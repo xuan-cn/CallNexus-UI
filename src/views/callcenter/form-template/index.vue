@@ -283,7 +283,7 @@
                       <el-switch v-model="selectedField.exportEnabled" />
                     </div>
                     <div class="setting-item">
-                      <div><strong>允许 AI 填写</strong><small>AI 工单、坐席辅助和 AI 工作流可以自动写入该字段</small></div>
+                      <div><strong>允许智能体填写</strong><small>智能体工单、坐席辅助和智能体工作流可以自动写入该字段</small></div>
                       <el-switch v-model="selectedField.aiFillEnabled" :disabled="selectedField.fieldType === 'FILE'" />
                     </div>
                     <div class="setting-item">

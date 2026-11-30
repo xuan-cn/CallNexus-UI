@@ -1,0 +1,99 @@
+/** 工单展示用中文标签（界面不直接暴露英文码） */
+
+export const ticketStatusLabel = (status?: string) =>
+  ({ OPEN: '待处理', PROCESSING: '处理中', RESOLVED: '已解决', CLOSED: '已关闭' })[String(status || '').toUpperCase()] ||
+  status ||
+  '-';
+
+export const ticketKindLabel = (kind?: string) => {
+  const key = String(kind || '').toLowerCase();
+  if (key === 'simple') return '简易工单';
+  if (key === 'feedback') return '信息反馈';
+  if (key === 'formal' || !key) return '正式工单';
+  return kind || '正式工单';
+};
+
+export const callSourceLabel = (source?: string) =>
+  ({ USER: '用户来电', GOV_12345: '12345转办', MEDIA: '媒体来电', DEPT: '部门反馈', OTHER: '其他' })[
+    String(source || '').toUpperCase()
+  ] || source || '-';
+
+export const visitModeLabel = (mode?: string) =>
+  ({ NONE: '暂不回访', MANUAL: '人工回访', AI: '智能回访' })[String(mode || '').toUpperCase()] || mode || '-';
+
+export const auditStatusLabel = (status?: string) =>
+  ({
+    NONE: '无需审核',
+    PENDING: '待审核',
+    SECTION_PASS: '科室已审',
+    DIRECTOR_PASS: '科长已审',
+    RETURNED: '已退回'
+  })[String(status || '').toUpperCase()] || status || '-';
+
+export const returnStatusLabel = (status?: string) =>
+  ({ NONE: '未回传', PENDING: '待回传', DONE: '已回传' })[String(status || '').toUpperCase()] || status || '-';
+
+export const auditLevelLabel = (level?: string) =>
+  ({ SECTION: '科室审核', DIRECTOR: '科长审核' })[String(level || '').toUpperCase()] || level || '-';
+
+export const processEventTypeLabel = (type?: string) =>
+  ({
+    VISIT: '回访分流',
+    SATISFACTION: '满意度',
+    URGE: '催办',
+    RESEND: '重发',
+    TERMINATE: '终止',
+    FOLLOW: '跟进',
+    AUDIT: '审核',
+    RETURN: '回传来源',
+    MEDIA_CHECK: '媒体核对',
+    EDIT: '修改工单'
+  })[String(type || '').toUpperCase()] || type || '过程记录';
+
+const FIELD_LABELS: Record<string, string> = {
+  bizCategory: '业务类别',
+  bizTopic: '二级主题',
+  callReason: '问题描述',
+  visitMode: '回访方式',
+  auditLevel: '审核级别',
+  auditStatus: '审核状态',
+  returnChannel: '回传渠道',
+  returnRefNo: '回传编号',
+  satisfaction: '满意度',
+  customerOpinion: '客户意见'
+};
+
+/** 将历史过程记录中的英文码转成中文，兼容旧数据 */
+export const formatProcessEventContent = (content?: string) => {
+  let text = String(content || '').trim();
+  if (!text) return '';
+
+  text = text
+    .replace(/回访方式\s*[=：:]\s*NONE\b/gi, '回访方式：暂不回访')
+    .replace(/回访方式\s*[=：:]\s*MANUAL\b/gi, '回访方式：人工回访')
+    .replace(/回访方式\s*[=：:]\s*AI\b/gi, '回访方式：智能回访')
+    .replace(/满意度\s*[=]/g, '满意度：')
+    .replace(/意见\s*[=]/g, '意见：')
+    .replace(/修改字段\s*[:：]\s*/g, '修改字段：')
+    .replace(/\bbizCategory\b/g, '业务类别')
+    .replace(/\bbizTopic\b/g, '二级主题')
+    .replace(/\bcallReason\b/g, '问题描述')
+    .replace(/\bSECTION_PASS\b/gi, '科室已审')
+    .replace(/\bDIRECTOR_PASS\b/gi, '科长已审')
+    .replace(/\bSECTION\b/gi, '科室审核')
+    .replace(/\bDIRECTOR\b/gi, '科长审核')
+    .replace(/\bGOV_12345\b/gi, '12345转办')
+    .replace(/\bMEDIA\b/gi, '媒体来电')
+    .replace(/\bUSER\b/gi, '用户来电')
+    .replace(/\bDEPT\b/gi, '部门反馈')
+    .replace(/回访方式\s*[=：:]\s*暂无/g, '回访方式：暂不回访')
+    .replace(/回传状态\s*[=：:]\s*NONE\b/gi, '回传状态：未回传')
+    .replace(/审核状态\s*[=：:]\s*NONE\b/gi, '审核状态：无需审核')
+    .replace(/\bMANUAL\b/gi, '人工回访')
+    .replace(/\bAUTO\b/gi, '自动')
+    .replace(/\bOFF\b/gi, '关闭');
+
+  return text;
+};
+
+export const fieldCodeLabel = (code?: string) => FIELD_LABELS[String(code || '')] || code || '-';

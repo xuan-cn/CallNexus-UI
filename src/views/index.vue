@@ -4,7 +4,7 @@
       <div class="page-head-glow" aria-hidden="true" />
       <div class="page-head-copy">
         <div class="eyebrow"><span class="live-dot"></span>{{ periodKicker }}</div>
-        <h1>呼叫中心业务看板</h1>
+        <h1>智能客服业务看板</h1>
         <p>盯住待办、客户沉淀与话务结果；现场实时请看数据大屏。</p>
       </div>
       <div class="page-head-aside">

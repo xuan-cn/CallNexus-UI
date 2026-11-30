@@ -2,7 +2,7 @@
   <el-alert
     type="info"
     :closable="false"
-    title="默认关闭。明确规则优先；AI 只能选择已启用的处置规则，需达到 95% 置信度。关键词请谨慎配置否定、疑问及排除词。"
+    title="默认关闭。明确规则优先；智能体只能选择已启用的处置规则，需达到 95% 置信度。关键词请谨慎配置否定、疑问及排除词。"
   />
   <el-tabs v-model="activeRule" class="conversation-rule-tabs">
     <el-tab-pane v-for="event in events" :key="event.value" :name="event.value" :label="event.tab">
@@ -24,13 +24,13 @@
                   @change="(key, value) => update(event.value, key === 'answers' ? 'phrases' : key, value)"
                 /></div
             ></el-form-item>
-            <el-form-item label="未命中或冲突时使用 AI 辅助理解"
+            <el-form-item label="未命中或冲突时使用智能体辅助理解"
               ><el-switch
                 :model-value="rule(event.value).aiUnderstandingEnabled || false"
                 @change="update(event.value, 'aiUnderstandingEnabled', $event)"
             /></el-form-item>
             <p class="rule-hint">
-              AI 需助手聊天模型可用；只判断整段通话诉求，不把“不是本人”等局部否定当作拒绝服务。开启后允许高置信度结果执行下方处置。
+             智能体需助手聊天模型可用；只判断整段通话诉求，不把“不是本人”等局部否定当作拒绝服务。开启后允许高置信度结果执行下方处置。
             </p>
           </template>
           <template v-else>

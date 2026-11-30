@@ -107,24 +107,24 @@
               :loading="aiTriggering"
               :disabled="aiReviewRunning"
               @click="runAiReview"
-              >{{ detail.aiResult ? '重新 AI 初审' : 'AI 初审' }}</el-button
+              >{{ detail.aiResult ? '重新智能体初审' : '智能体初审' }}</el-button
             >
           </div>
         </div>
-        <el-alert v-if="aiReviewRunning" class="ai-review-alert" type="info" :closable="false" title="AI 正在异步分析通话，完成后将自动刷新。" />
+        <el-alert v-if="aiReviewRunning" class="ai-review-alert" type="info" :closable="false" title="智能体正在异步分析通话，完成后将自动刷新。" />
         <el-alert
           v-else-if="detail.aiReviewStatus === 'RETRY'"
           class="ai-review-alert"
           type="warning"
           :closable="false"
-          :title="`AI 初审等待自动重试：${detail.aiReviewError || '模型调用暂时失败'}`"
+          :title="`智能体初审等待自动重试：${detail.aiReviewError || '模型调用暂时失败'}`"
         />
         <el-alert
           v-else-if="detail.aiReviewStatus === 'FAILED'"
           class="ai-review-alert"
           type="error"
           :closable="false"
-          :title="`AI 初审失败：${detail.aiReviewError || '未知错误'}`"
+          :title="`智能体初审失败：${detail.aiReviewError || '未知错误'}`"
         />
         <el-alert v-if="detail.status === 'PENDING'" type="warning" :closable="false" title="该任务尚未领取，领取后才能提交评分。"
           ><template #default
@@ -146,7 +146,7 @@
             <p v-if="item.ruleDescription">{{ item.ruleDescription }}</p>
             <div v-if="aiItem(item.id)" class="ai-suggestion">
               <div>
-                <span>AI 初审</span>
+                <span>智能体初审</span>
                 <el-tag size="small" :type="aiResultTag(aiItem(item.id)?.result)">{{ aiResultLabel(aiItem(item.id)?.result) }}</el-tag>
                 <small>置信度 {{ confidencePercent(aiItem(item.id)?.confidence) }}</small>
               </div>
@@ -190,7 +190,7 @@
             <el-input
               v-if="isModifiedFromAi(index)"
               v-model="review.items[index].modificationReason"
-              placeholder="已修改 AI 初审结论，请填写修改原因"
+              placeholder="已修改智能体初审结论，请填写修改原因"
             />
           </div>
           <div class="review-notes">
@@ -346,7 +346,7 @@ const duration = (seconds?: number) => {
   return value >= 60 ? `${Math.floor(value / 60)}分${value % 60}秒` : `${value}秒`;
 };
 const speakerLabel = (value?: string) =>
-  (({ CUSTOMER: '客户', AGENT: '坐席', AI: 'AI', SYSTEM: '系统', UNKNOWN: '未知' }) as Record<string, string>)[value || 'UNKNOWN'] || value || '未知';
+  (({ CUSTOMER: '客户', AGENT: '坐席', AI: '智能体', SYSTEM: '系统', UNKNOWN: '未知' }) as Record<string, string>)[value || 'UNKNOWN'] || value || '未知';
 const speakerClass = (value?: string) => `is-${String(value || 'UNKNOWN').toLowerCase()}`;
 const segmentKey = (value: AiCallTranscriptSegmentVO) => String(value.id || `${value.speaker}-${value.sentenceIndex}-${value.startMs}`);
 const millisecondTime = (value: number) =>
@@ -412,7 +412,7 @@ const submit = async () => {
   if (review.items.some((item) => !item.result)) return proxy?.$modal.msgError('请人工判断所有待确认的评分项');
   if (failedItems.value.some((item) => !item.reason?.trim())) return proxy?.$modal.msgError('不通过的评分项必须填写原因');
   if (review.items.some((_, index) => isModifiedFromAi(index) && !review.items[index].modificationReason?.trim())) {
-    return proxy?.$modal.msgError('修改 AI 初审结论时必须填写修改原因');
+    return proxy?.$modal.msgError('修改智能体初审结论时必须填写修改原因');
   }
   submitting.value = true;
   try {
@@ -431,7 +431,7 @@ const runAiReview = async () => {
   try {
     await triggerQualityAiReview(taskId);
     detail.value.aiReviewStatus = 'PENDING';
-    proxy?.$modal.msgSuccess('AI 初审任务已提交');
+    proxy?.$modal.msgSuccess('智能体初审任务已提交');
   } finally {
     aiTriggering.value = false;
   }
@@ -444,7 +444,7 @@ const runAiReview = async () => {
       return;
     }
   }
-  proxy?.$modal.msgWarning('AI 初审仍在后台执行，可稍后刷新任务查看结果');
+  proxy?.$modal.msgWarning('智能体初审仍在后台执行，可稍后刷新任务查看结果');
 };
 const publish = async () => {
   if (!detail.value) return;

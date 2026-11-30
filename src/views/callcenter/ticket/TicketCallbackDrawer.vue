@@ -29,12 +29,12 @@
         </el-select>
       </el-form-item>
       <el-form-item label="回访任务">
-        <el-select v-model="taskId" class="w-full" filterable placeholder="请选择专用 AI 自动外呼任务">
+        <el-select v-model="taskId" class="w-full" filterable placeholder="请选择专用智能外呼任务">
           <el-option v-for="item in options?.tasks || []" :key="item.id" :label="item.name" :value="item.id" />
         </el-select>
       </el-form-item>
       <p v-if="options && !options.phones.length" class="app-hint">没有有效的工单或关联号码，暂不能发起。</p>
-      <p v-if="options && !options.tasks.length" class="app-hint">请先配置不含普通名单的 AI 自动外呼任务，绑定已发布的回访流程。</p>
+      <p v-if="options && !options.tasks.length" class="app-hint">请先配置不含普通名单的智能外呼任务，绑定已发布的回访流程。</p>
       <el-checkbox v-model="confirmed" :disabled="!phone">已核对该号码可用于本工单回访</el-checkbox>
       <div class="mb-4">
         <el-button type="primary" :loading="submitting" :disabled="!confirmed || !phone || !taskId" @click="submit">加入回访队列</el-button>
@@ -56,12 +56,14 @@
           <el-tag v-if="['TICKET_DISSATISFIED', 'TICKET_UNRESOLVED'].includes(row.resultCode)" type="danger">
             {{ resultLabels[row.resultCode] }}
           </el-tag>
-          <span v-else>{{ resultLabels[row.resultCode] || row.resultCode || '未记录' }}</span>
+          <span v-else>{{ resultLabels[row.resultCode] || (row.resultCode ? '其他结果' : '未记录') }}</span>
         </template>
       </el-table-column>
       <el-table-column label="拨打次数" prop="attemptCount" width="90" />
-      <el-table-column label="关联通话 ID" prop="businessCallId" min-width="135" show-overflow-tooltip />
-      <el-table-column label="说明" prop="remark" min-width="125" show-overflow-tooltip />
+      <el-table-column label="关联通话编号" prop="businessCallId" min-width="135" show-overflow-tooltip />
+      <el-table-column label="说明" min-width="125" show-overflow-tooltip>
+        <template #default="{ row }">{{ formatCallbackRemark(row.remark) }}</template>
+      </el-table-column>
     </el-table>
   </el-drawer>
 </template>
@@ -120,6 +122,18 @@ const resultLabels: Record<string, string> = {
   TICKET_DECLINED: '拒绝评价', NO_ANSWER: '未接通', BUSY: '忙线', DO_NOT_CALL: '拒绝联系',
   CONNECTED: '已接通，未记录评价', FAILED: '呼叫失败', OTHER: '其他结果',
   NO_INPUT: '无回答', ASR_UNRECOGNIZED: '未识别', PENDING_REVIEW: '待确认', WORKFLOW_FAILED: '流程失败'
+};
+const formatCallbackRemark = (remark?: string) => {
+  const text = String(remark || '').trim();
+  if (!text) return '-';
+  return text
+    .replace(/\bTICKET_SATISFIED\b/g, '已解决、满意')
+    .replace(/\bTICKET_DISSATISFIED\b/g, '已解决、不满意')
+    .replace(/\bTICKET_UNRESOLVED\b/g, '未解决')
+    .replace(/\bNO_ANSWER\b/g, '未接通')
+    .replace(/\bFAILED\b/g, '呼叫失败')
+    .replace(/\bPENDING\b/g, '待拨')
+    .replace(/\bCOMPLETED\b/g, '已结束');
 };
 const reloadHistory = async () => {
   const id = ticketId.value;

@@ -36,7 +36,9 @@ const route = useRoute();
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
 const permissionStore = usePermissionStore();
-const sidebarRouters = computed<RouteRecordRaw[]>(() => permissionStore.getSidebarRoutes());
+const sidebarRouters = computed<RouteRecordRaw[]>(() =>
+  permissionStore.getSidebarRoutes().filter((route) => !route.hidden && Boolean(route.meta?.title || route.children?.length))
+);
 const showLogo = computed(() => settingsStore.sidebarLogo);
 const sideTheme = computed(() => settingsStore.sideTheme);
 const theme = computed(() => settingsStore.theme);

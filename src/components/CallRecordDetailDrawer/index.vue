@@ -36,13 +36,14 @@
           </div>
           <el-empty v-else :description="recordingStatusLabel(detail.recordingStatus)" :image-size="70" />
         </el-tab-pane>
-        <el-tab-pane label="语音转写" name="transcript">
+        <el-tab-pane label="通话对话" name="transcript">
           <div v-if="transcriptSegments.length" class="transcript-list">
             <div v-for="segment in transcriptSegments" :key="segmentKey(segment)" class="transcript-item" :class="speakerClass(segment.speaker)">
-              <span>{{ speakerLabel(segment.speaker) }}</span><p>{{ segment.textContent || '-' }}</p>
+              <span>{{ speakerLabel(segment.speaker) }}</span>
+              <p>{{ segment.textContent || '-' }}</p>
             </div>
           </div>
-          <el-empty v-else description="暂无语音转写" :image-size="70" />
+          <el-empty v-else description="暂无通话对话（含智能体与人工）" :image-size="70" />
         </el-tab-pane>
         <el-tab-pane label="事件记录" name="events">
           <el-table :data="detail.events || []" size="small" max-height="520">
@@ -65,11 +66,17 @@ import { computed, ref, watch } from 'vue';
 import { downloadCallRecording, getCallRecord } from '@/api/callcenter/call-record';
 import { hangupCauseLabel } from '@/api/callcenter/call-record/display';
 import type { CallRecordVO } from '@/api/callcenter/call-record/types';
-import { getCallTranscript } from '@/api/callcenter/ai-speech';
+import { getCallTranscript, getCallTranscriptByBusinessCallId } from '@/api/callcenter/ai-speech';
 import type { AiCallTranscriptSegmentVO } from '@/api/callcenter/ai-speech/types';
 import AudioWaveform from '@/components/AudioWaveform/index.vue';
+import { mergeConsecutiveAiSegments } from '@/utils/callcenter/transcript';
+import { sortTranscriptSegments } from '@/utils/callcenter/transcriptSort';
 
-const props = defineProps<{ modelValue: boolean; sessionId?: string | number }>();
+const props = defineProps<{
+  modelValue: boolean;
+  sessionId?: string | number;
+  businessCallId?: string;
+}>();
 const emit = defineEmits<{ (event: 'update:modelValue', value: boolean): void }>();
 const visible = computed({ get: () => props.modelValue, set: (value) => emit('update:modelValue', value) });
 const loading = ref(false);
@@ -87,9 +94,32 @@ const duration = (seconds?: number) => {
   const remain = value % 60;
   return minutes ? `${minutes}分${remain}秒` : `${remain}秒`;
 };
-const speakerLabel = (value?: string) => ({ CUSTOMER: '客户', AGENT: '坐席', AI: 'AI', SYSTEM: '系统', UNKNOWN: '未知' })[value || 'UNKNOWN'] || value || '未知';
+const speakerLabel = (value?: string) => ({ CUSTOMER: '客户', AGENT: '坐席', AI: '智能体', SYSTEM: '系统', UNKNOWN: '未知' })[value || 'UNKNOWN'] || value || '未知';
 const speakerClass = (value?: string) => `is-${String(value || 'UNKNOWN').toLowerCase()}`;
-const segmentKey = (segment: AiCallTranscriptSegmentVO) => String(segment.id || `${segment.speaker}-${segment.sentenceIndex}-${segment.startMs}`);
+const segmentKey = (segment: AiCallTranscriptSegmentVO) =>
+  String(segment.id || `${segment.speaker}-${segment.sentenceIndex}-${segment.startMs}-${segment.messageTime}`);
+
+const loadTranscript = async (record: CallRecordVO) => {
+  const businessCallId = String(props.businessCallId || record.businessCallId || '').trim();
+  try {
+    if (businessCallId) {
+      const byBiz = await getCallTranscriptByBusinessCallId(businessCallId);
+      const segments = mergeConsecutiveAiSegments(sortTranscriptSegments(byBiz.data?.segments || []));
+      if (segments.length) {
+        transcriptSegments.value = segments;
+        return;
+      }
+    }
+  } catch {
+    // fallback session
+  }
+  try {
+    const bySession = await getCallTranscript(record.id);
+    transcriptSegments.value = mergeConsecutiveAiSegments(sortTranscriptSegments(bySession.data?.segments || []));
+  } catch {
+    transcriptSegments.value = [];
+  }
+};
 
 const load = async () => {
   if (!props.sessionId) return;
@@ -100,13 +130,8 @@ const load = async () => {
   try {
     const detailResponse = await getCallRecord(props.sessionId);
     detail.value = detailResponse.data;
-    try {
-      const transcriptResponse = await getCallTranscript(props.sessionId);
-      transcriptSegments.value = [...(transcriptResponse.data?.segments || [])].sort(
-        (left, right) => (left.startMs ?? Number.MAX_SAFE_INTEGER) - (right.startMs ?? Number.MAX_SAFE_INTEGER)
-      );
-    } catch {
-      transcriptSegments.value = [];
+    if (detail.value) {
+      await loadTranscript(detail.value);
     }
   } finally {
     loading.value = false;
@@ -117,7 +142,12 @@ const downloadRecording = async () => {
   const blob = await downloadCallRecording(detail.value.id);
   FileSaver.saveAs(blob, detail.value.recordingFileName || `通话录音_${detail.value.businessCallId || detail.value.id}.wav`);
 };
-watch(() => [props.modelValue, props.sessionId] as const, ([opened]) => { if (opened) void load(); });
+watch(
+  () => [props.modelValue, props.sessionId, props.businessCallId] as const,
+  ([opened]) => {
+    if (opened) void load();
+  }
+);
 </script>
 
 <style scoped lang="scss">

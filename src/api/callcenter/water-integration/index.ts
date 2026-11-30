@@ -1,0 +1,263 @@
+import request from '@/utils/request';
+import {
+  buildDepartmentSuggestRequest,
+  suggestWaterDepartment,
+  type WaterDeptSuggestion
+} from './deptSuggest';
+import type {
+  WaterAccountByPhoneResult,
+  WaterAccountProfile,
+  WaterAccountSearchQuery,
+  WaterAccountSearchRow,
+  WaterApiKey,
+  WaterBillingResult,
+  WaterCallHandoffContext,
+  WaterDepartmentNode,
+  WaterDepartmentSuggestRequest,
+  WaterDepartmentSuggestResult,
+  WaterIntegrationConfig,
+  WaterOutageResult,
+  WaterProbeResult,
+  WaterTicketDispatchStatus,
+  WaterTicketPushRequest,
+  WaterTicketPushResult
+} from './types';
+import { createDefaultWaterConfig, DEFAULT_FORCE_HUMAN_RULES } from './types';
+
+export * from './types';
+export {
+  buildDepartmentSuggestRequest,
+  suggestWaterDepartment,
+  type WaterDeptSuggestion
+} from './deptSuggest';
+
+const BASE = '/api/v1/water';
+
+const unwrap = <T>(res: any): T => (res?.data !== undefined ? res.data : res) as T;
+
+export async function getWaterRuntimeMode(): Promise<'MOCK' | 'REAL'> {
+  try {
+    const res = await request({ url: `${BASE}/runtime`, method: 'get' });
+    const data = unwrap<{ mode?: string }>(res);
+    return data?.mode === 'MOCK' ? 'MOCK' : 'REAL';
+  } catch {
+    return 'REAL';
+  }
+}
+
+export async function getWaterIntegrationConfig(): Promise<WaterIntegrationConfig> {
+  try {
+    const res = await request({ url: `${BASE}/config`, method: 'get' });
+    const data = unwrap<WaterIntegrationConfig & { authSecretSet?: boolean; callbackSecretSet?: boolean }>(res);
+    const defaults = createDefaultWaterConfig();
+    const endpointMap = new Map((data.endpoints || []).map((item) => [item.key, item]));
+    const endpoints = defaults.endpoints.map((item) => ({ ...item, ...(endpointMap.get(item.key) || {}) }));
+    return {
+      ...defaults,
+      ...data,
+      endpoints,
+      forceHumanRules: data.forceHumanRules?.length
+        ? data.forceHumanRules
+        : DEFAULT_FORCE_HUMAN_RULES.map((item) => ({ ...item })),
+      authSecret: data.authSecret || '',
+      callbackSecret: data.callbackSecret || ''
+    };
+  } catch {
+    const mode = await getWaterRuntimeMode();
+    return { ...createDefaultWaterConfig(), mode };
+  }
+}
+
+export async function updateWaterIntegrationConfig(config: WaterIntegrationConfig): Promise<WaterIntegrationConfig> {
+  const res = await request({
+    url: `${BASE}/config`,
+    method: 'put',
+    data: {
+      mode: config.mode,
+      baseUrl: config.baseUrl,
+      timeoutMs: config.timeoutMs,
+      authType: config.authType,
+      authSecret: config.authSecret,
+      callbackSecret: config.callbackSecret,
+      endpoints: config.endpoints,
+      forceHumanRules: config.forceHumanRules || []
+    }
+  });
+  return unwrap<WaterIntegrationConfig>(res);
+}
+
+export async function getWaterCallHandoff(businessCallId: string, phone?: string): Promise<WaterCallHandoffContext> {
+  const res = await request({
+    url: `${BASE}/calls/${encodeURIComponent(businessCallId)}/handoff`,
+    method: 'get',
+    params: phone ? { phone } : undefined
+  });
+  return unwrap<WaterCallHandoffContext>(res);
+}
+
+export async function resetWaterIntegrationConfig(): Promise<WaterIntegrationConfig> {
+  const res = await request({ url: `${BASE}/config/reset`, method: 'post' });
+  return unwrap<WaterIntegrationConfig>(res);
+}
+
+export async function lookupAccountByPhone(
+  phone: string,
+  opts?: { sourceCallId?: string; district?: string }
+): Promise<WaterAccountByPhoneResult> {
+  const res = await request({
+    url: `${BASE}/account-by-phone`,
+    method: 'get',
+    params: { phone, sourceCallId: opts?.sourceCallId, district: opts?.district }
+  });
+  return unwrap(res);
+}
+
+export async function getWaterAccountProfile(
+  accountNo: string,
+  opts?: { sourceCallId?: string; phone?: string; district?: string }
+): Promise<WaterAccountProfile> {
+  const res = await request({
+    url: `${BASE}/account-profile`,
+    method: 'get',
+    params: { accountNo, ...opts }
+  });
+  return unwrap(res);
+}
+
+/** 用户信息检索（统一走后端 MOCK/REAL） */
+export async function searchWaterAccounts(query: WaterAccountSearchQuery = {}): Promise<WaterAccountSearchRow[]> {
+  const accountNos = new Set<string>();
+  const accountNo = String(query.accountNo || '').trim();
+  const phone = String(query.phone || '').trim();
+  if (accountNo) accountNos.add(accountNo);
+  if (phone) {
+    try {
+      const hit = await lookupAccountByPhone(phone);
+      if (hit?.accountNo) accountNos.add(hit.accountNo);
+    } catch {
+      // ignore
+    }
+  }
+  const rows: WaterAccountSearchRow[] = [];
+  for (const no of accountNos) {
+    try {
+      const [profile, billing] = await Promise.all([getWaterAccountProfile(no), getWaterBilling(no)]);
+      if (query.accountName && !String(profile.accountName || '').includes(query.accountName.trim())) continue;
+      if (query.address && !String(profile.address || '').includes(query.address.trim())) continue;
+      rows.push({
+        accountNo: profile.accountNo,
+        accountName: profile.accountName,
+        balance: billing.balance || '-',
+        arrearsTotal: billing.arrearsTotal || '0.00',
+        reservedPhone: profile.reservedPhone,
+        address: profile.address,
+        region: profile.region,
+        accountStatus: billing.accountStatus || '-'
+      });
+    } catch {
+      // skip missing
+    }
+  }
+  return rows;
+}
+
+export async function getWaterBilling(
+  accountNo: string,
+  channel = 'CALLCENTER',
+  opts?: { sourceCallId?: string; phone?: string; district?: string }
+): Promise<WaterBillingResult> {
+  const res = await request({
+    url: `${BASE}/billing`,
+    method: 'get',
+    params: { accountNo, channel, ...opts }
+  });
+  return unwrap(res);
+}
+
+export async function getWaterOutage(
+  accountNo: string,
+  opts?: { sourceCallId?: string; phone?: string; district?: string }
+): Promise<WaterOutageResult> {
+  const res = await request({
+    url: `${BASE}/outage`,
+    method: 'get',
+    params: { accountNo, ...opts }
+  });
+  return unwrap(res);
+}
+
+export async function listWaterDepartments(): Promise<WaterDepartmentNode[]> {
+  const res = await request({ url: `${BASE}/departments`, method: 'get' });
+  return unwrap(res);
+}
+
+/** 平台传业务参数 → 客户回推荐转办部门；失败时用本地规则兜底 */
+export async function suggestWaterDepartmentRemote(
+  formData: Record<string, unknown> = {},
+  departments: WaterDepartmentNode[] = []
+): Promise<WaterDeptSuggestion | null> {
+  const payload: WaterDepartmentSuggestRequest = buildDepartmentSuggestRequest(formData);
+  try {
+    const res = await request({
+      url: `${BASE}/departments/suggest`,
+      method: 'post',
+      data: payload,
+      headers: { repeatSubmit: false }
+    });
+    const data = unwrap<WaterDepartmentSuggestResult>(res);
+    if (data?.deptCode && data?.deptName) {
+      return {
+        deptCode: data.deptCode,
+        deptName: data.deptName,
+        reason: data.reason || '客户系统返回的转办建议'
+      };
+    }
+  } catch {
+    // fall through to local rules
+  }
+  return suggestWaterDepartment(formData, departments);
+}
+
+export async function pushWaterSecondaryTicket(payload: WaterTicketPushRequest): Promise<WaterTicketPushResult> {
+  const res = await request({ url: `${BASE}/tickets/push`, method: 'post', data: payload });
+  return unwrap(res);
+}
+
+export async function queryWaterTicketStatus(ticketNo: string, externalTicketNo?: string): Promise<WaterTicketDispatchStatus> {
+  const res = await request({
+    url: `${BASE}/tickets/status`,
+    method: 'get',
+    params: { ticketNo, externalTicketNo }
+  });
+  return unwrap(res);
+}
+
+export async function getWaterDispatchStatus(ticketNo: string, externalTicketNo?: string): Promise<WaterTicketDispatchStatus | undefined> {
+  const res = await request({
+    url: `${BASE}/tickets/dispatch`,
+    method: 'get',
+    params: { ticketNo, externalTicketNo }
+  });
+  return unwrap(res);
+}
+
+export async function mockAdvanceDispatch(ticketNo: string): Promise<WaterTicketDispatchStatus> {
+  const res = await request({
+    url: `${BASE}/tickets/mock-advance`,
+    method: 'post',
+    params: { ticketNo }
+  });
+  return unwrap(res);
+}
+
+export async function probeWaterApi(
+  apiKey: WaterApiKey,
+  params: Record<string, unknown> = {}
+): Promise<WaterProbeResult> {
+  const res = await request({
+    url: `${BASE}/probe`,
+    method: 'post',
+    data: { apiKey, params }
+  });
+  return unwrap(res);
+}

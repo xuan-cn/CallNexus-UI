@@ -118,7 +118,7 @@
                   <el-upload :show-file-list="false" :http-request="importFaq" accept=".xlsx">
                     <el-button plain icon="Upload">Excel 导入</el-button>
                   </el-upload>
-                  <el-button plain icon="MagicStick" @click="openExtraction">AI 解析文档</el-button>
+                  <el-button plain icon="MagicStick" @click="openExtraction">智能体解析文档</el-button>
                   <el-button plain icon="Tickets" @click="openCandidateDrawer()">候选审核</el-button>
                 </div>
                 <el-table :data="faqs" class="panel-table" max-height="calc(100vh - 340px)">
@@ -302,8 +302,8 @@
         <el-button type="primary" @click="saveFaq">保存</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="extractionDialog" title="从知识文档 AI 提取 FAQ" width="620px">
-      <el-alert type="info" :closable="false" title="AI 结果仅进入候选区，审核确认后才会发布为 FAQ。" class="mb-4" />
+    <el-dialog v-model="extractionDialog" title="从知识文档智能体提取 FAQ" width="620px">
+      <el-alert type="info" :closable="false" title="智能体结果仅进入候选区，审核确认后才会发布为 FAQ。" class="mb-4" />
       <el-form label-width="110px">
         <el-form-item label="来源文档">
           <el-select v-model="extractionForm.documentId" style="width:100%">

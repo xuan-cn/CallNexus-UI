@@ -203,7 +203,7 @@ const nodeTypeLabels: Record<IvrNodeType, string> = {
   QUEUE: '队列',
   BUSINESS_HOURS: '工作时间',
   VOICEMAIL: '语音留言',
-  AI_AGENT: 'AI 语音助手',
+  AI_AGENT: '智能体语音助手',
   HANGUP: '挂断'
 };
 const availableQueueOptions = computed(() => {

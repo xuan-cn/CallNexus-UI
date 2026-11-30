@@ -1,0 +1,440 @@
+<template>
+  <div class="district-scene">
+    <div ref="host" class="district-scene__view" />
+    <div ref="labelLayer" class="district-scene__labels" />
+  </div>
+</template>
+
+<script setup>
+import { onBeforeUnmount, onMounted, watch } from 'vue'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+
+const PEAK = '\u9ad8\u5cf0'
+
+const props = defineProps({
+  districts: { type: Array, default: () => [] },
+  activeId: { type: String, default: '' }
+})
+
+const emit = defineEmits(['select'])
+
+const host = ref(null)
+const labelLayer = ref(null)
+
+let renderer
+let scene
+let camera
+let controls
+let frame
+let resizeObserver
+let group
+let composer
+let points
+const clock = new THREE.Clock()
+const anchors = []
+const meshes = []
+const rings = []
+
+function layoutSpots() {
+  const spots = props.districts.filter((d) => Number.isFinite(d.lat) && Number.isFinite(d.lng))
+  const lngs = spots.map((d) => d.lng)
+  const lats = spots.map((d) => d.lat)
+  const minLng = Math.min(...lngs)
+  const maxLng = Math.max(...lngs)
+  const minLat = Math.min(...lats)
+  const maxLat = Math.max(...lats)
+  const spanLng = maxLng - minLng || 1
+  const spanLat = maxLat - minLat || 1
+  const maxInbound = Math.max(...spots.map((d) => d.inbound || 0), 1)
+  const maxTickets = Math.max(...spots.map((d) => d.tickets || 0), 1)
+  return spots.map((d) => ({
+    ...d,
+    x: ((d.lng - minLng) / spanLng - 0.5) * 9.2,
+    z: ((maxLat - d.lat) / spanLat - 0.5) * 6.4,
+    h: 0.45 + (d.inbound / maxInbound) * 2.8,
+    peak: d.tickets === maxTickets
+  }))
+}
+
+function paintMesh(mesh, item) {
+  const active = item.id === props.activeId
+  const color = item.peak ? 0xd7b56a : active ? 0x7fe7ff : 0x2f8ec4
+  const emissive = item.peak ? 0x8a6420 : 0x0c5278
+  mesh.material.color.setHex(color)
+  mesh.material.emissive.setHex(emissive)
+  mesh.userData.baseGlow = active ? 1.25 : item.peak ? 0.85 : 0.5
+  mesh.material.emissiveIntensity = mesh.userData.baseGlow
+  const label = mesh.userData.label
+  if (label) {
+    label.classList.toggle('is-active', active)
+    label.classList.toggle('is-peak', item.peak)
+  }
+}
+
+function clearDistrictMeshes() {
+  if (labelLayer.value) {
+    labelLayer.value.innerHTML = ''
+  }
+  meshes.splice(0, meshes.length)
+  anchors.splice(0, anchors.length)
+  if (group) {
+    scene?.remove(group)
+    group.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose()
+      if (obj.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose())
+        else obj.material.dispose()
+      }
+    })
+    group = null
+  }
+}
+
+function rebuildDistricts() {
+  if (!scene) return
+  clearDistrictMeshes()
+  build()
+}
+
+function build() {
+  const spots = layoutSpots()
+  group = new THREE.Group()
+  scene.add(group)
+
+  spots.forEach((item) => {
+    const geo = new THREE.BoxGeometry(0.62, item.h, 0.62)
+    geo.translate(0, item.h / 2, 0)
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x2f8ec4,
+      emissive: 0x0c5278,
+      metalness: 0.42,
+      roughness: 0.32
+    })
+    const mesh = new THREE.Mesh(geo, mat)
+    mesh.position.set(item.x, 0, item.z)
+    mesh.userData.item = item
+    group.add(mesh)
+    meshes.push(mesh)
+
+    const edge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(0.62, item.h, 0.62)),
+      new THREE.LineBasicMaterial({ color: item.peak ? 0xf0d18a : 0x9ae8ff, transparent: true, opacity: 0.55 })
+    )
+    edge.position.set(item.x, item.h / 2, item.z)
+    group.add(edge)
+
+    const beamGeo = new THREE.CylinderGeometry(0.04, 0.16, item.h, 10, 1, true)
+    beamGeo.translate(0, item.h / 2, 0)
+    const beam = new THREE.Mesh(
+      beamGeo,
+      new THREE.MeshBasicMaterial({
+        color: item.peak ? 0xf0d18a : 0x7fe7ff,
+        transparent: true,
+        opacity: 0.28,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    )
+    beam.position.set(item.x, 0, item.z)
+    group.add(beam)
+
+    const anchor = new THREE.Object3D()
+    anchor.position.set(item.x, item.h + 0.08, item.z)
+    group.add(anchor)
+    anchors.push(anchor)
+
+    const label = document.createElement('button')
+    label.type = 'button'
+    label.className = 'scene-tag'
+    label.innerHTML = `<span>${item.name}</span><b>${item.inbound}</b>${item.peak ? `<i>${PEAK}</i>` : ''}`
+    label.addEventListener('click', (event) => {
+      event.stopPropagation()
+      emit('select', item)
+    })
+    labelLayer.value.appendChild(label)
+    mesh.userData.label = label
+    anchor.userData.label = label
+    paintMesh(mesh, item)
+  })
+}
+
+function mount() {
+  const el = host.value
+  const width = el.clientWidth || 640
+  const height = el.clientHeight || 360
+
+  scene = new THREE.Scene()
+  scene.fog = new THREE.Fog(0x071422, 12, 28)
+
+  camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 80)
+  camera.position.set(8.2, 6.4, 8.6)
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  renderer.setSize(width, height)
+  renderer.setClearColor(0x000000, 0)
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.05
+  el.appendChild(renderer.domElement)
+
+  composer = new EffectComposer(renderer)
+  composer.addPass(new RenderPass(scene, camera))
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.62, 0.42, 0.18))
+  composer.addPass(new OutputPass())
+
+  controls = new OrbitControls(camera, renderer.domElement)
+  controls.enableDamping = true
+  controls.autoRotate = true
+  controls.autoRotateSpeed = 0.7
+  controls.target.set(0, 0.7, 0)
+  controls.maxPolarAngle = Math.PI / 2.15
+  controls.minDistance = 5
+  controls.maxDistance = 18
+
+  scene.add(new THREE.AmbientLight(0x9ecfff, 0.55))
+  const key = new THREE.DirectionalLight(0xd7f3ff, 1.35)
+  key.position.set(6, 10, 4)
+  scene.add(key)
+  const rim = new THREE.PointLight(0x39c4ff, 8, 22)
+  rim.position.set(-4, 3, -3)
+  scene.add(rim)
+
+  const grid = new THREE.GridHelper(12, 24, 0x1c6f96, 0x0d3148)
+  grid.position.y = 0.01
+  scene.add(grid)
+
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(6.2, 64),
+    new THREE.MeshBasicMaterial({ color: 0x0a2740, transparent: true, opacity: 0.55 })
+  )
+  floor.rotation.x = -Math.PI / 2
+  scene.add(floor)
+
+  ;[5.2, 3.4].forEach((radius, index) => {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.96, 1, 96),
+      new THREE.MeshBasicMaterial({
+        color: index === 0 ? 0x7fe7ff : 0x3d8ec4,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    )
+    ring.rotation.x = -Math.PI / 2
+    ring.position.y = 0.04
+    ring.userData.offset = index * 0.48
+    scene.add(ring)
+    rings.push(ring)
+  })
+
+  const count = 80
+  const positions = new Float32Array(count * 3)
+  for (let i = 0; i < count; i += 1) {
+    positions[i * 3] = (Math.random() - 0.5) * 10
+    positions[i * 3 + 1] = Math.random() * 3.2
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 7
+  }
+  const pointGeo = new THREE.BufferGeometry()
+  pointGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  points = new THREE.Points(
+    pointGeo,
+    new THREE.PointsMaterial({
+      color: 0xb7f3ff,
+      size: 0.055,
+      transparent: true,
+      opacity: 0.8,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  )
+  scene.add(points)
+
+  build()
+
+  const raycaster = new THREE.Raycaster()
+  const pointer = new THREE.Vector2()
+  let downX = 0
+  let downY = 0
+
+  function pick(event) {
+    const rect = renderer.domElement.getBoundingClientRect()
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+    raycaster.setFromCamera(pointer, camera)
+    const hit = raycaster.intersectObjects(meshes, false)[0]
+    if (hit) emit('select', hit.object.userData.item)
+  }
+
+  renderer.domElement.addEventListener('pointerdown', (event) => {
+    downX = event.clientX
+    downY = event.clientY
+  })
+  renderer.domElement.addEventListener('pointerup', (event) => {
+    const moved = Math.hypot(event.clientX - downX, event.clientY - downY)
+    if (moved < 6) pick(event)
+  })
+
+  const scratch = new THREE.Vector3()
+  function placeLabels() {
+    const widthNow = el.clientWidth
+    const heightNow = el.clientHeight
+    anchors.forEach((anchor) => {
+      const label = anchor.userData.label
+      if (!label) return
+      scratch.setFromMatrixPosition(anchor.matrixWorld).project(camera)
+      const visible = scratch.z < 1
+      label.style.display = visible ? 'flex' : 'none'
+      label.style.left = `${(scratch.x * 0.5 + 0.5) * widthNow}px`
+      label.style.top = `${(-scratch.y * 0.5 + 0.5) * heightNow}px`
+    })
+  }
+
+  function animate() {
+    frame = requestAnimationFrame(animate)
+    const t = clock.getElapsedTime()
+    meshes.forEach((mesh) => {
+      const item = mesh.userData.item
+      const pulse = item.peak || item.id === props.activeId ? Math.sin(t * 2.8) * 0.32 : 0
+      mesh.material.emissiveIntensity = (mesh.userData.baseGlow || 0.5) + pulse
+    })
+    rings.forEach((ring, index) => {
+      const p = (t * (0.18 + index * 0.05) + ring.userData.offset) % 1
+      const scale = 0.45 + p * 5.4
+      ring.scale.set(scale, scale, scale)
+      ring.material.opacity = 0.5 * (1 - p)
+    })
+    if (points) {
+      const attr = points.geometry.attributes.position
+      for (let i = 0; i < attr.count; i += 1) {
+        let y = attr.getY(i) + 0.007
+        if (y > 3.3) y = 0
+        attr.setY(i, y)
+      }
+      attr.needsUpdate = true
+    }
+    controls.update()
+    placeLabels()
+    composer.render()
+  }
+  animate()
+
+  resizeObserver = new ResizeObserver(() => {
+    const w = el.clientWidth
+    const h = el.clientHeight
+    if (!w || !h) return
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+    renderer.setSize(w, h)
+    composer.setSize(w, h)
+  })
+  resizeObserver.observe(el)
+}
+
+watch(
+  () => props.activeId,
+  () => {
+    meshes.forEach((mesh) => paintMesh(mesh, mesh.userData.item))
+  }
+)
+
+watch(
+  () => props.districts,
+  () => {
+    rebuildDistricts()
+  },
+  { deep: true }
+)
+
+onMounted(mount)
+
+onBeforeUnmount(() => {
+  cancelAnimationFrame(frame)
+  resizeObserver?.disconnect()
+  controls?.dispose()
+  scene?.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose()
+    if (obj.material) {
+      const list = Array.isArray(obj.material) ? obj.material : [obj.material]
+      list.forEach((mat) => mat.dispose())
+    }
+  })
+  renderer?.dispose()
+  if (renderer?.domElement?.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement)
+})
+</script>
+
+<style lang="scss">
+.district-scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 70%, rgba(24, 92, 140, 0.28), transparent 58%),
+    linear-gradient(180deg, rgba(5, 16, 32, 0.2), rgba(3, 10, 22, 0.55));
+}
+
+.district-scene__view,
+.district-scene__view canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.district-scene__labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.district-scene .scene-tag {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -110%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid rgba(130, 214, 255, 0.55);
+  border-radius: 3px;
+  background: rgba(4, 18, 38, 0.78);
+  box-shadow: 0 0 14px rgba(70, 200, 255, 0.45);
+  color: #e9f7ff;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.district-scene .scene-tag b {
+  color: #8ae7ff;
+  font-size: 13px;
+}
+
+.district-scene .scene-tag i {
+  font-style: normal;
+  font-size: 10px;
+  color: #f0d18a;
+}
+
+.district-scene .scene-tag.is-peak {
+  border-color: rgba(240, 209, 138, 0.75);
+}
+
+.district-scene .scene-tag.is-peak b {
+  color: #f0d18a;
+}
+
+.district-scene .scene-tag.is-active {
+  border-color: #fff;
+  background: rgba(8, 36, 64, 0.92);
+}
+</style>

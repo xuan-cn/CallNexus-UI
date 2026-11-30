@@ -1,5 +1,5 @@
 <template>
-  <section v-loading="loading" class="workflow-library" aria-label="AI 编排列表">
+  <section v-loading="loading" class="workflow-library" aria-label="智能体编排列表">
     <div class="library-filters">
       <el-input v-model="keyword" clearable placeholder="搜索编排名称" aria-label="搜索编排" class="library-search" />
       <el-select v-model="scene" clearable placeholder="全部场景" aria-label="编排场景">

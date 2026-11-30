@@ -54,7 +54,7 @@
           <el-switch v-model="form.assistEnabled" active-text="启用" inactive-text="关闭" />
         </el-form-item>
         <el-form-item v-if="form.assistEnabled" label="辅助助手" prop="assistAgentId">
-          <el-select v-model="form.assistAgentId" filterable clearable style="width: 100%" placeholder="选择已绑定对应知识库的 AI 助手">
+          <el-select v-model="form.assistAgentId" filterable clearable style="width: 100%" placeholder="选择已绑定对应知识库的智能体">
             <el-option v-for="item in aiAgents" :key="item.id" :label="item.agentName" :value="item.id" />
           </el-select>
           <div class="form-tip">客户最终分句会使用该助手绑定的知识库生成坐席建议；未配置时不会自动使用系统助手。</div>
@@ -199,7 +199,7 @@ const rules = {
   assistAgentId: [
     {
       validator: (_rule: unknown, value: unknown, callback: (error?: Error) => void) => {
-        if (form.assistEnabled && !value) callback(new Error('请选择坐席辅助 AI 助手'));
+        if (form.assistEnabled && !value) callback(new Error('请选择坐席辅助智能体'));
         else callback();
       },
       trigger: 'change'

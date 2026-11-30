@@ -10,7 +10,7 @@
     <template #header>
       <div class="test-header">
         <div class="test-header-copy">
-          <span class="test-eyebrow">AI 助手测试</span>
+          <span class="test-eyebrow">智能体测试</span>
           <strong>{{ agent?.agentName }}</strong>
         </div>
         <el-tag :type="agent?.enabled ? 'success' : 'info'" effect="light" round>

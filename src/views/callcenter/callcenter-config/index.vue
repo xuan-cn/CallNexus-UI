@@ -29,7 +29,7 @@
         <div class="main-hero">
           <div class="hero-copy">
             <span class="hero-eyebrow">配置中心</span>
-            <h3>呼叫中心配置中心</h3>
+            <h3>智能客服配置中心</h3>
             <p>租户级默认配置。业务模块自身配置优先，这里只作为默认值和后续扩展入口。</p>
           </div>
           <el-input v-model="keyword" clearable placeholder="搜索配置项" class="hero-search">

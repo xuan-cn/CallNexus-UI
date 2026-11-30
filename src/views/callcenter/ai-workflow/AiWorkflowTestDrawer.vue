@@ -13,8 +13,8 @@
         <div class="panel-title">模拟上下文</div>
         <p class="panel-description">测试使用当前草稿，不会发起电话或修改真实业务数据。</p>
         <el-form label-position="top">
-          <el-form-item label="AI 助手">
-            <el-select v-model="form.agentId" filterable clearable placeholder="AI 辅助理解或意图判断需选择助手" style="width: 100%">
+          <el-form-item label="智能体">
+            <el-select v-model="form.agentId" filterable clearable placeholder="智能体辅助理解或意图判断需选择助手" style="width: 100%">
               <el-option v-for="item in agents" :key="item.id" :label="item.agentName" :value="item.id" />
             </el-select>
           </el-form-item>
@@ -42,7 +42,7 @@
         <div ref="messagesRef" class="messages">
           <el-empty v-if="!messages.length" description="填写模拟上下文后开始测试" />
           <div v-for="(message, index) in messages" :key="index" class="message-row" :class="message.role.toLowerCase()">
-            <div class="message-role">{{ message.role === 'AI' ? 'AI' : '客户' }}</div>
+            <div class="message-role">{{ message.role === 'AI' ? '智能体' : '客户' }}</div>
             <div class="message-bubble">{{ message.content }}</div>
           </div>
           <el-alert v-if="execution?.failureMessage" type="error" :closable="false" :title="execution.failureMessage" />
@@ -110,7 +110,7 @@
                     ><dt>规则命中项</dt>
                     <dd>{{ item.dialogueDetails.matchedLabels.join('、') }}</dd></template
                   >
-                  <dt>AI 辅助</dt>
+                  <dt>智能体辅助</dt>
                   <dd>
                     {{ item.dialogueDetails.aiCalled === true ? '已尝试调用' : item.dialogueDetails.aiCalled === false ? '本次未调用' : '未记录' }}
                   </dd>
@@ -166,7 +166,7 @@
                     ><dt>命中项</dt>
                     <dd>{{ item.ruleDetails.matchedLabels.join('、') }}</dd></template
                   >
-                  <dt>AI 辅助</dt>
+                  <dt>智能体辅助</dt>
                   <dd>{{ item.ruleDetails.aiCalled ? '已尝试调用' : '本次未调用' }}</dd>
                   <dt>处理原因</dt>
                   <dd>{{ publicRuleReason(item.ruleDetails.reason) }}</dd>
@@ -237,11 +237,11 @@ import type { AiWorkflowNodeTraceVO, AiWorkflowTestExecutionVO, Id } from '@/api
 import { matchPathText, matchReasonText, nextExecutedNode, timingRows } from './tracePresentation';
 const publicRuleReason = (reason?: string) =>
   ({
-    AI_MATCH: 'AI 判断达到 95%，执行已配置处置',
+    AI_MATCH: '智能体判断达到 95%，执行已配置处置',
     LOW_CONFIDENCE: '不足 95%，不执行处置',
     AI_NO_MATCH: 'AI 未确认明确处置诉求，继续流程',
-    AI_FAILED: 'AI 调用或结果校验失败，继续流程',
-    AI_UNAVAILABLE: '未选择助手，不执行 AI 处置',
+    AI_FAILED: '智能体调用或结果校验失败，继续流程',
+    AI_UNAVAILABLE: '未选择助手，不执行智能体 处置',
     EVENT: '显式事件触发'
   })[reason || ''] || matchReasonText(reason);
 import { testOperationState } from './testOperationState';
@@ -417,7 +417,7 @@ const decisionText = (value: string) =>
     CORRECTION: '资料更正',
     UNCLEAR: '含义不明确',
     OUT_OF_SCOPE: '超出当前问题',
-    UNAVAILABLE: 'AI 处理未成功'
+    UNAVAILABLE: '智能体处理未成功'
   })[value] || value;
 const reasonText = (value: string) =>
   ({
@@ -426,15 +426,15 @@ const reasonText = (value: string) =>
     EXACT_MATCH: '明确回答命中，无需调用 AI',
     KEYWORD_MATCH: '关键词规则命中，无需调用 AI',
     INTENT_MATCH: '已配置意图命中',
-    MATCH_CONFLICT: '多个业务出口同时命中，需要 AI 判断或澄清',
-    INTENT_FAILED: '意图识别未成功，需要 AI 判断或澄清',
-    AI_DISABLED: '未命中明确回答，AI 辅助未启用',
+    MATCH_CONFLICT: '多个业务出口同时命中，需要智能体判断或澄清',
+    INTENT_FAILED: '意图识别未成功，需要智能体判断或澄清',
+    AI_DISABLED: '未命中明确回答，智能体辅助未启用',
     LOW_CONFIDENCE: '置信度不足 90%，不自动推进',
-    AUTO_ADVANCE_DISABLED: '未开启 AI 自动推进',
+    AUTO_ADVANCE_DISABLED: '未开启智能体自动推进',
     NEEDS_CLARIFICATION: '未取得有效业务答案，需要澄清',
-    AI_MATCH: 'AI 判断通过，进入对应出口',
+    AI_MATCH: '智能体判断通过，进入对应出口',
     MISSING_FIELDS: '必填信息未齐全',
-    CLASSIFICATION_FAILED: 'AI 分类调用或输出校验失败，请检查助手模型与服务日志',
+    CLASSIFICATION_FAILED: '智能体分类调用或输出校验失败，请检查助手模型与服务日志',
     EXTRACTION_FAILED: '字段提取失败，未推进',
     KNOWLEDGE_FAILED: '知识问答失败，未推进',
     KNOWLEDGE_RETRY: '回答知识插问后留在当前步骤',

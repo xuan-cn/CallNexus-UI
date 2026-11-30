@@ -71,11 +71,13 @@ const workspace = computed<WorkspaceContext>(() => {
       };
     }
   }
+  const phoneNumber = queryText('phone');
+  const hasLiveContext = Boolean(queryCallId || phoneNumber);
   return {
     businessCallId: customerView ? '' : queryCallId,
-    phoneNumber: queryText('phone'),
+    phoneNumber,
     numberLocation: queryText('location'),
-    callStatusText: customerView ? '' : queryText('status') || '通话中',
+    callStatusText: customerView ? '' : queryText('status') || (hasLiveContext ? '通话中' : '待接听 / 预览'),
     durationText: queryText('duration'),
     incoming: customerView ? false : queryBoolean('incoming'),
     active: customerView ? false : queryBoolean('active'),

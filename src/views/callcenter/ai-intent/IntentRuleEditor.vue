@@ -1,7 +1,7 @@
 <template>
   <section class="rule-editor">
     <el-divider content-position="left">话术匹配规则（可选）</el-divider>
-    <p class="form-tip">不需要编写正则。同一意图的反例优先排除；正例任一规则符合即可命中。未命中时继续原有语义识别，不调用 AI 辅助理解。</p>
+    <p class="form-tip">不需要编写正则。同一意图的反例优先排除；正例任一规则符合即可命中。未命中时继续原有语义识别，不调用智能体辅助理解。</p>
     <div v-for="(rule, index) in rules" :key="index" class="rule-row">
       <div class="rule-toolbar">
         <span>规则 {{ index + 1 }}</span>
@@ -81,7 +81,7 @@ const testRules = async () => {
     if (snapshot !== JSON.stringify({ text: testText.value, rules: rules.value })) return;
     result.value = hits.length
       ? `${hits.some((hit) => hit.polarity === 'NEGATIVE') ? '反例优先：排除此意图。' : '正例命中。'}${hits.map((hit) => `规则 ${hit.index}（${modes[hit.mode]}）：${hit.words.join('、')}`).join('；')}`
-      : '当前规则未命中；真实识别将继续检查原有正反例话术和向量，不调用 AI 辅助理解。';
+      : '当前规则未命中；真实识别将继续检查原有正反例话术和向量，不调用智能体辅助理解。';
   } finally {
     testing.value = false;
   }

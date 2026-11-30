@@ -159,11 +159,11 @@ const definitions: IvrNodeDefinition[] = [
   },
   {
     type: 'AI_AGENT',
-    label: 'AI 语音助手',
+    label: '智能体语音助手',
     color: '#2563eb',
-    description: '将来电交给指定 AI 助手进行知识库语音对话',
+    description: '将来电交给指定智能体进行知识库语音对话',
     terminal: true,
-    propertySchema: [{ key: 'aiAgentId', label: 'AI 助手', component: 'AI_AGENT_SELECT', required: true }]
+    propertySchema: [{ key: 'aiAgentId', label: '智能体', component: 'AI_AGENT_SELECT', required: true }]
   },
   {
     type: 'EXTERNAL_NUMBER',

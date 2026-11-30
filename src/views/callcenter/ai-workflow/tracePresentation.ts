@@ -29,7 +29,7 @@ export function matchPathText(item: AiWorkflowNodeTraceVO): string {
       : detail.matchReason
         ? matchReasonText(detail.matchReason)
         : '规则结果未记录';
-  return detail.aiCalled ? source + ' → AI 辅助理解' : source;
+  return detail.aiCalled ? source + ' →智能体辅助理解' : source;
 }
 
 export function nextExecutedNode(traces: AiWorkflowNodeTraceVO[], index: number): string | undefined {
@@ -44,7 +44,7 @@ export function timingRows(item: AiWorkflowNodeTraceVO): Array<{ label: string; 
     Object.entries({
       matching: '规则及意图判断',
       intent: '其中：意图服务',
-      understanding: 'AI 辅助理解',
+      understanding: '智能体辅助理解',
       extraction: '字段提取',
       knowledge: '插问回答生成'
     }) as Array<[keyof NonNullable<typeof timings>, string]>

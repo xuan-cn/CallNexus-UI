@@ -176,7 +176,7 @@ const removeConversation = async () => {
 };
 const clearConversations = async () => {
   if (!conversations.value.length || sending.value) return;
-  await proxy?.$modal.confirm('确认清空当前 AI 助手的全部历史对话吗？清空后无法在界面恢复。');
+  await proxy?.$modal.confirm('确认清空当前智能体的全部历史对话吗？清空后无法在界面恢复。');
   await clearAiConversations(props.agentId);
   conversationId.value = undefined;
   conversations.value = [];
@@ -248,7 +248,7 @@ const send = async () => {
   } catch (error: any) {
     if (error?.name !== 'AbortError') {
       resetTyping();
-      answer.content = error?.message || 'AI 对话失败';
+      answer.content = error?.message || '智能体对话失败';
       answer.status = 'FAILED';
     }
   } finally {

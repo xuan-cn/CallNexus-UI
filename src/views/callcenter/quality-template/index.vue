@@ -115,7 +115,7 @@
                 <div v-if="form.aiReviewEnabled && row.aiReviewEnabled" class="ai-item-config">
                   <span>置信度</span
                   ><el-input-number v-model="row.aiConfidenceThreshold" :min="0" :max="1" :step="0.05" :precision="2" size="small" />
-                  <el-input v-model="row.aiPromptHint" size="small" placeholder="可选：补充 AI 判断口径" /></div></template
+                  <el-input v-model="row.aiPromptHint" size="small" placeholder="可选：补充智能体判断口径" /></div></template
             ></el-table-column>
             <el-table-column label="操作" width="70"
               ><template #default="{ $index }"

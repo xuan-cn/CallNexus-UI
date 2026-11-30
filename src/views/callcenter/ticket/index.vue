@@ -1,60 +1,107 @@
 <template>
-  <div class="p-2">
-    <el-tabs v-model="activeTab" class="ticket-tabs">
-      <el-tab-pane label="正式工单" name="tickets" />
-      <el-tab-pane v-hasPermi="['callcenter:ai-ticket-draft:list']" label="AI 草稿审核" name="aiDrafts" />
-    </el-tabs>
-    <template v-if="activeTab === 'tickets'">
-    <el-card class="mb-2" shadow="hover">
-      <el-form :model="query" inline>
-        <el-form-item label="工单编号"><el-input v-model="query.ticketNo" clearable @keyup.enter="load" /></el-form-item>
-        <el-form-item label="来电号码"><el-input v-model="query.callerNumber" clearable @keyup.enter="load" /></el-form-item>
+  <div ref="pageRef" class="ticket-page" :class="{ 'is-drafts': activeTab === 'aiDrafts' }">
+    <el-card ref="filterRef" class="ticket-panel ticket-panel--filter" shadow="never">
+      <div class="filter-top">
+        <div class="kind-switch" role="tablist" aria-label="工单类型">
+          <button
+            v-for="item in kindTabs"
+            :key="item.name"
+            type="button"
+            role="tab"
+            class="kind-switch__item"
+            :class="{ 'is-active': activeTab === item.name }"
+            :aria-selected="activeTab === item.name"
+            :title="kindHints[item.name]"
+            @click="handleMainTabChange(item.name)"
+          >
+            {{ item.label }}
+          </button>
+          <span v-if="canViewAiDrafts" class="kind-switch__divider" />
+          <button
+            v-if="canViewAiDrafts"
+            type="button"
+            role="tab"
+            class="kind-switch__item kind-switch__item--ai"
+            :class="{ 'is-active': activeTab === 'aiDrafts' }"
+            :aria-selected="activeTab === 'aiDrafts'"
+            :title="kindHints.aiDrafts"
+            @click="handleMainTabChange('aiDrafts')"
+          >
+           智能体草稿审核
+          </button>
+        </div>
+        <span v-if="activeTab !== 'aiDrafts'" class="filter-hint">{{ kindHint }}</span>
+      </div>
+
+      <el-form
+        v-if="activeTab !== 'aiDrafts'"
+        :model="query"
+        inline
+        size="small"
+        class="ticket-query-form"
+      >
+        <el-form-item label="工单编号">
+          <el-input v-model="query.ticketNo" clearable style="width: 150px" @keyup.enter="load" />
+        </el-form-item>
+        <el-form-item label="来电号码">
+          <el-input v-model="query.callerNumber" clearable style="width: 140px" @keyup.enter="load" />
+        </el-form-item>
         <el-form-item label="状态">
-          <el-select v-model="query.ticketStatus" clearable style="width: 140px">
+          <el-select v-model="query.ticketStatus" clearable style="width: 110px">
             <el-option label="待处理" value="OPEN" /><el-option label="处理中" value="PROCESSING" />
-            <el-option label="已解决" value="RESOLVED" /><el-option label="已关闭" value="CLOSED" />
+            <el-option label="已办结" value="RESOLVED" /><el-option label="已关闭" value="CLOSED" />
           </el-select>
         </el-form-item>
         <el-form-item label="紧急程度">
-          <el-select v-model="query.urgencyCode" clearable placeholder="全部" style="width: 130px">
+          <el-select v-model="query.urgencyCode" clearable placeholder="全部" style="width: 110px">
             <el-option v-for="level in urgencyLevels" :key="String(level.id)" :label="level.levelName" :value="level.levelCode" />
           </el-select>
         </el-form-item>
-        <el-form-item label="办结时限">
-          <el-select v-model="query.deadlineStatus" clearable placeholder="全部" style="width: 150px">
-            <el-option label="正常" value="NORMAL" />
-            <el-option label="即将到期" value="DUE_SOON" />
-            <el-option label="已超时" value="OVERDUE" />
-            <el-option label="按时办结" value="COMPLETED" />
-            <el-option label="超时办结" value="COMPLETED_OVERDUE" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="工单模板">
-          <el-select v-model="query.templateId" clearable filterable placeholder="全部模板" style="width: 180px" @change="handleTemplateChange">
+        <el-form-item label="字段模板">
+          <el-select v-model="query.templateId" clearable filterable placeholder="可选" style="width: 150px" @change="handleTemplateChange">
             <el-option v-for="template in ticketTemplates" :key="template.id" :label="template.templateName" :value="template.id" />
           </el-select>
         </el-form-item>
         <DynamicQueryFields v-model="dynamicQueryValues" :fields="querySchemaFields" @search="handleSearch" />
-        <el-form-item>
+        <el-form-item class="query-actions">
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="resetQuery">重置</el-button>
         </el-form-item>
       </el-form>
     </el-card>
-    <el-card shadow="hover">
-      <div class="table-toolbar">
-        <el-button v-hasPermi="['callcenter:ticket:create']" type="primary" plain @click="createVisible = true">
-          <el-icon><Plus /></el-icon>
-          新增工单
-        </el-button>
-        <el-button plain @click="exportCurrentTickets">导出</el-button>
-        <el-button v-hasPermi="['callcenter:ticket-urgency:manage']" plain @click="urgencyManagerVisible = true">紧急程度配置</el-button>
+
+    <template v-if="activeTab !== 'aiDrafts'">
+    <el-card class="ticket-panel ticket-panel--list" shadow="never">
+      <div ref="toolbarRef" class="table-toolbar">
+        <div class="table-toolbar__title">
+          <span class="table-toolbar__badge" :data-kind="activeTab" />
+          <strong>{{ currentKindLabel }}</strong>
+          <span class="table-toolbar__count">共 {{ total }} 条</span>
+        </div>
+        <div class="table-toolbar__actions">
+          <el-button plain size="small" @click="exportCurrentTickets">导出</el-button>
+          <el-button v-hasPermi="['callcenter:ticket-urgency:manage']" plain size="small" @click="urgencyManagerVisible = true">紧急程度配置</el-button>
+        </div>
       </div>
-      <el-table v-loading="loading" :data="rows" :row-class-name="ticketRowClass" :row-style="ticketRowStyle">
+      <div ref="tableWrapRef" class="table-wrap">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        size="small"
+        class="ticket-table"
+        :height="tableHeight"
+        :row-class-name="ticketRowClass"
+        :row-style="ticketRowStyle"
+      >
         <el-table-column label="工单编号" min-width="190">
           <template #default="{ row }"
             ><el-button link type="primary" @click="showDetail(row)">{{ row.ticketNo }}</el-button></template
           >
+        </el-table-column>
+        <el-table-column v-if="activeTab === 'ALL'" label="工单类型" width="110" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="ticketKindTagType(row.ticketKind)" effect="plain">{{ ticketKindLabel(row.ticketKind) }}</el-tag>
+          </template>
         </el-table-column>
         <el-table-column label="紧急程度" width="110" align="center">
           <template #default="{ row }">
@@ -73,99 +120,55 @@
             <el-tag v-else effect="plain" size="small" :style="urgencyTagStyle(row)">{{ row.urgencyName || '普通' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="状态" prop="ticketStatus" width="110" />
-        <el-table-column label="流程状态" width="110">
-          <template #default="{ row }">{{ processStatusLabel(row.processStatus) }}</template>
-        </el-table-column>
-        <el-table-column label="当前节点" prop="currentNodeName" min-width="130">
-          <template #default="{ row }">{{ row.currentNodeName || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="来电号码" prop="callerNumber" min-width="140" />
-        <el-table-column label="来源通话" prop="sourceCallId" min-width="240" show-overflow-tooltip />
-        <el-table-column label="办结时限" min-width="210">
+        <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
-            <el-tooltip v-if="row.dueAt" :content="`截止时间：${formatDeadline(row.dueAt)}`" placement="top">
-              <div class="deadline-cell">
-                <el-tag :type="deadlineTagType(row)" effect="plain" size="small">{{ deadlineStatusLabel(row) }}</el-tag>
-                <span class="deadline-time">{{ formatDeadlineCompact(row.dueAt) }}</span>
-              </div>
-            </el-tooltip>
-            <span v-else>-</span>
+            <el-tag size="small" effect="plain" :type="ticketStatusTagType(row.ticketStatus)">{{ ticketStatusLabel(row.ticketStatus) }}</el-tag>
           </template>
+        </el-table-column>
+        <el-table-column v-if="activeTab === 'formal' || activeTab === 'ALL'" label="办理环节" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag
+              v-if="isFormalTicket(row)"
+              size="small"
+              effect="light"
+              round
+              :type="dispatchStatusTagType(dispatchStatusOf(row))"
+            >{{ dispatchStatusOf(row) }}</el-tag>
+            <span v-else class="text-muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="业务类型" min-width="100" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.bizCategory || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="业务主题" min-width="120" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.bizTopic || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="转办部门" min-width="120" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.assignDeptName || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="来电号码" prop="callerNumber" min-width="130" />
+        <el-table-column label="户号" min-width="120" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.accountNo || '-' }}</template>
         </el-table-column>
         <el-table-column v-for="field in listVisibleTicketFields" :key="field.fieldCode" :label="field.fieldName" min-width="110" show-overflow-tooltip>
           <template #default="{ row }">{{ formatDynamicFieldValue(row.formData?.[field.fieldCode], field) }}</template>
         </el-table-column>
-        <el-table-column label="创建时间" prop="createTime" min-width="170" />
-        <el-table-column label="操作" fixed="right" width="220" class-name="ticket-operation-column">
+        <el-table-column label="创建时间" prop="createTime" min-width="160" />
+        <el-table-column label="操作" fixed="right" width="120" class-name="ticket-operation-column">
           <template #default="{ row }">
-            <el-button v-if="canEditDeadline(row)" v-hasPermi="['callcenter:ticket:create']" link type="primary" @click="openDeadlineDialog(row)">设置时限</el-button>
-            <el-button v-if="canSubmit(row)" link type="primary" @click="submit(row)">提交</el-button>
-            <el-button
-              v-if="canResolveDirectly(row)"
-              v-hasPermi="['callcenter:ticket:create']"
-              link
-              type="warning"
-              @click="resolveDirectly(row)"
-            >直接办结</el-button>
-            <el-button v-if="row.flowInstanceId" link type="primary" @click="showProgress(row)">流程进度</el-button>
+            <el-button link type="primary" @click="showDetail(row)">处理</el-button>
             <el-button v-if="row.ticketStatus === 'RESOLVED'" link type="success" @click="close(row)">关闭</el-button>
           </template>
         </el-table-column>
       </el-table>
-      <pagination v-show="total > 0" v-model:page="query.pageNum" v-model:limit="query.pageSize" :total="total" @pagination="load" />
+      </div>
+      <div ref="pagerRef" class="ticket-pager">
+        <pagination :total="total" v-model:page="query.pageNum" v-model:limit="query.pageSize" @pagination="load" />
+      </div>
     </el-card>
-    <CallCenterBusinessDetail ref="detailRef" v-model="detailVisible" business-type="TICKET" :business-id="detailId">
-      <template #footer="{ detail }">
-        <div class="ticket-detail-actions">
-          <el-button @click="detailVisible = false">关闭窗口</el-button>
-          <el-button
-            v-if="detail?.id && 'ticketStatus' in detail"
-            @click="callbackDrawer?.open(detail.id, ['RESOLVED', 'CLOSED'].includes(detail.ticketStatus))"
-          >工单回访</el-button>
-          <el-button v-if="canEditDeadline(detail)" v-hasPermi="['callcenter:ticket:create']" @click="openDeadlineDialog(detail)">设置时限</el-button>
-          <el-button v-if="detail?.flowInstanceId" @click="showProgress(detail)">流程进度</el-button>
-          <el-button v-if="canSubmit(detail)" type="primary" @click="submit(detail)">提交工单</el-button>
-          <el-button v-if="isApprovalDetail(detail)" type="primary" @click="openApproval">办理当前任务</el-button>
-          <el-button v-if="detail?.ticketStatus === 'RESOLVED'" type="success" @click="close(detail)">确认关闭</el-button>
-        </div>
-      </template>
-    </CallCenterBusinessDetail>
-    <TicketCallbackDrawer ref="callbackDrawer" />
-    <ApprovalRecord ref="approvalRecordRef" />
-    <DynamicBusinessFormDialog v-model="createVisible" business-type="TICKET" @saved="handleCreated" />
-    <el-dialog v-model="deadlineDialogVisible" title="设置工单办结时限" width="500px" append-to-body destroy-on-close>
-      <el-form label-width="110px">
-        <el-form-item label="启用时限">
-          <el-switch v-model="deadlineForm.enabled" />
-        </el-form-item>
-        <template v-if="deadlineForm.enabled">
-          <el-form-item label="截止时间" required>
-            <el-date-picker
-              v-model="deadlineForm.dueAt"
-              type="datetime"
-              value-format="YYYY-MM-DD HH:mm:ss"
-              placeholder="选择该工单的截止时间"
-              style="width: 100%"
-            />
-          </el-form-item>
-          <el-form-item label="提前提醒">
-            <el-input-number v-model="deadlineForm.remindBeforeMinutes" :min="0" :max="525600" :step="10" />
-            <span class="deadline-unit">分钟</span>
-          </el-form-item>
-          <div class="deadline-dialog-tip">设置后仅覆盖当前工单。填写 0 分钟表示不发送临期提醒，逾期提醒仍会发送。</div>
-        </template>
-        <el-alert v-else type="warning" :closable="false" title="关闭后，该工单将不再进行临期或逾期提醒。" />
-      </el-form>
-      <template #footer>
-        <el-button @click="deadlineDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="deadlineSubmitting" @click="saveDeadline">保存</el-button>
-      </template>
-    </el-dialog>
     <TicketUrgencyManager v-model="urgencyManagerVisible" @changed="handleUrgencyConfigChanged" />
     </template>
     <AiTicketDraftReview v-else @open-ticket="openCreatedTicket" />
-    <SubmitVerify ref="submitVerifyRef" :task-variables="taskVariables" @submit-callback="handleWorkflowUpdated" />
   </div>
 </template>
 
@@ -174,47 +177,53 @@ import {
   closeTicket,
   exportTickets,
   listTicketUrgencyLevels,
-  resolveTicketDirectly,
   searchTickets,
-  submitTicket,
   type TicketQuery,
   type TicketUrgencyLevelVO,
   type TicketVO,
-  updateTicketDeadline,
   updateTicketUrgency
 } from '@/api/callcenter/ticket';
 import { getFormQuerySchema, listFormTemplates } from '@/api/callcenter/form-template';
 import type { FormQueryField, FormTemplate } from '@/api/callcenter/form-template/types';
 import DynamicQueryFields from '@/components/callcenter/DynamicQueryFields.vue';
 import { buildDynamicFilters, formatDynamicFieldValue } from '@/utils/callcenter/dynamic-form-query';
-import CallCenterBusinessDetail from '@/components/CallCenterBusinessDetail/index.vue';
-import DynamicBusinessFormDialog from '@/layout/components/DynamicBusinessFormDialog.vue';
-import SubmitVerify from '@/components/Process/submitVerify.vue';
-import ApprovalRecord from '@/components/Process/approvalRecord.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import AiTicketDraftReview from './AiTicketDraftReview.vue';
 import FileSaver from 'file-saver';
 import TicketUrgencyManager from './TicketUrgencyManager.vue';
-import TicketCallbackDrawer from './TicketCallbackDrawer.vue';
 import { checkPermi } from '@/utils/permission';
+import { ticketKindLabel } from '@/utils/callcenter/ticketLabels';
 
 const route = useRoute();
 const router = useRouter();
 const loading = ref(false);
 const rows = ref<TicketVO[]>([]);
 const total = ref(0);
-const createVisible = ref(false);
 const urgencyManagerVisible = ref(false);
 const urgencyLevels = ref<TicketUrgencyLevelVO[]>([]);
 const canChangeUrgency = checkPermi(['callcenter:ticket:update-urgency']);
-const detailVisible = ref(false);
-const callbackDrawer = ref<InstanceType<typeof TicketCallbackDrawer>>();
-const detailId = ref<string | number>();
-const detailRef = ref<{ reload: () => Promise<void> }>();
-const submitVerifyRef = ref<InstanceType<typeof SubmitVerify>>();
-const approvalRecordRef = ref<InstanceType<typeof ApprovalRecord>>();
-const taskVariables = ref<Record<string, unknown>>({});
-const query = reactive<TicketQuery>({ pageNum: 1, pageSize: 10 });
+const query = reactive<TicketQuery>({ pageNum: 1, pageSize: 20, ticketKind: 'formal' });
+const pageRef = ref<HTMLElement>();
+const filterRef = ref<{ $el?: HTMLElement } | HTMLElement>();
+const toolbarRef = ref<HTMLElement>();
+const tableWrapRef = ref<HTMLElement>();
+const pagerRef = ref<HTMLElement>();
+const tableHeight = ref(360);
+let tableWrapObserver: ResizeObserver | undefined;
+const updateTableHeight = () => {
+  nextTick(() => {
+    const wrap = tableWrapRef.value;
+    if (!wrap) return;
+    // 表格只吃 table-wrap 的高度，分页在下方独立占位，不会被挤没
+    tableHeight.value = Math.max(200, wrap.clientHeight);
+  });
+};
+const bindTableWrapObserver = () => {
+  tableWrapObserver?.disconnect();
+  if (!tableWrapRef.value || typeof ResizeObserver === 'undefined') return;
+  tableWrapObserver = new ResizeObserver(() => updateTableHeight());
+  tableWrapObserver.observe(tableWrapRef.value);
+};
 const ticketTemplates = ref<FormTemplate[]>([]);
 const querySchemaFields = ref<FormQueryField[]>([]);
 const dynamicQueryValues = ref<Record<string, unknown>>({});
@@ -223,11 +232,44 @@ const listVisibleTicketFields = computed(() =>
     .filter((field) => field.enabled !== false && field.listVisible)
     .sort((first, second) => (first.sortOrder || 0) - (second.sortOrder || 0))
 );
-const activeTab = ref('tickets');
-const deadlineDialogVisible = ref(false);
-const deadlineSubmitting = ref(false);
-const deadlineTicket = ref<TicketVO>();
-const deadlineForm = reactive({ enabled: true, dueAt: '', remindBeforeMinutes: 120 });
+/** formal | simple | feedback | ALL | aiDrafts */
+const activeTab = ref('formal');
+const canViewAiDrafts = checkPermi(['callcenter:ai-ticket-draft:list']);
+const kindTabs = [
+  { name: 'formal', label: '正式工单' },
+  { name: 'simple', label: '简易工单' },
+  { name: 'feedback', label: '信息反馈' },
+  { name: 'ALL', label: '全部工单' }
+] as const;
+const currentKindLabel = computed(() => {
+  if (activeTab.value === 'aiDrafts') return '智能体草稿审核';
+  return kindTabs.find((item) => item.name === activeTab.value)?.label || '工单列表';
+});
+const kindHints: Record<string, string> = {
+  formal: '正式工单处理与查询；建单请在来电弹屏完成',
+  simple: '简易办结记录查询；建单请在来电弹屏完成',
+  feedback: '信息反馈记录查询；建单请在来电弹屏完成',
+  ALL: '全部工单合并查看；建单请在来电弹屏完成',
+  aiDrafts: '审核智能体根据通话自动生成的工单草稿，通过后写入正式业务单'
+};
+const kindHint = computed(() => kindHints[activeTab.value] || '');
+const ticketKindTagType = (kind?: string): 'primary' | 'success' | 'warning' | 'info' => {
+  if (kind === 'simple') return 'success';
+  if (kind === 'feedback') return 'info';
+  return 'primary';
+};
+const handleMainTabChange = (name: string | number) => {
+  const tab = String(name);
+  if (activeTab.value === tab) return;
+  activeTab.value = tab;
+  if (tab === 'aiDrafts') {
+    nextTick(updateTableHeight);
+    return;
+  }
+  query.ticketKind = tab === 'ALL' ? 'ALL' : tab;
+  query.pageNum = 1;
+  load().finally(() => updateTableHeight());
+};
 const loadUrgencyLevels = async () => {
   const response = await listTicketUrgencyLevels();
   urgencyLevels.value = response.data || [];
@@ -268,9 +310,9 @@ const resetQuery = () => {
   query.ticketNo = '';
   query.callerNumber = '';
   query.ticketStatus = undefined;
-  query.deadlineStatus = undefined;
   query.urgencyCode = undefined;
   query.templateId = undefined;
+  query.ticketKind = activeTab.value === 'aiDrafts' || activeTab.value === 'ALL' ? 'ALL' : activeTab.value;
   query.dynamicFilters = [];
   querySchemaFields.value = [];
   dynamicQueryValues.value = {};
@@ -280,199 +322,319 @@ const urgencyTagStyle = (ticket: TicketVO) => {
   const color = ticket.urgencyColor || '#909399';
   return { color, borderColor: color, backgroundColor: `${color}14` };
 };
-const ticketRowClass = ({ row }: { row: TicketVO }) => (Number(row.urgencyWeight || 0) >= 60 ? 'ticket-urgent-row' : '');
+const ticketRowClass = ({ row }: { row: TicketVO }) => {
+  const name = row.urgencyName || '';
+  const code = String(row.urgencyCode || '').toUpperCase();
+  const weight = Number(row.urgencyWeight || 0);
+  // 非常紧急/特急：整行标红；紧急：黑体（普通紧急）
+  if (name.includes('非常紧急') || name.includes('特急') || code === 'CRITICAL' || weight >= 80) {
+    return 'ticket-critical-row';
+  }
+  if (name.includes('紧急') || code === 'URGENT' || weight >= 60) {
+    return 'ticket-urgent-row';
+  }
+  return '';
+};
 const ticketRowStyle = ({ row }: { row: TicketVO }) => ({ '--ticket-urgency-color': row.urgencyColor || '#E6A23C' });
 const changeUrgency = async (ticket: TicketVO, levelId: string | number) => {
   await updateTicketUrgency(ticket.id, levelId);
   ElMessage.success('工单紧急程度已更新');
   await load();
-  if (detailVisible.value && String(detailId.value) === String(ticket.id)) await detailRef.value?.reload();
 };
 const handleUrgencyConfigChanged = async () => {
   await Promise.all([loadUrgencyLevels(), load()]);
 };
-const showDetail = (row: TicketVO) => {
-  detailId.value = row.id;
-  taskVariables.value = { entity: row };
-  detailVisible.value = true;
+const openProcessPage = (id: string | number) => {
+  router.push(`/callcenter/ticket/process/${id}`);
 };
-const canSubmit = (ticket?: TicketVO) =>
-  Boolean(ticket && ticket.ticketStatus === 'OPEN' && ticket.workflowCode && !ticket.flowInstanceId && ticket.processStatus !== 'waiting');
-const canResolveDirectly = (ticket?: TicketVO) =>
-  Boolean(ticket && ticket.ticketStatus === 'OPEN' && !ticket.flowInstanceId && ticket.processStatus !== 'waiting');
-const processStatusLabel = (status?: string) =>
-  (
-    ({
-      draft: '未提交',
-      waiting: '流转中',
-      back: '已退回',
-      cancel: '已撤销',
-      finish: '已完成',
-      invalid: '已作废',
-      termination: '已终止'
-    }) as Record<string, string>
-  )[status || ''] || '-';
-const formatDeadline = (value?: string) => (value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '-');
-const formatDeadlineCompact = (value?: string) => {
-  if (!value) return '-';
-  const date = new Date(value);
-  const pad = (part: number) => String(part).padStart(2, '0');
-  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
-const formatDateTimeValue = (value: Date | string) => {
-  const date = new Date(value);
-  const pad = (part: number) => String(part).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-};
-const canEditDeadline = (ticket?: TicketVO) => ticket?.ticketStatus === 'OPEN' || ticket?.ticketStatus === 'PROCESSING';
-const openDeadlineDialog = (ticket: TicketVO) => {
-  deadlineTicket.value = ticket;
-  deadlineForm.enabled = Boolean(ticket.dueAt);
-  deadlineForm.dueAt = ticket.dueAt ? formatDateTimeValue(ticket.dueAt) : formatDateTimeValue(new Date(Date.now() + 24 * 60 * 60 * 1000));
-  deadlineForm.remindBeforeMinutes = ticket.dueAt && ticket.remindAt
-    ? Math.max(0, Math.round((new Date(ticket.dueAt).getTime() - new Date(ticket.remindAt).getTime()) / 60_000))
-    : 120;
-  deadlineDialogVisible.value = true;
-};
-const saveDeadline = async () => {
-  if (!deadlineTicket.value) return;
-  if (deadlineForm.enabled && !deadlineForm.dueAt) {
-    ElMessage.warning('请选择工单截止时间');
-    return;
-  }
-  if (deadlineForm.enabled && new Date(deadlineForm.dueAt).getTime() <= Date.now()) {
-    ElMessage.warning('工单截止时间必须晚于当前时间');
-    return;
-  }
-  deadlineSubmitting.value = true;
-  try {
-    await updateTicketDeadline(deadlineTicket.value.id, {
-      enabled: deadlineForm.enabled,
-      dueAt: deadlineForm.enabled ? deadlineForm.dueAt : undefined,
-      remindBeforeMinutes: deadlineForm.enabled ? deadlineForm.remindBeforeMinutes : undefined
-    });
-    ElMessage.success(deadlineForm.enabled ? '工单办结时限已更新' : '工单办结时限已取消');
-    deadlineDialogVisible.value = false;
-    await load();
-    if (detailVisible.value) await detailRef.value?.reload();
-  } finally {
-    deadlineSubmitting.value = false;
-  }
-};
-const compactDuration = (seconds: number) => {
-  const totalMinutes = Math.max(0, Math.ceil(Math.abs(seconds) / 60));
-  const days = Math.floor(totalMinutes / 1440);
-  const hours = Math.floor((totalMinutes % 1440) / 60);
-  const minutes = totalMinutes % 60;
-  if (days > 0) return `${days}天${hours}小时`;
-  if (hours > 0) return `${hours}小时${minutes}分钟`;
-  return `${minutes}分钟`;
-};
-const deadlineStatusLabel = (ticket: TicketVO) => {
-  if (ticket.deadlineStatus === 'COMPLETED') return '按时办结';
-  if (ticket.deadlineStatus === 'COMPLETED_OVERDUE') return '超时办结';
-  if (ticket.deadlineStatus === 'CANCELLED') return '已停止';
-  const remaining = Number(ticket.remainingSeconds || 0);
-  if (ticket.deadlineStatus === 'OVERDUE' || remaining < 0) return `已超时 ${compactDuration(remaining)}`;
-  if (ticket.deadlineStatus === 'DUE_SOON') return `剩余 ${compactDuration(remaining)}`;
-  return `剩余 ${compactDuration(remaining)}`;
-};
-const deadlineTagType = (ticket: TicketVO) => {
-  if (ticket.deadlineStatus === 'COMPLETED') return 'success';
-  if (ticket.deadlineStatus === 'OVERDUE' || ticket.deadlineStatus === 'COMPLETED_OVERDUE' || Number(ticket.remainingSeconds || 0) < 0) return 'danger';
-  if (ticket.deadlineStatus === 'DUE_SOON') return 'warning';
+const showDetail = (row: TicketVO) => openProcessPage(row.id);
+const ticketStatusLabel = (status?: string) =>
+  ({ OPEN: '待处理', PROCESSING: '处理中', RESOLVED: '已办结', CLOSED: '已关闭' } as Record<string, string>)[status || ''] || status || '-';
+const ticketStatusTagType = (status?: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' => {
+  if (status === 'OPEN') return 'warning';
+  if (status === 'PROCESSING') return 'primary';
+  if (status === 'RESOLVED') return 'success';
   return 'info';
 };
-const isApprovalDetail = (ticket?: TicketVO) =>
-  Boolean(ticket && route.query.type === 'approval' && route.query.taskId && String(ticket.id) === String(detailId.value));
-const submit = async (ticket: TicketVO) => {
-  await ElMessageBox.confirm(`确认提交工单 ${ticket.ticketNo} 并启动流程吗？`, '提交工单', { type: 'warning' });
-  await submitTicket(ticket.id);
-  ElMessage.success('工单流程已启动');
-  await handleWorkflowUpdated();
+const isFormalTicket = (row: TicketVO) => !row.ticketKind || row.ticketKind === 'formal';
+const dispatchStatusOf = (row: TicketVO) => {
+  if (!isFormalTicket(row)) return '—';
+  return row.dispatchStatus || (row.externalTicketNo ? '待签收' : '未推送');
 };
-const resolveDirectly = async (ticket: TicketVO) => {
-  await ElMessageBox.confirm(`确认直接办结工单 ${ticket.ticketNo} 吗？该操作不会启动审批流程。`, '直接办结', { type: 'warning' });
-  await resolveTicketDirectly(ticket.id);
-  ElMessage.success('工单已直接办结');
-  await load();
+const dispatchStatusTagType = (status: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' => {
+  if (status === '办结') return 'success';
+  if (status === '终止' || status === '未推送') return 'info';
+  if (status === '待签收' || status === '上报') return 'warning';
+  if (status === '处理中' || status === '进场' || status === '派工' || status === '已签收') return 'primary';
+  return 'info';
 };
 const close = async (ticket: TicketVO) => {
   await ElMessageBox.confirm(`确认关闭工单 ${ticket.ticketNo} 吗？`, '关闭工单', { type: 'warning' });
   await closeTicket(ticket.id);
   ElMessage.success('工单已关闭');
-  await handleWorkflowUpdated();
-};
-const showProgress = (ticket: TicketVO) => approvalRecordRef.value?.init(ticket.id);
-const openApproval = async () => {
-  const taskId = Array.isArray(route.query.taskId) ? route.query.taskId[0] : route.query.taskId;
-  if (!taskId) {
-    ElMessage.error('未获取到当前流程任务，请从待办任务重新打开工单');
-    return;
-  }
-  await nextTick();
-  if (!submitVerifyRef.value) {
-    ElMessage.error('任务办理组件加载失败，请刷新页面后重试');
-    return;
-  }
-  await submitVerifyRef.value.openDialog(String(taskId));
-};
-async function handleWorkflowUpdated() {
-  if (route.query.type === 'approval') {
-    detailVisible.value = false;
-    detailId.value = undefined;
-    taskVariables.value = {};
-    const nextQuery = { ...route.query };
-    delete nextQuery.id;
-    delete nextQuery.type;
-    delete nextQuery.taskId;
-    await router.replace({ query: nextQuery });
-    await load();
-    return;
-  }
-  await load();
-  if (detailVisible.value) await detailRef.value?.reload();
-}
-const handleCreated = async () => {
-  query.pageNum = 1;
   await load();
 };
-const openCreatedTicket = async (id: string | number) => {
-  activeTab.value = 'tickets';
-  await load();
-  detailId.value = id;
-  detailVisible.value = true;
+const openCreatedTicket = (id: string | number) => {
+  openProcessPage(id);
 };
 onMounted(async () => {
+  window.addEventListener('resize', updateTableHeight);
   const [templates] = await Promise.all([listFormTemplates('TICKET'), loadUrgencyLevels(), load()]);
   ticketTemplates.value = (templates.data || []).filter((template) => template.enabled);
+  // 仅预载唯一模板的动态查询字段，不自动写入 query.templateId，
+  // 避免把 template_id 为空的工单全部滤掉（列表会「闪一下又没了」）
   if (ticketTemplates.value.length === 1 && !query.templateId) {
-    query.templateId = ticketTemplates.value[0].id;
-    await handleTemplateChange();
+    try {
+      querySchemaFields.value = (await getFormQuerySchema(ticketTemplates.value[0].id)).data?.fields || [];
+    } catch {
+      querySchemaFields.value = [];
+    }
   }
   if (route.query.id) {
-    detailId.value = String(route.query.id);
-    detailVisible.value = true;
+    openProcessPage(String(route.query.id));
   }
+  await nextTick();
+  bindTableWrapObserver();
+  updateTableHeight();
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateTableHeight);
+  tableWrapObserver?.disconnect();
+});
+watch(activeTab, async () => {
+  await nextTick();
+  bindTableWrapObserver();
+  updateTableHeight();
 });
 watch(
   () => route.query.id,
   (id) => {
     if (!id) return;
-    activeTab.value = 'tickets';
-    detailId.value = String(id);
-    detailVisible.value = true;
+    openProcessPage(String(id));
   }
 );
 </script>
 
 <style scoped>
+.ticket-page {
+  --ticket-ink: #1f2a44;
+  --ticket-muted: #64748b;
+  --ticket-line: #d9e2ec;
+  --ticket-soft: #f4f7fb;
+  --ticket-panel: #ffffff;
+  --ticket-accent: #3b82f6;
+  --ticket-accent-soft: #eff6ff;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100vh - 84px);
+  padding: 8px 10px 10px;
+  overflow: hidden;
+  background: #f5f7fa;
+}
+
+.kind-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ticket-line);
+  border-radius: 6px;
+  background: var(--ticket-soft);
+}
+
+.kind-switch__item {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #48607a;
+  font-size: 13px;
+  line-height: 28px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.kind-switch__item:hover {
+  color: var(--ticket-ink);
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.kind-switch__item.is-active {
+  background: #ffffff;
+  color: #2563eb;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.kind-switch__item--ai.is-active {
+  background: #ecfdf5;
+  color: #0f766e;
+}
+
+.kind-switch__divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: #c5d2e0;
+}
+
+.ticket-panel {
+  margin-bottom: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: var(--ticket-panel);
+}
+
+.ticket-panel :deep(.el-card__body) {
+  padding: 10px 12px;
+}
+
+.ticket-panel--filter {
+  flex-shrink: 0;
+}
+
+.ticket-panel--filter :deep(.el-card__body) {
+  padding: 8px 12px 4px;
+}
+
+.ticket-panel--list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ticket-panel--list :deep(.el-card__body) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  padding-bottom: 4px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.table-wrap :deep(.el-table) {
+  --el-table-border-color: #e5eaf2;
+}
+.table-wrap :deep(.el-table__body-wrapper),
+.table-wrap :deep(.el-scrollbar__wrap) {
+  overflow-x: auto !important;
+}
+
+.ticket-pager {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+
+.ticket-pager :deep(.pagination-container) {
+  margin: 0 !important;
+  padding: 4px 0 0 !important;
+  overflow: hidden;
+}
+
+.ticket-pager :deep(.el-pagination) {
+  float: none !important;
+  justify-content: flex-end;
+}
+
+.filter-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 6px;
+}
+
+.filter-hint {
+  color: var(--ticket-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(520px, 100%);
+}
+
+.ticket-query-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+}
+
+.ticket-query-form :deep(.el-form-item) {
+  margin-right: 8px;
+  margin-bottom: 6px;
+}
+
+.ticket-query-form :deep(.el-form-item__label) {
+  padding-right: 6px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.query-actions :deep(.el-form-item__content) {
+  gap: 6px;
+}
+
+.ticket-table {
+  width: 100%;
+  flex: none;
+}
+
 .table-toolbar {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.table-toolbar__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ticket-ink);
+}
+
+.table-toolbar__badge {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ticket-accent);
+}
+
+.table-toolbar__badge[data-kind='simple'] { background: #059669; }
+.table-toolbar__badge[data-kind='feedback'] { background: #64748b; }
+.table-toolbar__badge[data-kind='ALL'] { background: #2563eb; }
+
+.table-toolbar__count {
+  color: var(--ticket-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.table-toolbar__actions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
-.ticket-tabs { margin-bottom: 10px; }
+
 .urgency-trigger { cursor: pointer; }
 .urgency-menu-dot {
   display: inline-block;
@@ -481,48 +643,36 @@ watch(
   margin-right: 7px;
   border-radius: 50%;
 }
+:deep(.ticket-urgent-row > td) {
+  font-weight: 700;
+  color: #1f2937;
+}
 :deep(.ticket-urgent-row td:first-child) {
   box-shadow: inset 4px 0 0 var(--ticket-urgency-color);
+}
+:deep(.ticket-critical-row > td) {
+  background: #fff1f0 !important;
+  color: #cf1322 !important;
+  font-weight: 700;
+}
+:deep(.ticket-critical-row td:first-child) {
+  box-shadow: inset 4px 0 0 #cf1322;
 }
 
 :deep(.ticket-operation-column .cell) {
   white-space: nowrap;
 }
 
-.deadline-cell {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-  font-size: 12px;
-  color: #64748b;
+@media (max-width: 720px) {
+  .ticket-page {
+    padding: 6px;
+  }
+  .filter-hint {
+    display: none;
+  }
 }
 
-.deadline-cell :deep(.el-tag) {
-  flex: none;
-}
-
-.deadline-time {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.deadline-unit {
-  margin-left: 8px;
-  color: #606266;
-}
-
-.deadline-dialog-tip {
-  margin: -4px 0 0 110px;
-  color: #909399;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.ticket-detail-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+.text-muted {
+  color: #94a3b8;
 }
 </style>

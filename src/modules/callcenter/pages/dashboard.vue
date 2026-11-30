@@ -3,13 +3,12 @@
     <section class="hero-panel">
       <div>
         <div class="eyebrow"><span class="live-dot"></span> 系统运行正常</div>
-        <h1>呼叫中心运营概览</h1>
+        <h1>智能客服运营概览</h1>
         <p>早上好，今天的服务水平保持稳定。当前数据为首页演示数据，接入呼叫链路后将自动更新。</p>
       </div>
       <div class="hero-meta">
         <span>{{ currentDate }}</span>
         <el-button type="primary" :icon="Refresh" @click="refreshDashboard">刷新数据</el-button>
-        <el-button type="success" :icon="Phone" @click="simulateIncomingCall">模拟来电</el-button>
       </div>
     </section>
 
@@ -164,10 +163,6 @@ import {
   Warning
 } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
-import type { Ref } from 'vue';
-
-// 获取 layout 提供的 agentToolbarRef
-const agentToolbarRef = inject<Ref<{ simulateIncomingCall: () => void } | null>>('agentToolbarRef');
 
 const currentDate = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
 
@@ -208,13 +203,6 @@ const quickActions = [
 
 const refreshDashboard = () => ElMessage.success('首页数据已刷新');
 const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将在对应业务模块接入后开放`);
-const simulateIncomingCall = () => {
-  if (agentToolbarRef?.value?.simulateIncomingCall) {
-    agentToolbarRef.value.simulateIncomingCall();
-  } else {
-    ElMessage.warning('坐席工具栏未就绪');
-  }
-};
 </script>
 
 <style lang="scss" scoped>

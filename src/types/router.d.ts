@@ -9,6 +9,8 @@ declare module 'vue-router' {
     icon?: string;
     breadcrumb?: boolean;
     screenPath?: string;
+    reportId?: string;
+    listKind?: string;
   }
 
   interface _RouteRecordBase {

@@ -68,8 +68,8 @@
         <el-form-item label="AI 接待">
           <el-switch v-model="form.aiEnabled" active-text="启用" inactive-text="停用" />
         </el-form-item>
-        <el-form-item v-if="form.aiEnabled" label="AI 助手" prop="aiAgentId">
-          <el-select v-model="form.aiAgentId" clearable filterable placeholder="请选择 AI 助手" style="width: 100%">
+        <el-form-item v-if="form.aiEnabled" label="智能体" prop="aiAgentId">
+          <el-select v-model="form.aiAgentId" clearable filterable placeholder="请选择智能体" style="width: 100%">
             <el-option v-for="agent in aiAgents" :key="agent.id" :label="agent.agentName" :value="agent.id" />
           </el-select>
         </el-form-item>
@@ -139,7 +139,7 @@ const form = reactive<ChatChannelForm>({ channelName: '', aiEnabled: false, enab
 const embed = reactive({ visible: false, code: '', channelKey: '' });
 const rules = {
   channelName: [{ required: true, message: '请输入渠道名称', trigger: 'blur' }],
-  aiAgentId: [{ required: true, message: '请选择 AI 助手', trigger: 'change' }]
+  aiAgentId: [{ required: true, message: '请选择智能体', trigger: 'change' }]
 };
 
 const load = async () => {
@@ -169,8 +169,8 @@ const skillGroupName = (id?: string | number) => {
 };
 
 const aiAgentName = (id?: string | number) => {
-  if (!id) return 'AI 助手';
-  return aiAgents.value.find((agent) => String(agent.id) === String(id))?.agentName || `AI 助手 ${id}`;
+  if (!id) return '智能体';
+  return aiAgents.value.find((agent) => String(agent.id) === String(id))?.agentName || `智能体 ${id}`;
 };
 
 const reset = () => {

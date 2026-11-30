@@ -34,7 +34,7 @@
       <pagination v-show="total > 0" v-model:page="query.pageNum" v-model:limit="query.pageSize" :total="total" @pagination="load" />
     </el-card>
 
-    <el-drawer v-model="visible" title="AI 工单草稿审核" size="92%" destroy-on-close @closed="releaseRecordingUrl">
+    <el-drawer v-model="visible" title="智能体工单草稿审核" size="92%" destroy-on-close @closed="releaseRecordingUrl">
       <div v-if="current" v-loading="detailLoading" class="draft-detail">
         <el-alert v-if="missingFieldLabels.length" type="warning" :closable="false" :title="`缺少必填字段：${missingFieldLabels.join('、')}`" />
         <div class="review-layout">
@@ -223,7 +223,7 @@ const exportBatchResult = () => {
   const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `AI工单批量审核结果_${Date.now()}.csv`;
+  link.download = `智能体工单批量审核结果_${Date.now()}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 };
