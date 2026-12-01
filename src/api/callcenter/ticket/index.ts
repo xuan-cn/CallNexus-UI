@@ -84,6 +84,8 @@ export interface TicketVO {
   mediaChecked?: number;
   mediaCheckNote?: string;
   visitMode?: string;
+  /** NONE|PENDING|IN_PROGRESS|DONE|FAILED */
+  visitStatus?: string;
   aiSatisfaction?: string;
   aiCustomerOpinion?: string;
   workflowCode?: string;
@@ -114,6 +116,10 @@ export interface TicketQuery extends PageQuery {
   templateId?: string | number;
   /** formal=正式交办, simple=简易, feedback=信息反馈, ALL/空=全部 */
   ticketKind?: TicketKind | string;
+  visitMode?: string;
+  visitStatus?: string;
+  /** true=回访列表：仅看需回访/已回访 */
+  visitOnly?: boolean;
   dynamicFilters?: DynamicFieldFilter[];
 }
 
@@ -165,22 +171,12 @@ export type TicketProcessAction =
   | 'RESEND'
   | 'TERMINATE'
   | 'FOLLOW'
-  | 'AUDIT'
-  | 'RETURN'
-  | 'MEDIA_CHECK'
   | 'VISIT'
-  | 'SATISFACTION'
-  | 'EDIT';
+  | 'SATISFACTION';
 
 export interface TicketProcessActionForm {
   action: TicketProcessAction;
   content?: string;
-  auditLevel?: 'SECTION' | 'DIRECTOR';
-  returnChannel?: string;
-  returnRefNo?: string;
-  returnContent?: string;
-  mediaChecked?: boolean;
-  mediaCheckNote?: string;
   visitMode?: 'NONE' | 'MANUAL' | 'AI';
   satisfaction?: string;
   customerOpinion?: string;
@@ -215,9 +211,6 @@ export const listTicketEvents = (id: string | number) =>
 
 export const applyTicketProcess = (id: string | number, data: TicketProcessActionForm) =>
   request<TicketVO>({ url: `/api/v1/tickets/${id}/process`, method: 'post', data });
-
-export const extractTicketOpinion = (id: string | number, sourceText?: string) =>
-  request<TicketVO>({ url: `/api/v1/tickets/${id}/extract-opinion`, method: 'post', data: { sourceText } });
 
 export const listTicketUrgencyLevels = (includeDisabled = false) =>
   request<TicketUrgencyLevelVO[]>({ url: '/api/v1/ticket-urgency-levels', method: 'get', params: { includeDisabled } });

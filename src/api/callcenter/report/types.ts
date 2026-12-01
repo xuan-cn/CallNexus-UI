@@ -141,8 +141,13 @@ export interface CallAgentStatisticVO {
   agentName: string;
   agentExtension?: string;
   totalCalls: number;
+  /** 接听量 */
   answeredCalls: number;
   answerRate: number;
+  /** 完成量：已接通且已结束 */
+  completedCalls: number;
+  /** 成功率：完成量/接听量 */
+  successRate: number;
   outboundCalls: number;
   outboundAnsweredCalls: number;
   outboundAnswerRate: number;
@@ -161,9 +166,14 @@ export interface AgentReportVO {
   agentName: string;
   extension?: string;
   skillGroupNames?: string;
+  /** 接听量 */
   handledCount: number;
   inboundAnsweredCount: number;
   outboundAnsweredCount: number;
+  /** 完成量 */
+  completedCount: number;
+  /** 成功率 */
+  successRate: number;
   missedCount: number;
   totalTalkSeconds: number;
   averageTalkSeconds: number;

@@ -223,6 +223,12 @@ export async function pushWaterSecondaryTicket(payload: WaterTicketPushRequest):
   return unwrap(res);
 }
 
+/** 正式工单未推送/失败后按工单号补推二级（服务端补全类别/录音等） */
+export async function repushWaterSecondaryTicket(ticketNo: string): Promise<WaterTicketPushResult> {
+  const res = await request({ url: `${BASE}/tickets/repush`, method: 'post', params: { ticketNo } });
+  return unwrap(res);
+}
+
 export async function queryWaterTicketStatus(ticketNo: string, externalTicketNo?: string): Promise<WaterTicketDispatchStatus> {
   const res = await request({
     url: `${BASE}/tickets/status`,

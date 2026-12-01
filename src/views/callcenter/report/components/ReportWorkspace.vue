@@ -91,7 +91,11 @@
             </template>
           </el-table-column>
           <el-table-column label="总话务" prop="totalCalls" width="78" align="center" />
-          <el-table-column label="总接通" prop="answeredCalls" width="78" align="center" />
+          <el-table-column label="接听量" prop="answeredCalls" width="78" align="center" />
+          <el-table-column label="完成量" prop="completedCalls" width="78" align="center" />
+          <el-table-column label="成功率" width="80" align="center">
+            <template #default="{ row }">{{ percent(row.successRate) }}</template>
+          </el-table-column>
           <el-table-column label="接通率" width="80" align="center">
             <template #default="{ row }">{{ percent(row.answerRate) }}</template>
           </el-table-column>
@@ -156,7 +160,11 @@
             ></el-table-column
           >
           <el-table-column label="技能组" prop="skillGroupNames" min-width="110" show-overflow-tooltip />
-          <el-table-column label="处理量" prop="handledCount" sortable width="76" align="center" />
+          <el-table-column label="接听量" prop="handledCount" sortable width="78" align="center" />
+          <el-table-column label="完成量" prop="completedCount" sortable width="78" align="center" />
+          <el-table-column label="成功率" width="80" align="center" sortable
+            ><template #default="{ row }">{{ percent(row.successRate) }}</template></el-table-column
+          >
           <el-table-column label="接听构成" min-width="132">
             <template #default="{ row }">
               <div class="metric-pair">
@@ -412,8 +420,8 @@ let rankChart: echarts.ECharts | undefined;
 const titles = { overview: '运营总览', call: '通话分析', agent: '坐席分析', queue: '队列分析' };
 const subtitles = {
   overview: '按业务通话口径查看整体话务和接通情况',
-  call: '按小时、天或月汇总坐席话务、接通和通话时长',
-  agent: '按坐席通话腿统计处理量和状态时长',
+  call: '按小时、天或月汇总每位话务员接听量、完成量、成功率',
+  agent: '按坐席统计接听量、完成量、成功率与状态时长',
   queue: '按每次进入队列统计接听、放弃和服务水平'
 };
 const title = computed(() => titles[props.mode]);

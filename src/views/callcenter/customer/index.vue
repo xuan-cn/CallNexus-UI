@@ -10,7 +10,7 @@
             <el-input v-model="query.customerName" clearable placeholder="客户姓名" @keyup.enter="handleSearch" />
           </el-form-item>
           <el-form-item label="户号">
-            <el-input v-model="accountNoKeyword" clearable placeholder="供水户号" @keyup.enter="handleSearch" />
+            <el-input v-model="query.accountNo" clearable placeholder="供水户号" @keyup.enter="handleSearch" />
           </el-form-item>
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleSearch">搜索</el-button>
@@ -41,7 +41,7 @@
           </el-col>
           <el-col :span="6" class="table-meta-col">
             <div class="table-meta">
-              <span v-if="displayTotal" class="meta-chip">共 {{ displayTotal }} 位</span>
+              <span v-if="total" class="meta-chip">共 {{ total }} 位</span>
               <span v-if="selectedCustomers.length" class="meta-chip is-active">已选 {{ selectedCustomers.length }}</span>
             </div>
           </el-col>
@@ -51,7 +51,7 @@
 
       <el-table
         v-loading="loading"
-        :data="displayRows"
+        :data="rows"
         class="customer-table"
         row-key="id"
         stripe
@@ -148,10 +148,10 @@
       </el-table>
 
       <pagination
-        v-show="displayTotal > 0"
+        v-show="total > 0"
         v-model:page="query.pageNum"
         v-model:limit="query.pageSize"
-        :total="displayTotal"
+        :total="total"
         :auto-scroll="false"
         @pagination="load"
       />
@@ -540,7 +540,6 @@ const customerDialogPhone = ref('');
 const router = useRouter();
 const route = useRoute();
 const query = reactive<CustomerQuery>({ pageNum: 1, pageSize: 10, assignmentState: '' });
-const accountNoKeyword = ref('');
 const selectedCustomers = ref<CustomerVO[]>([]);
 const defaultAssignmentForm = (): CustomerAssignmentForm => ({
   customerIds: [],
@@ -561,7 +560,6 @@ const skillGroups = ref<SkillGroupVO[]>([]);
 const customerFormTemplates = ref<FormTemplate[]>([]);
 const querySchemaFields = ref<FormQueryField[]>([]);
 const dynamicQueryValues = ref<Record<string, unknown>>({});
-const ACCOUNT_NO_FIELD_KEYS = ['accountNo', 'account_no', '户号', 'waterAccountNo', 'water_account_no'];
 const defaultImportForm = (): CustomerImportForm => ({
   duplicateStrategy: 'SKIP',
   defaultCustomerType: '',
@@ -594,6 +592,7 @@ let importPollTimer: number | undefined;
 const fixedImportFields = [
   { label: '客户姓名', value: 'name' },
   { label: '主号码', value: 'phone' },
+  { label: '户号', value: 'accountNo' },
   { label: '其他号码', value: 'additionalPhones' },
   { label: '客户类型', value: 'customerType' },
   { label: '来源渠道', value: 'sourceChannel' },
@@ -615,26 +614,16 @@ const templateImportFields = computed(() =>
 );
 
 const customerAccountNo = (row: CustomerVO) => {
+  if (row.accountNo && String(row.accountNo).trim()) return String(row.accountNo).trim();
   const data = row.formData || {};
-  for (const key of ACCOUNT_NO_FIELD_KEYS) {
+  for (const key of ['accountNo', 'account_no', '户号', 'waterAccountNo', 'water_account_no']) {
     const value = data[key];
     if (value !== undefined && value !== null && String(value).trim()) {
       return String(value).trim();
     }
   }
-  const matched = Object.entries(data).find(([key, value]) => {
-    if (!String(key).toLowerCase().includes('account') && !String(key).includes('户号')) return false;
-    return value !== undefined && value !== null && String(value).trim();
-  });
-  return matched ? String(matched[1]).trim() : '';
+  return '';
 };
-
-const displayRows = computed(() => {
-  const keyword = accountNoKeyword.value.trim();
-  if (!keyword) return rows.value;
-  return rows.value.filter((row) => customerAccountNo(row).includes(keyword));
-});
-const displayTotal = computed(() => (accountNoKeyword.value.trim() ? displayRows.value.length : total.value));
 
 const customerPhones = (row: CustomerVO): CustomerPhoneVO[] => {
   if (row.phones?.length) {
@@ -709,10 +698,10 @@ const resetQuery = () => {
   query.skillGroupId = undefined;
   query.assignmentState = '';
   query.templateId = undefined;
+  query.accountNo = '';
   query.dynamicFilters = [];
   querySchemaFields.value = [];
   dynamicQueryValues.value = {};
-  accountNoKeyword.value = '';
   load();
 };
 

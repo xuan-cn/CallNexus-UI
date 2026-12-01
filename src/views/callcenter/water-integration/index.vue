@@ -265,10 +265,13 @@ const PROBE_SCHEMAS: Record<WaterApiKey, ProbeField[]> = {
     { key: 'accountNo', label: '户号', placeholder: '0101028831' },
     { key: 'address', label: '地址', placeholder: '城东区五四大街12号' },
     { key: 'contactName', label: '联系人', placeholder: '可选' },
+    { key: 'bizCategory', label: '业务类别', placeholder: '业务报修' },
+    { key: 'bizTopic', label: '业务主题', placeholder: '管道故障' },
     { key: 'issueDescription', label: '问题描述', placeholder: '配置页连通性试推送', required: true },
     { key: 'urgency', label: '紧急程度', placeholder: '普通' },
     { key: 'suggestedDeptCode', label: '转办部门编码', placeholder: 'D220', required: true },
-    { key: 'suggestedDeptName', label: '转办部门名称', placeholder: '管网管理部' }
+    { key: 'suggestedDeptName', label: '转办部门名称', placeholder: '管网管理部' },
+    { key: 'recordingUrl', label: '录音地址', placeholder: '可选' }
   ],
   ticketUrge: [
     { key: 'ticketNo', label: '平台工单号', placeholder: 'DEMO0001', required: true },
@@ -305,7 +308,9 @@ const PROBE_SCHEMAS: Record<WaterApiKey, ProbeField[]> = {
     { key: 'status', label: '状态', placeholder: '已签收', required: true },
     { key: 'signDept', label: '签收部门', placeholder: '管网管理部' },
     { key: 'signPerson', label: '签收人', placeholder: '试调员' },
-    { key: 'signTime', label: '签收时间', placeholder: 'yyyy-MM-dd HH:mm:ss' }
+    { key: 'signTime', label: '签收时间', placeholder: 'yyyy-MM-dd HH:mm:ss' },
+    { key: 'handleResult', label: '处理结果', placeholder: '现场已修复' },
+    { key: 'attachments', label: '办理附件', placeholder: 'https://a.jpg,https://b.jpg 或 JSON 数组' }
   ],
   ticketStatus: [
     { key: 'ticketNo', label: '平台工单号', placeholder: 'DEMO0001', required: true },
@@ -335,10 +340,13 @@ const PROBE_DEFAULTS: Record<WaterApiKey, Record<string, string>> = {
     accountNo: '0101028831',
     address: '城东区五四大街12号',
     contactName: '',
+    bizCategory: '业务报修',
+    bizTopic: '管道故障',
     issueDescription: '配置页连通性试推送',
     urgency: '普通',
     suggestedDeptCode: 'D220',
-    suggestedDeptName: '管网管理部'
+    suggestedDeptName: '管网管理部',
+    recordingUrl: ''
   },
   ticketUrge: {
     ticketNo: 'DEMO0001',

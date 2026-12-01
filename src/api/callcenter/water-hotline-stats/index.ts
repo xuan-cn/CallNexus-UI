@@ -31,6 +31,9 @@ export interface WaterHotlineReportVO {
     columns?: Array<{ prop: string; label: string; width?: number }>;
     rows?: Array<Record<string, any>>;
   };
+  /** AI智能体总结（与大屏同口径） */
+  aiSummary?: string;
+  /** 兼容旧字段名 */
   agentSummary?: string;
   trend?: Array<Record<string, any>>;
 }

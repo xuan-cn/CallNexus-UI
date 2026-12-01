@@ -1,6 +1,6 @@
 <template>
   <div
-    class="incoming-screen-pop incoming-call-workspace operator-flow"
+    class="incoming-screen-pop incoming-call-workspace operator-flow page-fill"
     :class="{ 'customer-view-mode': props.customerView }"
   >
     <div v-loading="booting" class="pop-body without-assist">
@@ -71,8 +71,25 @@
           </div>
         </section>
 
-        <!-- 左：认户+工单  右：坐席辅助 -->
+        <!-- 左：坐席辅助  右：业务受理 + 查阅记录 -->
         <div class="work-dual">
+        <section class="dual-pane pane-dialogue">
+          <AgentAssistPanel
+            v-if="canShowAssistPanel && effectiveCallId"
+            class="dual-assist"
+            variant="full"
+            title="通话对话 · 坐席辅助"
+            :business-call-id="effectiveCallId"
+            :realtime="true"
+            @apply-account="onApplyAccountFromDialogue"
+          />
+          <div v-else class="dual-empty">
+            <strong>通话对话 · 坐席辅助</strong>
+            <p>智能体与客户对话、转人工后的人工对话会按时间显示在这里；客户说话后会出现建议话术</p>
+          </div>
+        </section>
+
+        <div class="work-right">
         <section class="dual-pane pane-ticket intake-panel">
           <div class="section-head">
             <div class="section-title">
@@ -268,23 +285,6 @@
           </div>
         </section>
 
-        <section class="dual-pane pane-dialogue">
-          <AgentAssistPanel
-            v-if="canShowAssistPanel && effectiveCallId"
-            class="dual-assist"
-            variant="full"
-            title="通话对话 · 坐席辅助"
-            :business-call-id="effectiveCallId"
-            :realtime="true"
-            @apply-account="onApplyAccountFromDialogue"
-          />
-          <div v-else class="dual-empty">
-            <strong>通话对话 · 坐席辅助</strong>
-            <p>智能体与客户对话、转人工后的人工对话会按时间显示在这里；客户说话后会出现建议话术</p>
-          </div>
-        </section>
-        </div>
-
         <section class="work-bottom workspace-history history-block" :class="{ 'is-open': historyOpen }">
           <button type="button" class="history-head-btn" @click="historyOpen = !historyOpen">
             <div class="history-head-inline">
@@ -477,6 +477,8 @@
           </el-tabs>
           </div>
         </section>
+        </div>
+        </div>
       </section>
     </div>
 
@@ -604,7 +606,7 @@ const linkedAccountNo = ref('');
 const linkedProfile = ref<WaterAccountProfile>();
 const linkedOutage = ref<WaterOutageResult | null>();
 const bindingTicketAccount = ref(false);
-const willCreateTicket = ref(true);
+const willCreateTicket = ref(false);
 /** 咨询/简易：统一策略是否自动回访（供水热线 → 业务配置） */
 const simpleAutoCallbackEnabled = ref(false);
 /** 发单时间 */
@@ -742,10 +744,9 @@ const applySourceUrgency = () => {
 watch(
   () => [suggestedKind.value, linkedOutage.value?.hasOutage] as const,
   ([kind, hasOutage]) => {
+    // 默认不创建工单；简易/反馈/停水场景保持关闭，正式工单也不自动勾选
     if (kind === 'simple' || kind === 'feedback' || hasOutage) {
       willCreateTicket.value = false;
-    } else if (kind === 'formal') {
-      willCreateTicket.value = true;
     }
   }
 );
@@ -754,7 +755,7 @@ watch(willCreateTicket, (on) => {
 });
 
 const resetIntake = () => {
-  willCreateTicket.value = true;
+  willCreateTicket.value = false;
   ticketDispatchAt.value = formatDispatchNow();
   intake.callSource = 'USER';
   intake.sourceRefNo = '';
@@ -853,6 +854,34 @@ const departmentTree = computed(() => {
     });
   return build();
 });
+/** 认户后立刻把户号落到客户主表，避免只写内存表单、列表仍空 */
+const persistLinkedAccountNo = async (accountNo: string) => {
+  const normalized = String(accountNo || '').trim();
+  if (!normalized) return;
+  try {
+    if (customer.value?.id) {
+      await updateCustomer(customer.value.id, {
+        customerName: customerName.value || undefined,
+        accountNo: normalized,
+        sourceCallId: props.callId || customer.value.sourceCallId,
+        templateId: customerTemplateId.value,
+        formData: { ...customerFormData }
+      });
+      customer.value = {
+        ...customer.value,
+        accountNo: normalized,
+        formData: { ...customerFormData }
+      };
+      return;
+    }
+    if (phone.value.trim()) {
+      await ensureCustomerSaved();
+    }
+  } catch {
+    // 认户 UI 已成功；落库失败不打断受理，保存/建单时还会再写一次
+  }
+};
+
 const onWaterLinked = (payload: { accountNo: string; profile?: WaterAccountProfile; outage?: WaterOutageResult | null }) => {
   linkedAccountNo.value = payload.accountNo || '';
   linkedProfile.value = payload.profile;
@@ -863,6 +892,9 @@ const onWaterLinked = (payload: { accountNo: string; profile?: WaterAccountProfi
   if (payload.accountNo) {
     ticketFormData['accountNo'] = payload.accountNo;
     ticketFormData['户号'] = payload.accountNo;
+    customerFormData['accountNo'] = payload.accountNo;
+    customerFormData['户号'] = payload.accountNo;
+    void persistLinkedAccountNo(payload.accountNo);
   }
   if (payload.profile?.address) {
     ticketFormData['address'] = payload.profile.address;
@@ -982,7 +1014,8 @@ const loadWaterDepartments = async () => {
 };
 const assistEnabled = ref(false);
 const ticketSectionExpanded = ref(true);
-const historyOpen = ref(true);
+/** 默认收起查阅记录，把高度留给上方业务受理 */
+const historyOpen = ref(false);
 const savingFollowUp = ref(false);
 const followUpContent = ref('');
 const historyTab = ref('calls');
@@ -1381,9 +1414,14 @@ const ensureCustomerSaved = async () => {
     ElMessage.warning('来电号码为空，无法保存客户');
     return undefined;
   }
+  const accountNo =
+    linkedAccountNo.value ||
+    String(customerFormData.accountNo || customerFormData['户号'] || customerFormData.account_no || '').trim() ||
+    undefined;
   if (customer.value?.id) {
     await updateCustomer(customer.value.id, {
       customerName: customerName.value || undefined,
+      accountNo,
       sourceCallId: props.callId || customer.value.sourceCallId,
       templateId: customerTemplateId.value,
       formData: customerFormData
@@ -1391,6 +1429,7 @@ const ensureCustomerSaved = async () => {
     customer.value = {
       ...customer.value,
       customerName: customerName.value,
+      accountNo,
       templateId: customerTemplateId.value,
       formData: { ...customerFormData }
     };
@@ -1399,6 +1438,7 @@ const ensureCustomerSaved = async () => {
   const created = await createCustomer({
     primaryPhone: phone.value,
     customerName: customerName.value || undefined,
+    accountNo,
     templateId: customerTemplateId.value,
     sourceCallId: props.callId || undefined,
     formData: customerFormData
@@ -1517,6 +1557,24 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
     ElMessage.warning('请选择紧急程度');
     return;
   }
+  const accountNoForCreate = String(linkedAccountNo.value || ticketFormData['accountNo'] || ticketFormData['户号'] || '').trim();
+  if (
+    kind === 'formal' &&
+    !accountNoForCreate &&
+    (intake.bizCategory === '业务报修' || intake.bizCategory === '业务投诉') &&
+    !/路面|绿化|人行道|过河管|井盖|给水井|管道故障|表井/.test(intake.bizTopic)
+  ) {
+    try {
+      await ElMessageBox.confirm(
+        '当前未填写户号。户内报修/投诉建议先认户；若确为无户号现场事项可继续。是否继续创建？',
+        '户号未填',
+        { type: 'warning', confirmButtonText: '继续创建', cancelButtonText: '去填户号' }
+      );
+    } catch {
+      ticketSectionExpanded.value = true;
+      return;
+    }
+  }
   if (kind === 'formal') {
     ensureDispatchAt();
     if (!ticketDispatchAt.value) {
@@ -1614,6 +1672,8 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
           accountNo: accountNo || undefined,
           address: intake.address || linkedProfile.value?.address,
           contactName: customerName.value || undefined,
+          bizCategory: intake.bizCategory || detail.bizCategory || undefined,
+          bizTopic: intake.bizTopic || detail.bizTopic || undefined,
           issueDescription: issueDescription || '坐席提交正式工单',
           urgency: detail.urgencyName || selectedUrgency.value?.levelName || handoff.value?.suggestedUrgency || '普通',
           suggestedDeptCode: String(suggestedDeptCode.value),
@@ -1663,9 +1723,11 @@ const handleClosed = () => emit('closed');
   --soft: #f8fafc;
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 84px);
-  min-height: 560px;
-  padding: 12px 14px 12px;
+  /* 铺满 app-main 内容区，禁止整页外层滚动 */
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  padding: 10px 14px 10px;
   overflow: hidden;
   background: #f1f5f9;
   color: var(--ink);
@@ -1825,20 +1887,33 @@ const handleClosed = () => emit('closed');
 }
 .soft-toggle.on { color: #334155; }
 
-/* —— 左认户+工单 | 右坐席辅助 —— 外层不滚，左右内部各一条滚动 —— */
+/* —— 左坐席辅助 | 右：业务受理 + 查阅记录（同列对齐） —— */
 .work-dual {
   display: grid;
-  grid-template-columns: minmax(380px, 1.15fr) minmax(280px, 1fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 10px;
   align-items: stretch;
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
 }
+.work-right {
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  /* 右侧整列不滚，避免双边滚动条 */
+  overflow: hidden;
+}
 .dual-pane {
   min-width: 0;
   min-height: 0;
-  height: 100%;
+  align-self: stretch;
   overflow: hidden;
   padding: 12px;
   border: 1px solid var(--line);
@@ -1846,10 +1921,16 @@ const handleClosed = () => emit('closed');
   background: var(--panel);
   display: flex;
   flex-direction: column;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .pane-ticket {
+  flex: 1 1 0;
+  min-height: 0;
   overflow: hidden;
   padding: 14px 14px 0;
+}
+.pane-dialogue {
+  padding: 12px;
 }
 .ticket-account {
   flex-shrink: 0;
@@ -1872,6 +1953,11 @@ const handleClosed = () => emit('closed');
   overflow-y: auto;
   padding-right: 2px;
 }
+
+/* 表单略压缩行距，拉高区域后尽量少出内部滚动条 */
+.pane-ticket .dense-form :deep(.el-form-item) {
+  margin-bottom: 8px;
+}
 .ticket-body :deep(.el-row) {
   margin-left: 0 !important;
   margin-right: 0 !important;
@@ -1884,6 +1970,7 @@ const handleClosed = () => emit('closed');
 .dual-assist {
   flex: 1;
   min-height: 0;
+  height: 100%;
   display: flex !important;
   flex-direction: column;
   border: 0 !important;
@@ -1892,7 +1979,7 @@ const handleClosed = () => emit('closed');
   overflow: hidden;
 }
 .pane-dialogue .dual-empty {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }
@@ -1910,12 +1997,16 @@ const handleClosed = () => emit('closed');
 .dual-empty {
   display: grid;
   place-content: center;
-  gap: 6px;
-  height: 100%;
+  gap: 8px;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
   text-align: center;
   color: var(--muted);
   font-size: 13px;
-  padding: 24px;
+  padding: 20px 16px;
+  border-radius: 8px;
+  background: var(--soft);
 }
 .dual-empty strong {
   color: var(--ink);
@@ -2099,8 +2190,8 @@ const handleClosed = () => emit('closed');
 }
 
 .work-bottom.history-block {
-  flex: 0 0 42px;
-  height: 42px;
+  flex: 0 0 40px;
+  height: 40px;
   overflow: hidden;
   padding: 0 14px;
   border: 1px solid var(--line);
@@ -2111,12 +2202,14 @@ const handleClosed = () => emit('closed');
   box-sizing: border-box;
 }
 .work-bottom.history-block.is-open {
-  flex: 0 0 188px;
-  height: 188px;
+  /* 固定矮面板，只在查阅框内滚动；业务受理仍占剩余高度 */
+  flex: 0 0 168px;
+  height: 168px;
+  overflow: hidden;
 }
 .history-head-btn {
-  flex: 0 0 42px;
-  height: 42px;
+  flex: 0 0 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2153,8 +2246,7 @@ const handleClosed = () => emit('closed');
   font-size: 12px;
 }
 .history-body {
-  flex: 1 1 auto;
-  height: 146px;
+  flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
   display: flex;
@@ -2173,12 +2265,14 @@ const handleClosed = () => emit('closed');
   margin-bottom: 8px;
 }
 .history-tabs :deep(.el-tabs__content) {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
 }
 .history-tabs :deep(.el-tab-pane) {
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 .history-search {
   display: grid;
@@ -2201,9 +2295,11 @@ const handleClosed = () => emit('closed');
   color: var(--accent);
 }
 .history-pane {
-  min-height: 0;
   height: 100%;
+  min-height: 0;
+  overflow: auto;
   box-sizing: border-box;
+  overscroll-behavior: contain;
 }
 .history-pane.is-empty { display: grid; place-items: center; }
 .history-empty {
@@ -2254,24 +2350,26 @@ const handleClosed = () => emit('closed');
 
 @media (max-width: 1100px) {
   .incoming-call-workspace.operator-flow {
-    height: auto;
-    min-height: calc(100vh - 84px);
-    overflow: auto;
+    height: 100%;
+    max-height: 100%;
+    overflow: hidden;
   }
   .pop-body,
   .pop-main {
-    overflow: visible;
-    height: auto;
+    overflow: hidden;
+    min-height: 0;
   }
   .work-dual {
     grid-template-columns: 1fr;
-    flex: none;
-    overflow: visible;
+    grid-template-rows: minmax(0, 0.42fr) minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .work-right {
+    min-height: 0;
+    max-height: 100%;
   }
   .dual-pane {
-    height: auto;
-    min-height: 360px;
-    max-height: 70vh;
+    min-height: 0;
     overflow: hidden;
   }
 }

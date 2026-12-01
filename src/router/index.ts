@@ -157,7 +157,7 @@ export const constantRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'visits',
-        redirect: '/callcenter/ticket',
+        redirect: '/callcenter/ticket-visit',
         hidden: true,
         meta: { title: '回访列表' }
       },
@@ -243,6 +243,19 @@ export const constantRoutes: RouteRecordRaw[] = [
           activeMenu: '/callcenter/callcenter-operation/ticket',
           noCache: true
         }
+      }
+    ]
+  },
+  {
+    path: '/callcenter/ticket-visit',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/callcenter/ticket/visit/index.vue'),
+        name: 'TicketVisitList',
+        meta: { title: '回访列表', activeMenu: '/callcenter/ticket-visit' }
       }
     ]
   },

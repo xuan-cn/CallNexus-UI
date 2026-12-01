@@ -4,6 +4,7 @@ import type { DynamicFieldFilter } from '@/api/callcenter/form-template/types';
 export interface CreateCustomerForm {
   primaryPhone: string;
   customerName?: string;
+  accountNo?: string;
   templateId?: string | number;
   importTaskId?: string | number;
   sourceCallId?: string;
@@ -12,6 +13,7 @@ export interface CreateCustomerForm {
 
 export interface UpdateCustomerForm {
   customerName?: string;
+  accountNo?: string;
   sourceCallId?: string;
   templateId?: string | number;
   importTaskId?: string | number;
@@ -49,6 +51,7 @@ export interface CustomerVO {
   id: string | number;
   primaryPhone: string;
   customerName?: string;
+  accountNo?: string;
   templateId?: string | number;
   sourceCallId?: string;
   createTime: string;
@@ -70,6 +73,7 @@ export interface CustomerVO {
 export interface CustomerQuery extends PageQuery {
   primaryPhone?: string;
   customerName?: string;
+  accountNo?: string;
   customerType?: string;
   sourceChannel?: string;
   tags?: string;

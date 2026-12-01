@@ -22,6 +22,13 @@
       </el-button>
       <el-button v-if="options.confirmedPhone" :loading="savingContact" @click="saveContact(false)">撤销确认</el-button>
     </el-form>
+    <el-alert
+      v-if="!canStart"
+      class="mb-4"
+      type="info"
+      :closable="false"
+      title="工单办结后方可加入智能体外呼队列；当前可查看历史回访记录。"
+    />
     <el-form v-if="canStart && options && options.mode !== 'OFF'" v-loading="loading" label-position="top">
       <el-form-item label="回访号码">
         <el-select v-model="phone" class="w-full" placeholder="请选择并核对回访号码" @change="confirmed = false">
@@ -34,7 +41,7 @@
         </el-select>
       </el-form-item>
       <p v-if="options && !options.phones.length" class="app-hint">没有有效的工单或关联号码，暂不能发起。</p>
-      <p v-if="options && !options.tasks.length" class="app-hint">请先配置不含普通名单的智能外呼任务，绑定已发布的回访流程。</p>
+      <p v-if="options && !options.tasks.length" class="app-hint">请先配置并启用专用智能外呼任务（草稿不可用），绑定已发布的回访流程。</p>
       <el-checkbox v-model="confirmed" :disabled="!phone">已核对该号码可用于本工单回访</el-checkbox>
       <div class="mb-4">
         <el-button type="primary" :loading="submitting" :disabled="!confirmed || !phone || !taskId" @click="submit">加入回访队列</el-button>
@@ -44,14 +51,17 @@
       <strong>回访记录</strong><el-button link type="primary" :loading="loading" @click="reloadHistory">刷新</el-button>
     </div>
     <el-table :data="history" empty-text="暂无回访记录">
-      <el-table-column label="号码" prop="phone" width="135" />
-      <el-table-column label="发起方式" width="90">
+      <el-table-column label="时间" width="160">
+        <template #default="{ row }">{{ formatCallbackTime(row.createdAt) }}</template>
+      </el-table-column>
+      <el-table-column label="号码" prop="phone" width="125" />
+      <el-table-column label="发起方式" width="80">
         <template #default="{ row }">{{ row.automatic ? '自动' : '手动' }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="105">
+      <el-table-column label="状态" width="95">
         <template #default="{ row }">{{ statusLabels[row.status] || row.status }}</template>
       </el-table-column>
-      <el-table-column label="回访结果" min-width="145">
+      <el-table-column label="回访结果" min-width="130">
         <template #default="{ row }">
           <el-tag v-if="['TICKET_DISSATISFIED', 'TICKET_UNRESOLVED'].includes(row.resultCode)" type="danger">
             {{ resultLabels[row.resultCode] }}
@@ -59,9 +69,9 @@
           <span v-else>{{ resultLabels[row.resultCode] || (row.resultCode ? '其他结果' : '未记录') }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="拨打次数" prop="attemptCount" width="90" />
-      <el-table-column label="关联通话编号" prop="businessCallId" min-width="135" show-overflow-tooltip />
-      <el-table-column label="说明" min-width="125" show-overflow-tooltip>
+      <el-table-column label="拨打次数" prop="attemptCount" width="85" />
+      <el-table-column label="关联通话编号" prop="businessCallId" min-width="120" show-overflow-tooltip />
+      <el-table-column label="说明" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">{{ formatCallbackRemark(row.remark) }}</template>
       </el-table-column>
     </el-table>
@@ -134,6 +144,13 @@ const formatCallbackRemark = (remark?: string) => {
     .replace(/\bFAILED\b/g, '呼叫失败')
     .replace(/\bPENDING\b/g, '待拨')
     .replace(/\bCOMPLETED\b/g, '已结束');
+};
+const formatCallbackTime = (value?: string) => {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 };
 const reloadHistory = async () => {
   const id = ticketId.value;
