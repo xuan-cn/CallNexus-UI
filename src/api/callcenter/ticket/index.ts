@@ -7,7 +7,7 @@ export interface CreateTicketForm {
   sourceCallId?: string;
   templateId?: string | number;
   urgencyLevelId?: string | number;
-  /** formal | simple | feedback */
+  /** formal | simple（信息反馈走 simple；历史可为 feedback） */
   ticketKind?: string;
   /** NONE | MANUAL | AI；咨询/简易开启回访传 AI */
   visitMode?: 'NONE' | 'MANUAL' | 'AI' | string;
@@ -114,21 +114,32 @@ export interface TicketQuery extends PageQuery {
   deadlineStatus?: TicketDeadlineStatus;
   urgencyCode?: string;
   templateId?: string | number;
-  /** formal=正式交办, simple=简易, feedback=信息反馈, ALL/空=全部 */
+  /** formal=正式交办, simple=简易(含历史 feedback), ALL/空=全部 */
   ticketKind?: TicketKind | string;
   visitMode?: string;
   visitStatus?: string;
   /** true=回访列表：仅看需回访/已回访 */
   visitOnly?: boolean;
+  /** 创建时间起（含）yyyy-MM-dd HH:mm:ss */
+  createTimeBegin?: string;
+  /** 创建时间止（含）yyyy-MM-dd HH:mm:ss */
+  createTimeEnd?: string;
   dynamicFilters?: DynamicFieldFilter[];
 }
 
 export const listTickets = (params: TicketQuery) => request({ url: '/api/v1/tickets', method: 'get', params });
 
-export const searchTickets = (data: TicketQuery) => request({ url: '/api/v1/tickets/search', method: 'post', data });
+export const searchTickets = (data: TicketQuery) =>
+  request({ url: '/api/v1/tickets/search', method: 'post', data, headers: { repeatSubmit: false } });
 
 export const exportTickets = (data: TicketQuery) =>
-  request<Blob>({ url: '/api/v1/tickets/export', method: 'post', data, responseType: 'blob' });
+  request<Blob>({
+    url: '/api/v1/tickets/export',
+    method: 'post',
+    data,
+    responseType: 'blob',
+    headers: { repeatSubmit: false }
+  });
 
 export const getTicket = (id: string | number) => request<TicketVO>({ url: `/api/v1/tickets/${id}`, method: 'get' });
 

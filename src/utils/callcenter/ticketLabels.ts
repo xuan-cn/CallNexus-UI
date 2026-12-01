@@ -8,7 +8,8 @@ export const ticketStatusLabel = (status?: string) =>
 export const ticketKindLabel = (kind?: string) => {
   const key = String(kind || '').toLowerCase();
   if (key === 'simple') return '简易工单';
-  if (key === 'feedback') return '信息反馈';
+  // 历史 feedback 已并入简易工单
+  if (key === 'feedback') return '简易工单';
   if (key === 'formal' || !key) return '正式工单';
   return kind || '正式工单';
 };

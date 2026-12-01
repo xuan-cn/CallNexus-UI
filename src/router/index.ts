@@ -260,16 +260,10 @@ export const constantRoutes: RouteRecordRaw[] = [
     ]
   },
   {
+    // 独立「供水对接」已并入业务配置 Tab；旧地址兜底跳转
     path: '/callcenter/water-integration',
-    component: Layout,
-    children: [
-      {
-        path: '',
-        component: () => import('@/views/callcenter/water-integration/index.vue'),
-        name: 'WaterIntegrationConfig',
-        meta: { title: '供水对接', icon: 'tool' }
-      }
-    ]
+    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
+    hidden: true
   },
   {
     path: '/callcenter/water-business-config',
@@ -286,7 +280,7 @@ export const constantRoutes: RouteRecordRaw[] = [
   // 兼容误点到供水热线下的错误路径
   {
     path: '/water-hotline/water-integration',
-    redirect: '/callcenter/water-integration',
+    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
     hidden: true
   },
   {
@@ -306,12 +300,12 @@ export const constantRoutes: RouteRecordRaw[] = [
   },
   {
     path: '/water-integration',
-    redirect: '/callcenter/water-integration',
+    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
     hidden: true
   },
   {
     path: '/water-integration/config',
-    redirect: '/callcenter/water-integration',
+    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
     hidden: true
   },
   {

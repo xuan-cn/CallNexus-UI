@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
           <PanelCard title="话务结构" class="h-category">
             <div class="channel-box">
               <svg class="channel-pie" viewBox="0 0 112 112">
-                <circle cx="56" cy="56" r="42" fill="rgba(4,16,32,0.5)" />
+                <circle cx="56" cy="56" r="42" fill="none" stroke="rgba(80,180,230,0.16)" stroke-width="12" />
                 <path v-for="c in categoryArcs" :key="c.name" :d="c.d" :fill="c.color" opacity="0.92" />
                 <circle cx="56" cy="56" r="26" fill="rgba(4,14,28,0.94)" />
                 <text x="56" y="52" text-anchor="middle" class="pie-main num">{{ dailyTraffic.inbound }}</text>
@@ -188,7 +188,7 @@ onBeforeUnmount(() => {
                 { label: '呼出', value: dailyTraffic.outbound },
                 { label: '留言', value: dailyTraffic.leaveMsg }
               ]" :key="item.label" class="mini-col">
-                <i :style="{ height: (dailyTraffic.inbound ? (item.value / dailyTraffic.inbound) * 100 : 0) + '%' }" />
+                <i :style="{ height: Math.max(dailyTraffic.inbound ? (item.value / dailyTraffic.inbound) * 100 : 6, item.value ? 10 : 6) + '%' }" />
                 <b class="num">{{ item.value }}</b>
                 <em>{{ item.label }}</em>
               </div>
@@ -196,11 +196,11 @@ onBeforeUnmount(() => {
           </PanelCard>
 
           <PanelCard title="高频业务主题" class="h-flex">
-            <div class="marquee">
-              <div class="marquee-track">
-                <div v-for="copy in 2" :key="copy" class="intent-list" :aria-hidden="copy === 2">
+            <div v-if="intentRank.length" class="marquee">
+              <div class="marquee-track" :class="{ 'is-static': intentRank.length < 5 }">
+                <div v-for="copy in (intentRank.length < 5 ? 1 : 2)" :key="copy" class="intent-list" :aria-hidden="copy === 2">
                   <div v-for="(it, i) in intentRank" :key="`${copy}-${it.name}`" class="intent-row">
-                    <span class="intent-rank num">{{ i + 1 }}</span>
+                    <span class="intent-rank num" :data-top="i < 3">{{ i + 1 }}</span>
                     <div class="intent-main">
                       <div class="intent-main__top">
                         <span>{{ it.name }}</span>
@@ -256,11 +256,15 @@ onBeforeUnmount(() => {
 
         <div class="col col-right">
           <PanelCard title="部门交办对比" class="h-dept">
-            <div class="dept-chart">
+            <div v-if="deptRows.length" class="dept-chart">
+              <div class="dept-chart__legend">
+                <span>交办量</span>
+                <span>及时率</span>
+              </div>
               <div v-for="d in deptRows" :key="d.name" class="dept-row" :class="{ 'is-late': d.overtime > 0 }">
-                <span class="dept-name">{{ d.name }}</span>
+                <span class="dept-name" :title="d.name">{{ d.name }}</span>
                 <span class="dept-track">
-                  <i :style="{ width: (d.assign / maxAssign) * 100 + '%' }" />
+                  <i :style="{ width: Math.max((d.assign / maxAssign) * 100, d.assign ? 4 : 0) + '%' }" />
                 </span>
                 <b class="num">{{ d.assign }}</b>
                 <em :class="{ 'is-bad': d.overtime > 0 }">{{ rateText(d.ontimeRate) }}%</em>
@@ -269,7 +273,7 @@ onBeforeUnmount(() => {
           </PanelCard>
 
           <PanelCard title="今日须盯" class="h-watch">
-            <div class="watch-list">
+            <div v-if="watchList.length" class="watch-list">
               <div v-for="item in watchList" :key="item.id" class="watch-row is-danger">
                 <div class="watch-row__top">
                   <span class="tag tag--danger">{{ item.tag }}</span>
@@ -284,12 +288,10 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="rail">
-        <div class="rail-block rail-block--sum">
-          <div class="rail-kicker">智能体总结<span>今日交接</span></div>
-          <p class="ai-sum">{{ aiSummary }}</p>
-        </div>
-        <div class="rail-block rail-block--ai">
-          <div class="rail-kicker">智能客服<span>上线后统计</span></div>
+        <PanelCard title="智能体总结" class="rail-panel">
+          <p v-if="aiSummary" class="ai-sum">{{ aiSummary }}</p>
+        </PanelCard>
+        <PanelCard title="智能客服" class="rail-panel">
           <div class="ai-visual">
             <div class="ai-split" :style="{ '--finish': aiRecv ? (aiFinish / aiRecv) * 100 + '%' : '0%' }">
               <i class="is-finish" />
@@ -301,10 +303,9 @@ onBeforeUnmount(() => {
               <b class="num">接待 {{ aiRecv }} · 转人工率 {{ aiHandRate }}%</b>
             </div>
           </div>
-        </div>
-        <div class="rail-block">
-          <div class="rail-kicker">再办与异常<span>日报</span></div>
-          <div class="vbars">
+        </PanelCard>
+        <PanelCard title="再办与异常" class="rail-panel">
+          <div v-if="exceptionChips.length" class="vbars">
             <div v-for="x in exceptionChips" :key="x.label" class="vbar">
               <b class="num">{{ x.value }}</b>
               <span class="vbar__track">
@@ -313,7 +314,7 @@ onBeforeUnmount(() => {
               <em>{{ x.label }}</em>
             </div>
           </div>
-        </div>
+        </PanelCard>
       </div>
     </main>
   </div>
@@ -349,7 +350,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) 104px;
+  grid-template-rows: auto minmax(0, 1fr) minmax(118px, 128px);
   gap: 12px;
   padding: 10px 16px 12px;
   overflow: hidden;
@@ -372,6 +373,27 @@ onBeforeUnmount(() => {
     inset 0 0 22px rgba(40, 140, 210, 0.12),
     inset 0 1px 0 rgba(190, 240, 255, 0.35);
   overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.kpi::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(180, 240, 255, 0.7), transparent);
+  opacity: 0.85;
+}
+
+.kpi:hover {
+  border-color: rgba(150, 230, 255, 0.65);
+  box-shadow:
+    0 0 24px rgba(50, 170, 240, 0.28),
+    inset 0 0 22px rgba(40, 140, 210, 0.16),
+    inset 0 1px 0 rgba(190, 240, 255, 0.45);
+  transform: translateY(-1px);
 }
 
 .kpi::before {
@@ -406,6 +428,7 @@ onBeforeUnmount(() => {
   line-height: 1.05;
   letter-spacing: 0.02em;
   color: #ffffff;
+  text-shadow: 0 0 18px rgba(120, 220, 255, 0.35);
 }
 
 .kpi--warn .kpi__num {
@@ -590,8 +613,69 @@ onBeforeUnmount(() => {
   animation: themeRoll 22s linear infinite;
 }
 
+.marquee-track.is-static {
+  animation: none;
+}
+
 .marquee:hover .marquee-track {
   animation-play-state: paused;
+}
+
+.empty-state {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 12px;
+  text-align: center;
+  border: 1px dashed rgba(90, 180, 220, 0.22);
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 40%, rgba(30, 100, 160, 0.18), transparent 70%),
+    rgba(4, 16, 32, 0.25);
+}
+
+.empty-state__icon {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  border: 1px solid rgba(120, 210, 255, 0.35);
+  background:
+    radial-gradient(circle at 40% 35%, rgba(180, 240, 255, 0.45), transparent 42%),
+    rgba(20, 70, 110, 0.55);
+  box-shadow: 0 0 16px rgba(80, 190, 255, 0.25);
+}
+
+.empty-state strong {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #d7ecf8;
+}
+
+.empty-state p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.empty-state--ok .empty-state__icon {
+  border-color: rgba(61, 220, 151, 0.4);
+  background:
+    radial-gradient(circle at 40% 35%, rgba(160, 255, 210, 0.4), transparent 42%),
+    rgba(20, 80, 60, 0.45);
+  box-shadow: 0 0 16px rgba(61, 220, 151, 0.22);
+}
+
+.empty-state--rail {
+  border: none;
+  background: transparent;
+  padding: 8px 4px;
+  min-height: 72px;
 }
 
 .intent-list {
@@ -621,6 +705,12 @@ onBeforeUnmount(() => {
   color: var(--accent);
   background: rgba(62, 200, 255, 0.12);
   flex-shrink: 0;
+}
+
+.intent-rank[data-top='true'] {
+  color: #1a2a38;
+  background: linear-gradient(135deg, #f0d7a2, #c9a15b);
+  box-shadow: 0 0 8px rgba(228, 194, 122, 0.4);
 }
 
 .intent-main { flex: 1; min-width: 0; }
@@ -709,14 +799,17 @@ onBeforeUnmount(() => {
 .hub-stage {
   position: relative;
   flex: 1;
-  min-height: 180px;
-  padding: 4px 10px 6px;
+  min-height: 220px;
+  padding: 0;
   display: flex;
+  overflow: hidden;
 }
 
 .hub-stage .district-scene {
   flex: 1;
   min-height: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .hub-flow {
@@ -885,6 +978,20 @@ onBeforeUnmount(() => {
   flex-direction: column;
   justify-content: flex-start;
   gap: 6px;
+}
+
+.dept-chart__legend {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 0 2px 92px;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+.dept-chart__legend span:last-child {
+  width: 64px;
+  text-align: right;
 }
 
 .dept-row {
@@ -1060,43 +1167,29 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
+.rail-panel {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.rail-panel :deep(.panel-card__body) {
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .ai-sum {
   margin: 0;
+  width: 100%;
   color: #d7f3ff;
   font-size: 13px;
   line-height: 1.55;
-}
-
-.rail-block {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 0 16px;
-  border: 1px solid rgba(120, 190, 220, 0.2);
-  background: linear-gradient(90deg, rgba(10, 40, 68, 0.72), rgba(4, 16, 32, 0.5));
-  box-shadow: inset 0 1px 0 rgba(214, 236, 255, 0.1);
-}
-
-.rail-block--ai {
-  border-color: rgba(94, 234, 212, 0.45);
-  box-shadow: inset 0 0 24px rgba(94, 234, 212, 0.06), inset 0 1px 0 rgba(214, 236, 255, 0.1);
-}
-
-.rail-kicker {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 14px;
-  letter-spacing: 0.08em;
-  color: #d7f3ff;
-}
-
-.rail-kicker span {
-  font-size: 11px;
-  letter-spacing: 0;
-  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .rail-metrics,

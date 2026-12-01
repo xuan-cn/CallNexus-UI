@@ -54,9 +54,9 @@ function layoutSpots() {
   const maxTickets = Math.max(...spots.map((d) => d.tickets || 0), 1)
   return spots.map((d) => ({
     ...d,
-    x: ((d.lng - minLng) / spanLng - 0.5) * 9.2,
-    z: ((maxLat - d.lat) / spanLat - 0.5) * 6.4,
-    h: 0.45 + (d.inbound / maxInbound) * 2.8,
+    x: ((d.lng - minLng) / spanLng - 0.5) * 11.6,
+    z: ((maxLat - d.lat) / spanLat - 0.5) * 8.2,
+    h: 0.55 + (d.inbound / maxInbound) * 3.2,
     peak: d.tickets === maxTickets
   }))
 }
@@ -170,10 +170,11 @@ function mount() {
   const height = el.clientHeight || 360
 
   scene = new THREE.Scene()
-  scene.fog = new THREE.Fog(0x071422, 12, 28)
+  scene.fog = new THREE.Fog(0x071422, 18, 42)
 
-  camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 80)
-  camera.position.set(8.2, 6.4, 8.6)
+  camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 100)
+  // 拉近、略俯视，让平台占满中间舞台
+  camera.position.set(5.4, 4.6, 5.8)
 
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
@@ -191,32 +192,32 @@ function mount() {
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
   controls.autoRotate = true
-  controls.autoRotateSpeed = 0.7
-  controls.target.set(0, 0.7, 0)
-  controls.maxPolarAngle = Math.PI / 2.15
-  controls.minDistance = 5
-  controls.maxDistance = 18
+  controls.autoRotateSpeed = 0.55
+  controls.target.set(0, 0.55, 0)
+  controls.maxPolarAngle = Math.PI / 2.05
+  controls.minDistance = 3.6
+  controls.maxDistance = 14
 
   scene.add(new THREE.AmbientLight(0x9ecfff, 0.55))
   const key = new THREE.DirectionalLight(0xd7f3ff, 1.35)
   key.position.set(6, 10, 4)
   scene.add(key)
-  const rim = new THREE.PointLight(0x39c4ff, 8, 22)
+  const rim = new THREE.PointLight(0x39c4ff, 10, 28)
   rim.position.set(-4, 3, -3)
   scene.add(rim)
 
-  const grid = new THREE.GridHelper(12, 24, 0x1c6f96, 0x0d3148)
+  const grid = new THREE.GridHelper(16, 32, 0x1c6f96, 0x0d3148)
   grid.position.y = 0.01
   scene.add(grid)
 
   const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(6.2, 64),
+    new THREE.CircleGeometry(8.4, 64),
     new THREE.MeshBasicMaterial({ color: 0x0a2740, transparent: true, opacity: 0.55 })
   )
   floor.rotation.x = -Math.PI / 2
   scene.add(floor)
 
-  ;[5.2, 3.4].forEach((radius, index) => {
+  ;[7.2, 4.6].forEach((radius, index) => {
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.96, 1, 96),
       new THREE.MeshBasicMaterial({
@@ -235,12 +236,12 @@ function mount() {
     rings.push(ring)
   })
 
-  const count = 80
+  const count = 100
   const positions = new Float32Array(count * 3)
   for (let i = 0; i < count; i += 1) {
-    positions[i * 3] = (Math.random() - 0.5) * 10
-    positions[i * 3 + 1] = Math.random() * 3.2
-    positions[i * 3 + 2] = (Math.random() - 0.5) * 7
+    positions[i * 3] = (Math.random() - 0.5) * 14
+    positions[i * 3 + 1] = Math.random() * 3.6
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 10
   }
   const pointGeo = new THREE.BufferGeometry()
   pointGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
@@ -307,7 +308,7 @@ function mount() {
     })
     rings.forEach((ring, index) => {
       const p = (t * (0.18 + index * 0.05) + ring.userData.offset) % 1
-      const scale = 0.45 + p * 5.4
+      const scale = 0.6 + p * 7.4
       ring.scale.set(scale, scale, scale)
       ring.material.opacity = 0.5 * (1 - p)
     })

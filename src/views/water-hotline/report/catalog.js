@@ -93,6 +93,7 @@ export const reportCatalog = [
     metrics: ['aiRecv', 'aiFinish', 'toAgentRate'],
     users: '客服中心',
     icon: '05',
-    color: '#7c3aed'
+    color: '#7c3aed',
+    note: '含 AI智能体总结'
   }
 ]

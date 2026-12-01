@@ -298,7 +298,22 @@ watch(activeTab, (tab) => {
   }
 });
 
+const route = useRoute();
+const applyTabFromRoute = () => {
+  const tab = String(route.query.tab || '');
+  if (tab === 'integration' && canViewIntegration) {
+    activeTab.value = 'integration';
+  } else if (tab === 'template' || tab === 'visit') {
+    activeTab.value = tab;
+  }
+};
+watch(
+  () => route.query.tab,
+  () => applyTabFromRoute()
+);
+
 onMounted(() => {
+  applyTabFromRoute();
   reloadAll();
 });
 </script>

@@ -34,12 +34,21 @@ defineProps({
   overflow: hidden;
   color: #f5f9fc;
   background:
-    linear-gradient(180deg, rgba(16, 58, 96, 0.55) 0%, rgba(5, 22, 42, 0.62) 100%);
+    linear-gradient(165deg, rgba(20, 68, 108, 0.58) 0%, rgba(8, 28, 52, 0.5) 42%, rgba(4, 14, 30, 0.72) 100%);
   border: 1px solid rgba(120, 214, 255, 0.38);
   box-shadow:
     inset 0 1px 0 rgba(214, 236, 255, 0.28),
     inset 0 0 28px rgba(20, 90, 150, 0.18),
     0 0 22px rgba(30, 140, 210, 0.18);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.panel-card:hover {
+  border-color: rgba(150, 230, 255, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(214, 236, 255, 0.35),
+    inset 0 0 28px rgba(20, 90, 150, 0.22),
+    0 0 28px rgba(40, 160, 230, 0.22);
 }
 
 .panel-card::before {

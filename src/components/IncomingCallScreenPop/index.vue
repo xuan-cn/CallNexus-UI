@@ -212,23 +212,30 @@
               </el-col>
 
               <template v-if="willCreateTicket">
-                <el-col :span="24">
+                <el-col :xs="24" :sm="12">
                   <el-form-item label="转办部门" required>
-                    <div class="dept-with-ai">
-                      <el-tree-select
-                        v-model="suggestedDeptCode"
-                        class="dept-select"
-                        :data="departmentTree"
-                        filterable
-                        clearable
-                        check-strictly
-                        :render-after-expand="false"
-                        size="small"
-                        placeholder="转办部门"
-                        @change="onDeptChange"
-                      />
+                    <el-tree-select
+                      v-model="suggestedDeptCode"
+                      class="dept-select"
+                      :data="departmentTree"
+                      filterable
+                      clearable
+                      check-strictly
+                      :render-after-expand="false"
+                      size="small"
+                      placeholder="转办部门"
+                      @change="onDeptChange"
+                    />
+                  </el-form-item>
+                </el-col>
+                <el-col :xs="24" :sm="12">
+                  <el-form-item class="dept-ai-item">
+                    <template #label>
+                      <span aria-hidden="true">紧急程度</span>
+                    </template>
+                    <div class="dept-ai-actions">
                       <el-button size="small" plain :loading="suggestingDept" @click="() => applyAiDeptSuggestion()">
-                       智能体转办
+                        智能体转办
                       </el-button>
                       <el-button
                         v-if="deptReviewState === 'pending' && aiDeptSuggestion"
@@ -280,7 +287,6 @@
               {{ suggestedDeptName ? `提交 · ${suggestedDeptName}` : '保存' }}
             </el-button>
             <el-button type="success" :loading="savingTicket" @click="submitWorkOrder('simple')">简易办结</el-button>
-            <el-button plain :loading="savingTicket" @click="submitWorkOrder('feedback')">信息反馈</el-button>
             <span v-if="simpleAutoCallbackEnabled" class="simple-callback-hint">简易办结将按统一策略自动回访</span>
           </div>
         </section>
@@ -549,7 +555,7 @@ import { getCollectSchema, missingCollectFields } from '@/utils/callcenter/water
 import { callSourceLabel as formatCallSource } from '@/utils/callcenter/ticketLabels';
 import { useDict } from '@/utils/dict';
 
-type TicketKindAction = 'formal' | 'simple' | 'feedback';
+type TicketKindAction = 'formal' | 'simple';
 
 const bizCategoryTopicMap = WATER_BIZ_CATEGORY_TOPIC_MAP;
 const bizCategoryOptions = WATER_BIZ_CATEGORY_OPTIONS;
@@ -702,7 +708,6 @@ const suggestedKind = computed(() => defaultTicketKindByCategory(intake.bizCateg
 const suggestedKindLabel = computed(() => {
   if (!willCreateTicket.value) return '仅登记 / 可不建单';
   if (suggestedKind.value === 'simple') return '建议简易办结';
-  if (suggestedKind.value === 'feedback') return '建议信息反馈';
   return '建议创建工单并推二级';
 });
 const outageHint = computed(() =>
@@ -744,8 +749,8 @@ const applySourceUrgency = () => {
 watch(
   () => [suggestedKind.value, linkedOutage.value?.hasOutage] as const,
   ([kind, hasOutage]) => {
-    // 默认不创建工单；简易/反馈/停水场景保持关闭，正式工单也不自动勾选
-    if (kind === 'simple' || kind === 'feedback' || hasOutage) {
+    // 默认不创建工单；简易/停水场景保持关闭，正式工单也不自动勾选
+    if (kind === 'simple' || hasOutage) {
       willCreateTicket.value = false;
     }
   }
@@ -1546,7 +1551,7 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
     }
   }
   if (kind === 'formal' && !willCreateTicket.value) {
-    ElMessage.warning('未勾选「是否创建工单」，请改走简易办结或信息反馈，或勾选后再提交正式工单');
+    ElMessage.warning('未勾选「是否创建工单」，请改走简易办结，或勾选后再提交正式工单');
     return;
   }
   if (kind === 'formal' && !suggestedDeptCode.value) {
@@ -1651,9 +1656,9 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
       }
     });
     const ticketId = created.data;
-    if ((kind === 'simple' || kind === 'feedback') && ticketId) {
+    if (kind === 'simple' && ticketId) {
       await resolveTicketDirectly(ticketId);
-      if (kind === 'simple' && visitMode === 'AI') {
+      if (visitMode === 'AI') {
         try {
           await armSimpleTicketCallback(ticketId);
           ElMessage.success('简易工单已办结，已进入智能体自动回访');
@@ -1661,7 +1666,7 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
           ElMessage.warning(`简易工单已办结，但自动回访未入队：${error?.message || '请检查智能体外呼任务配置'}`);
         }
       } else {
-        ElMessage.success(kind === 'feedback' ? '信息反馈已登记并关闭' : '简易工单已创建并直接办结');
+        ElMessage.success('简易工单已创建并直接办结');
       }
     } else if (kind === 'formal' && ticketId) {
       const detail = (await getTicket(ticketId)).data;
@@ -2128,24 +2133,23 @@ const handleClosed = () => emit('closed');
   border-color: #dc2626;
   box-shadow: -1px 0 0 0 #dc2626;
 }
-.dept-with-ai {
+.dept-select {
+  width: 100%;
+}
+.dept-ai-item :deep(.el-form-item__label) {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.dept-ai-actions {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
-  width: 100%;
   min-width: 0;
+  width: 100%;
 }
-.dept-with-ai .dept-select {
-  flex: 0 0 220px;
-  width: 220px !important;
-  max-width: 220px;
-}
-.dept-with-ai .dept-select :deep(.el-select),
-.dept-with-ai .dept-select :deep(.el-tooltip__trigger) {
-  width: 220px !important;
-}
-.dept-with-ai .el-button {
+.dept-ai-actions .el-button {
   flex-shrink: 0;
 }
 .dept-hint {
