@@ -70,7 +70,7 @@
       <p class="ai-summary-card__body">{{ aiSummary }}</p>
     </section>
 
-    <el-card v-if="trendPoints.length" shadow="never" class="trend-card">
+    <el-card shadow="never" class="trend-card">
       <template #header>
         <div class="sheet-head">
           <div>
@@ -81,6 +81,7 @@
         </div>
       </template>
       <div ref="chartRef" class="trend-chart" />
+      <el-empty v-if="!loading && !trendPoints.length" description="暂无趋势数据" :image-size="72" />
     </el-card>
 
     <el-card shadow="never" class="sheet-card">
@@ -97,7 +98,7 @@
         :data="sheetRows"
         size="small"
         border
-        :height="trendPoints.length ? 'calc(100vh - 520px)' : 'calc(100vh - 280px)'"
+        height="calc(100vh - 520px)"
         :row-class-name="rowClassName"
         empty-text="暂无数据"
         class="report-table"
@@ -253,29 +254,65 @@ function deltaClass(v) {
   return n > 0 ? 'up' : 'down'
 }
 
+function disposeChart() {
+  if (chartInst) {
+    chartInst.dispose()
+    chartInst = null
+  }
+}
+
+function ensureChart() {
+  if (!chartRef.value) return null
+  if (!chartInst || chartInst.getDom() !== chartRef.value) {
+    disposeChart()
+    chartInst = echarts.init(chartRef.value)
+  }
+  return chartInst
+}
+
 function renderTrend() {
-  if (!chartRef.value || !trendPoints.value.length) return
-  if (!chartInst) chartInst = echarts.init(chartRef.value)
-  chartInst.setOption({
-    color: ['#2563eb', '#94a3b8', '#f59e0b'],
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['本期', '同比', '环比'], top: 0, right: 0, textStyle: { fontSize: 11 } },
-    grid: { left: 36, right: 16, top: 28, bottom: 28 },
-    xAxis: {
-      type: 'category',
-      data: trendPoints.value.map((p) => p.bucket),
-      axisLabel: { fontSize: 11, color: '#64748b' }
+  const chart = ensureChart()
+  if (!chart) return
+  const points = trendPoints.value
+  if (!points.length) {
+    chart.clear()
+    return
+  }
+  chart.setOption(
+    {
+      color: ['#2563eb', '#94a3b8', '#f59e0b'],
+      tooltip: { trigger: 'axis' },
+      legend: { data: ['本期', '同比', '环比'], top: 0, right: 0, textStyle: { fontSize: 11 } },
+      grid: { left: 36, right: 16, top: 28, bottom: 28 },
+      xAxis: {
+        type: 'category',
+        data: points.map((p) => p.bucket),
+        axisLabel: { fontSize: 11, color: '#64748b' }
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: '#eef2f7' } },
+        axisLabel: { fontSize: 11, color: '#64748b' }
+      },
+      series: [
+        { name: '本期', type: 'line', smooth: true, showSymbol: false, data: points.map((p) => p.current) },
+        { name: '同比', type: 'line', smooth: true, showSymbol: false, lineStyle: { type: 'dashed' }, data: points.map((p) => p.compare) },
+        { name: '环比', type: 'line', smooth: true, showSymbol: false, data: points.map((p) => p.mom) }
+      ]
     },
-    yAxis: {
-      type: 'value',
-      splitLine: { lineStyle: { color: '#eef2f7' } },
-      axisLabel: { fontSize: 11, color: '#64748b' }
-    },
-    series: [
-      { name: '本期', type: 'line', smooth: true, showSymbol: false, data: trendPoints.value.map((p) => p.current) },
-      { name: '同比', type: 'line', smooth: true, showSymbol: false, lineStyle: { type: 'dashed' }, data: trendPoints.value.map((p) => p.compare) },
-      { name: '环比', type: 'line', smooth: true, showSymbol: false, data: trendPoints.value.map((p) => p.mom) }
-    ]
+    true
+  )
+  chart.resize()
+}
+
+function scheduleRenderTrend() {
+  nextTick(() => {
+    renderTrend()
+    requestAnimationFrame(() => {
+      chartInst?.resize()
+      // loading 遮罩收起后再补一次，避免宽高为 0 画成白块
+      window.setTimeout(() => chartInst?.resize(), 60)
+    })
   })
 }
 
@@ -288,7 +325,6 @@ async function loadData() {
   loading.value = true
   const id = catalog.value.id
   liveSheet.value = null
-  trendPoints.value = []
   aiSummary.value = ''
   kpis.value = (catalog.value.metrics || []).slice(0, 8).map((key) => ({
     key,
@@ -319,15 +355,15 @@ async function loadData() {
       }
     }
     if (data?.sheet) liveSheet.value = data.sheet
-    if (Array.isArray(data?.trend)) trendPoints.value = data.trend
+    trendPoints.value = Array.isArray(data?.trend) ? data.trend : []
     aiSummary.value = String(data?.aiSummary || data?.agentSummary || '').trim()
-    await nextTick()
-    renderTrend()
   } catch (error) {
     console.warn('报表数据加载失败', error)
     ElMessage.warning('加载失败')
+    trendPoints.value = []
   } finally {
     loading.value = false
+    scheduleRenderTrend()
   }
 }
 
@@ -390,19 +426,18 @@ watch(
   { immediate: true }
 )
 
-watch(trendPoints, async () => {
-  await nextTick()
-  renderTrend()
+watch(trendPoints, () => {
+  scheduleRenderTrend()
 })
 
 onMounted(() => {
   window.addEventListener('resize', onResize)
+  scheduleRenderTrend()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
-  chartInst?.dispose()
-  chartInst = null
+  disposeChart()
 })
 </script>
 
@@ -662,12 +697,15 @@ onBeforeUnmount(() => {
 }
 
 .trend-card {
+  position: relative;
+
   :deep(.el-card__header) {
     padding: 12px 16px;
     border-bottom: 1px solid #eef2f7;
   }
 
   :deep(.el-card__body) {
+    position: relative;
     padding: 8px 12px 12px;
   }
 }
@@ -681,6 +719,13 @@ onBeforeUnmount(() => {
 .trend-chart {
   width: 100%;
   height: 260px;
+}
+
+.trend-card :deep(.el-empty) {
+  position: absolute;
+  inset: 8px 12px 12px;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .sheet-card {
