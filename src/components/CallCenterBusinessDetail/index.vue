@@ -1436,7 +1436,11 @@ const openVisitRecords = () => {
 };
 const continueAiVisit = () => {
   if (!props.businessId || (!canVisitOrSatisfaction.value && !visitDone.value && !visitFailed.value)) return;
-  openCallbackDrawer(props.businessId, ticketResolved.value);
+  if (!ticketResolved.value && !visitDone.value && !visitFailed.value) {
+    ElMessage.info('智能体回访需工单办结后才能加入外呼队列。请先完成办理并办结，或改为人工回访登记结果。');
+    return;
+  }
+  openCallbackDrawer(props.businessId, ticketResolved.value || visitDone.value || visitFailed.value);
 };
 const applyVisitMode = async (mode: 'MANUAL' | 'AI') => {
   if (!props.businessId || processBusy.value || !canVisitOrSatisfaction.value) return;

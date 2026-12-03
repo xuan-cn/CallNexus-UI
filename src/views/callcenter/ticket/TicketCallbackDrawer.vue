@@ -1,10 +1,21 @@
 <template>
-  <el-drawer v-model="visible" title="工单回访" size="min(850px, 100%)" append-to-body>
-    <div v-if="callbackMode" class="mb-4 flex items-center gap-2 border-b pb-3">
-      <strong>当前回访方式</strong>
+  <el-drawer v-model="visible" title="智能体回访" size="min(720px, 100%)" append-to-body class="ticket-callback-drawer">
+    <div v-if="callbackMode" class="drawer-meta">
+      <span class="drawer-meta__label">模板外呼策略</span>
       <el-tag size="small" effect="plain" type="info">{{ modeLabels[callbackMode] }}</el-tag>
-      <span class="app-hint">在表单模板中统一配置</span>
+      <span class="app-hint">表单模板中配置；与工单「人工/智能体」分流不同</span>
     </div>
+
+    <el-alert
+      v-if="!canStart"
+      class="mb-4"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="工单尚未办结，暂不能加入智能体外呼队列"
+      description="请先完成办理并点「办结」。办结后可在此确认号码并入队；也可在处理页改为人工回访并登记结果。"
+    />
+
     <el-form v-if="options?.mode === 'AUTO'" label-position="top" class="mb-4 border-b pb-4">
       <el-form-item label="自动回访号码">
         <el-select v-model="automaticPhone" class="w-full" placeholder="请选择已向客户核实的回访号码">
@@ -22,13 +33,7 @@
       </el-button>
       <el-button v-if="options.confirmedPhone" :loading="savingContact" @click="saveContact(false)">撤销确认</el-button>
     </el-form>
-    <el-alert
-      v-if="!canStart"
-      class="mb-4"
-      type="info"
-      :closable="false"
-      title="工单办结后方可加入智能体外呼队列；当前可查看历史回访记录。"
-    />
+
     <el-form v-if="canStart && options && options.mode !== 'OFF'" v-loading="loading" label-position="top">
       <el-form-item label="回访号码">
         <el-select v-model="phone" class="w-full" placeholder="请选择并核对回访号码" @change="confirmed = false">
@@ -47,10 +52,12 @@
         <el-button type="primary" :loading="submitting" :disabled="!confirmed || !phone || !taskId" @click="submit">加入回访队列</el-button>
       </div>
     </el-form>
-    <div class="mb-2 flex items-center justify-between">
-      <strong>回访记录</strong><el-button link type="primary" :loading="loading" @click="reloadHistory">刷新</el-button>
+
+    <div class="history-head">
+      <strong>回访记录</strong>
+      <el-button link type="primary" :loading="loading" @click="reloadHistory">刷新</el-button>
     </div>
-    <el-table :data="history" empty-text="暂无回访记录">
+    <el-table v-if="history.length || loading" :data="history" empty-text="暂无回访记录" size="small">
       <el-table-column label="时间" width="160">
         <template #default="{ row }">{{ formatCallbackTime(row.createdAt) }}</template>
       </el-table-column>
@@ -75,6 +82,7 @@
         <template #default="{ row }">{{ formatCallbackRemark(row.remark) }}</template>
       </el-table-column>
     </el-table>
+    <el-empty v-else description="暂无回访拨打记录" :image-size="72" />
   </el-drawer>
 </template>
 
@@ -216,3 +224,30 @@ const submit = async () => {
 };
 defineExpose({ open });
 </script>
+
+<style scoped lang="scss">
+.drawer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e8eef3;
+}
+.drawer-meta__label {
+  color: #334155;
+  font-weight: 600;
+  font-size: 13px;
+}
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px 0 10px;
+}
+.app-hint {
+  color: #94a3b8;
+  font-size: 12px;
+}
+</style>

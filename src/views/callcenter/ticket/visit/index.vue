@@ -96,6 +96,7 @@ import {
 defineOptions({ name: 'TicketVisitList' });
 
 const router = useRouter();
+const route = useRoute();
 const loading = ref(false);
 const rows = ref<TicketVO[]>([]);
 const total = ref(0);
@@ -151,16 +152,24 @@ const visitActionLabel = (row: TicketVO) => {
 const visitActionQuery = (row: TicketVO) => {
   const status = String(row.visitStatus || '').toUpperCase();
   const mode = String(row.visitMode || '').toUpperCase();
+  const ticketStatus = String(row.ticketStatus || '').toUpperCase();
+  const resolved = ticketStatus === 'RESOLVED' || ticketStatus === 'CLOSED';
   if (status === 'DONE' || status === 'FAILED') return 'view';
-  if (status === 'IN_PROGRESS' || mode === 'AI') return 'continue';
+  // 人工：去登记结果；智能体：仅办结后才自动打开外呼抽屉，未办结只进处理页
   if (mode === 'MANUAL') return 'register';
+  if (mode === 'AI' && (status === 'IN_PROGRESS' || resolved)) return 'continue';
   return 'open';
 };
 
 const openProcess = (row: TicketVO) => {
   router.push({
     path: `/callcenter/ticket/process/${row.id}`,
-    query: { visitAction: visitActionQuery(row) }
+    query: {
+      from: 'visit',
+      // 记录侧栏菜单实际路径，避免返回时再开一个「回访列表」标签
+      fromPath: route.fullPath,
+      visitAction: visitActionQuery(row)
+    }
   });
 };
 

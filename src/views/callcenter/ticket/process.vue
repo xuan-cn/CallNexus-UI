@@ -4,7 +4,7 @@
       <div class="process-banner__main">
         <div class="process-banner__identity">
           <div class="process-banner__nav">
-            <el-button class="back-btn" link type="primary" @click="goBack">← 返回列表</el-button>
+            <el-button class="back-btn" link type="primary" @click="goBack">← {{ backLabel }}</el-button>
             <span class="process-banner__no">{{ ticket?.ticketNo || '加载中…' }}</span>
             <em v-if="isFormal" class="status-pill">{{ dispatchStatus }}</em>
           </div>
@@ -482,12 +482,38 @@ const submitDispatch = async () => {
   }
 };
 
+const fromVisitList = computed(() => String(route.query.from || '').trim() === 'visit');
+const backLabel = computed(() => (fromVisitList.value ? '返回回访列表' : '返回列表'));
+
+const resolveBackPath = () => {
+  if (fromVisitList.value) {
+    const fromPath = String(route.query.fromPath || '').trim();
+    if (fromPath.startsWith('/')) return fromPath;
+    // 优先复用已打开的回访列表标签，避免 /callcenter/ticket-visit 与菜单动态路由各开一个
+    const existing = tagsViewStore.visitedViews.find(
+      (v) =>
+        String(v.path || '').includes('ticket-visit') ||
+        String(v.name || '') === 'TicketVisitList' ||
+        String(v.meta?.title || '') === '回访列表'
+    );
+    if (existing?.fullPath) return existing.fullPath;
+    if (existing?.path) return existing.path;
+    return '/callcenter/ticket-visit';
+  }
+  const ticketList = tagsViewStore.visitedViews.find(
+    (v) => String(v.path || '').endsWith('/ticket') || String(v.meta?.title || '') === '工单列表'
+  );
+  if (ticketList?.fullPath) return ticketList.fullPath;
+  return '/callcenter/ticket';
+};
+
 const goBack = () => {
+  const path = resolveBackPath();
   if (proxy?.$tab?.closeOpenPage) {
-    proxy.$tab.closeOpenPage({ path: '/callcenter/ticket' });
+    proxy.$tab.closeOpenPage({ path });
     return;
   }
-  router.push('/callcenter/ticket');
+  router.push(path);
 };
 
 const currentVisitMode = computed(() => String(ticket.value?.visitMode || '').trim().toUpperCase());
@@ -530,7 +556,11 @@ const openSatisfaction = (edit = true) => {
 
 const continueAiVisit = () => {
   if (!ticket.value?.id || !canVisitOrSatisfaction.value) return;
-  detailRef.value?.openCallbackDrawer?.(ticket.value.id, ticketResolved.value);
+  if (!ticketResolved.value) {
+    ElMessage.info('智能体回访需工单办结后才能加入外呼队列。请先完成办理并办结，或改为人工回访登记结果。');
+    return;
+  }
+  detailRef.value?.openCallbackDrawer?.(ticket.value.id, true);
 };
 
 const consumeVisitAction = async () => {
@@ -544,9 +574,12 @@ const consumeVisitAction = async () => {
     else continueAiVisit();
   } else if (action === 'register') {
     openSatisfaction(true);
+  } else if (action === 'open' && isManualVisit.value) {
+    openSatisfaction(true);
   }
   const nextQuery = { ...route.query };
   delete nextQuery.visitAction;
+  // 保留 from=visit，便于返回回访列表
   router.replace({ path: route.path, query: nextQuery });
 };
 
