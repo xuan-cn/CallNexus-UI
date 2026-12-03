@@ -29,17 +29,20 @@
           </div>
           <div class="ticket-flow-block__tools">
             <el-button link type="primary" :loading="waterStatusLoading" @click="refreshWaterStatus">刷新</el-button>
-            <el-button
-              v-if="waterConfigMode === 'MOCK' && ticketDetail?.ticketNo && isFormalTicket"
-              link
-              type="warning"
-              @click="advanceMockWaterStatus"
-            >模拟推进</el-button>
           </div>
         </div>
 
         <div v-if="isFormalTicket && currentDispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</div>
-        <div v-else-if="isFormalTicket && currentDispatchStatus === '未推送'" class="flow-note">尚未推送，推送后从「待签收」开始</div>
+        <div v-else-if="isFormalTicket && currentDispatchStatus === '未推送'" class="flow-note">
+          尚未推送，推送后从「待签收」开始
+          <el-button
+            v-if="ticketDetail?.ticketNo"
+            link
+            type="primary"
+            :loading="repushBusy"
+            @click="repushSecondary"
+          >重新推送二级</el-button>
+        </div>
         <ol v-else-if="isFormalTicket" class="flow-strip" aria-label="办理环节">
           <li
             v-for="(item, index) in WATER_DISPATCH_STEPS"
@@ -62,8 +65,59 @@
           <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('URGE')">催办</el-button>
           <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('RESEND')">重发</el-button>
           <el-button size="small" type="danger" plain :disabled="processBusy || !canTerminateFormal" @click="openProcessDialog('TERMINATE')">终止</el-button>
-          <el-button size="small" :disabled="processBusy" @click="openProcessDialog('VISIT')">回访分流</el-button>
-          <el-button size="small" :disabled="processBusy" @click="openProcessDialog('SATISFACTION')">满意度</el-button>
+          <el-tooltip
+            :disabled="canVisitOrSatisfaction"
+            content="二级报到「上报」后方可回访/登记满意度"
+            placement="top"
+          >
+            <span class="ticket-action-bar__visit">
+              <template v-if="!hasVisitPlan">
+                <el-button size="small" :disabled="processBusy || !canVisitOrSatisfaction" @click="applyVisitMode('MANUAL')">人工回访</el-button>
+                <el-button size="small" :disabled="processBusy || !canVisitOrSatisfaction" @click="applyVisitMode('AI')">智能体回访</el-button>
+              </template>
+              <template v-else-if="visitFailed">
+                <el-button size="small" link type="primary" :disabled="processBusy" @click="openVisitRecords">查看回访</el-button>
+                <el-button
+                  v-if="isManualVisit"
+                  size="small"
+                  type="primary"
+                  :disabled="processBusy || !canVisitOrSatisfaction"
+                  @click="openProcessDialog('SATISFACTION', { edit: true })"
+                >登记结果</el-button>
+                <el-button
+                  v-else
+                  size="small"
+                  type="primary"
+                  :disabled="processBusy || !canVisitOrSatisfaction"
+                  @click="continueAiVisit"
+                >继续回访</el-button>
+                <el-button
+                  v-if="isManualVisit"
+                  size="small"
+                  :disabled="processBusy || !canVisitOrSatisfaction"
+                  @click="applyVisitMode('AI')"
+                >改智能体</el-button>
+                <el-button
+                  v-else
+                  size="small"
+                  :disabled="processBusy || !canVisitOrSatisfaction"
+                  @click="applyVisitMode('MANUAL')"
+                >改人工</el-button>
+              </template>
+              <template v-else-if="visitDone">
+                <el-button size="small" link type="primary" :disabled="processBusy" @click="openVisitRecords">查看回访</el-button>
+                <el-button size="small" :disabled="processBusy || !canVisitOrSatisfaction" @click="openProcessDialog('SATISFACTION', { edit: true })">补结果</el-button>
+              </template>
+              <template v-else-if="isManualVisit">
+                <el-button size="small" type="primary" :disabled="processBusy || !canVisitOrSatisfaction" @click="openProcessDialog('SATISFACTION', { edit: true })">登记结果</el-button>
+                <el-button size="small" :disabled="processBusy || !canVisitOrSatisfaction" @click="applyVisitMode('AI')">改智能体</el-button>
+              </template>
+              <template v-else>
+                <el-button size="small" type="primary" :disabled="processBusy || !canVisitOrSatisfaction" @click="continueAiVisit">继续回访</el-button>
+                <el-button size="small" :disabled="processBusy || !canVisitOrSatisfaction" @click="applyVisitMode('MANUAL')">改人工</el-button>
+              </template>
+            </span>
+          </el-tooltip>
         </div>
       </div>
 
@@ -99,15 +153,27 @@
           </template>
           <el-descriptions-item label="来源通话">{{ detail.sourceCallId || '-' }}</el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ detail.createTime }}</el-descriptions-item>
+          <el-descriptions-item
+            v-for="field in customFields"
+            :key="field.code"
+            :label="field.label"
+            :span="field.layoutSpan >= 24 ? 2 : 1"
+          >
+            <file-upload v-if="field.fieldType === 'FILE' && field.rawValue" :model-value="field.rawValue" :is-show-tip="false" disabled />
+            <span v-else class="desc-multiline">{{ field.value }}</span>
+          </el-descriptions-item>
         </el-descriptions>
 
-        <div v-if="businessType === 'TICKET'" class="water-dispatch-panel">
-          <div class="section-title">二级办理详情</div>
+        <div v-if="businessType === 'TICKET' && isFormalTicket" class="water-dispatch-panel">
+          <div class="section-title row-between">
+            <span>二级办理详情</span>
+            <span v-if="waterDispatch?.updatedAt" class="dispatch-updated">更新 {{ waterDispatch.updatedAt }}</span>
+          </div>
           <el-empty v-if="!waterDispatch && !waterStatusLoading" description="尚未推送或暂无回调数据" :image-size="52" />
-          <el-descriptions v-else-if="waterDispatch" :column="2" border size="small">
+          <el-descriptions v-else-if="waterDispatch" class="detail-summary" :column="2" border>
             <el-descriptions-item label="外部工单号">{{ waterDispatch.externalTicketNo || '-' }}</el-descriptions-item>
             <el-descriptions-item label="处置状态">
-              <el-tag effect="plain" :type="dispatchStatusTagType(waterDispatch.status)">{{ waterDispatch.status }}</el-tag>
+              <el-tag size="small" effect="plain" :type="dispatchStatusTagType(waterDispatch.status)">{{ waterDispatch.status || '-' }}</el-tag>
             </el-descriptions-item>
             <el-descriptions-item label="签收部门">{{ waterDispatch.signDept || '-' }}</el-descriptions-item>
             <el-descriptions-item label="签收人">{{ waterDispatch.signPerson || '-' }}</el-descriptions-item>
@@ -116,86 +182,75 @@
             <el-descriptions-item label="责任人">{{ waterDispatch.responsiblePerson || '-' }}</el-descriptions-item>
             <el-descriptions-item label="联系电话">{{ waterDispatch.responsiblePhone || '-' }}</el-descriptions-item>
             <el-descriptions-item label="实际进场">{{ waterDispatch.actualArrivalTime || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="处理结果">{{ waterDispatch.handleResult || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="进场">{{ waterDispatch.arrivalOnTime || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="超时">{{ waterDispatch.overtime || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="合格">{{ waterDispatch.qualified || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="误判">{{ waterDispatch.misjudged || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="工时">{{ waterDispatch.workHours ?? '-' }}</el-descriptions-item>
             <el-descriptions-item label="办结时间">{{ waterDispatch.closeTime || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="满意度">{{ waterDispatch.satisfaction || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="责任方">{{ waterDispatch.responsibility || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="催办">{{ waterDispatch.urged || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="重发">{{ waterDispatch.resent || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="终止">{{ waterDispatch.terminated || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="用户意见" :span="2">{{ waterDispatch.userOpinion || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="备注" :span="2">{{ waterDispatch.remark || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="更新时间">{{ waterDispatch.updatedAt || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="事件原因" :span="2">
+              <span class="desc-multiline">{{ waterDispatch.eventCause || '-' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="处置措施" :span="2">
+              <span class="desc-multiline">{{ waterDispatch.handleMeasure || '-' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="处理结果" :span="2">
+              <span class="desc-multiline">{{ waterDispatch.handleResult || '-' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="用户意见" :span="2">
+              <span class="desc-multiline">{{ waterDispatch.userOpinion || '-' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="备注" :span="2">
+              <span class="desc-multiline">{{ waterDispatch.remark || '-' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="办理附件" :span="2">
+              <div v-if="dispatchAttachmentItems.length" class="dispatch-attach">
+                <div v-if="dispatchImageItems.length" class="dispatch-attach__images">
+                  <el-image
+                    v-for="(item, idx) in dispatchImageItems"
+                    :key="`img-${idx}-${item.url}`"
+                    :src="item.url"
+                    :preview-src-list="dispatchImageUrls"
+                    :initial-index="idx"
+                    fit="cover"
+                    preview-teleported
+                    class="dispatch-attach__thumb"
+                  />
+                </div>
+                <div v-if="dispatchFileItems.length" class="dispatch-attach__files">
+                  <a
+                    v-for="(item, idx) in dispatchFileItems"
+                    :key="`file-${idx}-${item.url}`"
+                    class="dispatch-attach__link"
+                    :href="item.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >{{ item.name }}</a>
+                </div>
+              </div>
+              <span v-else class="text-muted">暂无附件</span>
+            </el-descriptions-item>
           </el-descriptions>
         </div>
 
         <div v-if="businessType === 'TICKET' && ticketDetail" class="ticket-process-panel">
-          <div class="section-title row-between">
-            <span>闭环补充</span>
-            <el-button link type="primary" :loading="processEventsLoading" @click="loadProcessEvents">刷新过程</el-button>
-          </div>
-          <el-descriptions :column="2" border size="small" class="mb-2">
-            <el-descriptions-item label="审核状态">{{ auditStatusLabel(ticketDetail.auditStatus) }}</el-descriptions-item>
-            <el-descriptions-item label="回传状态">{{ returnStatusLabel(ticketDetail.returnStatus) }}</el-descriptions-item>
-            <el-descriptions-item label="回传渠道">{{ callSourceLabel(ticketDetail.returnChannel) }}</el-descriptions-item>
-            <el-descriptions-item label="回传单号">{{ ticketDetail.returnRefNo || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="媒体核对">
-              {{ ticketDetail.mediaChecked == null ? '-' : ticketDetail.mediaChecked === 1 ? '已核对' : '未核对' }}
-            </el-descriptions-item>
+          <div class="section-title">回访信息</div>
+          <el-descriptions class="detail-summary" :column="2" border>
             <el-descriptions-item label="回访方式">{{ visitModeLabel(ticketDetail.visitMode) }}</el-descriptions-item>
-            <el-descriptions-item label="智能体满意度">{{ ticketDetail.aiSatisfaction || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="客户意见">{{ ticketDetail.aiCustomerOpinion || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="回访状态">{{ visitStatusLabel(normalizedVisitStatus) }}</el-descriptions-item>
+            <el-descriptions-item label="满意度" :span="2">{{ ticketDetail.aiSatisfaction || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="客户意见" :span="2">
+              <div class="opinion-block">
+                <span class="desc-multiline" :class="{ 'desc-multiline--clamp': !opinionExpanded }">
+                  {{ ticketDetail.aiCustomerOpinion || '-' }}
+                </span>
+                <el-button
+                  v-if="hasLongOpinion"
+                  link
+                  type="primary"
+                  class="opinion-block__toggle"
+                  @click="opinionExpanded = !opinionExpanded"
+                >{{ opinionExpanded ? '收起' : '展开' }}</el-button>
+              </div>
+            </el-descriptions-item>
           </el-descriptions>
-          <div v-if="isGovOrMedia || isMediaSource" class="process-action-row">
-            <el-button
-              v-if="isGovOrMedia"
-              size="small"
-              type="primary"
-              plain
-              :disabled="processBusy"
-              @click="openProcessDialog('AUDIT')"
-            >审核</el-button>
-            <el-button
-              v-if="isGovOrMedia"
-              size="small"
-              type="primary"
-              plain
-              :disabled="processBusy"
-              @click="openProcessDialog('RETURN')"
-            >回传来源</el-button>
-            <el-button
-              v-if="isMediaSource"
-              size="small"
-              :disabled="processBusy"
-              @click="openProcessDialog('MEDIA_CHECK')"
-            >媒体核对</el-button>
-            <el-button size="small" :loading="extractingOpinion" @click="runExtractOpinion">抽取意见</el-button>
-          </div>
-          <el-table :data="processEvents" size="small" max-height="220" empty-text="暂无过程记录" class="mt-2">
-            <el-table-column prop="createTime" label="时间" width="160" />
-            <el-table-column prop="title" label="类型" width="100" />
-            <el-table-column prop="operatorName" label="操作人" width="100" />
-            <el-table-column prop="content" label="说明" min-width="180" show-overflow-tooltip />
-          </el-table>
         </div>
 
-        <div v-if="customFields.length" class="custom-detail">
-          <div class="section-title">自定义字段</div>
-          <el-row :gutter="12">
-            <el-col v-for="field in customFields" :key="field.code" :span="field.layoutSpan">
-              <div class="custom-field">
-                <div class="custom-field-label">{{ field.label }}</div>
-                <file-upload v-if="field.fieldType === 'FILE' && field.rawValue" :model-value="field.rawValue" :is-show-tip="false" disabled />
-                <div v-else class="custom-field-value">{{ field.value }}</div>
-              </div>
-            </el-col>
-          </el-row>
-        </div>
       </div>
 
       <div class="detail-right">
@@ -484,57 +539,28 @@
       <slot name="footer" :detail="detail" :reload="loadDetail" />
     </template>
   </component>
+  <TicketCallbackDrawer ref="callbackDrawerRef" />
   <el-dialog v-model="processDialogVisible" :title="processDialogTitle" width="520px" append-to-body destroy-on-close>
     <el-form label-width="96px">
-      <template v-if="processDialogAction === 'AUDIT'">
-        <el-form-item label="审核级别" required>
-          <el-radio-group v-model="processForm.auditLevel">
-            <el-radio value="SECTION">科室审核</el-radio>
-            <el-radio value="DIRECTOR">科长审核</el-radio>
-          </el-radio-group>
-        </el-form-item>
-      </template>
-      <template v-else-if="processDialogAction === 'RETURN'">
-        <el-form-item label="回传渠道" required>
-          <el-select v-model="processForm.returnChannel" style="width: 100%">
-            <el-option label="12345" value="GOV_12345" />
-            <el-option label="媒体" value="MEDIA" />
-            <el-option label="其他" value="OTHER" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="回传单号">
-          <el-input v-model="processForm.returnRefNo" clearable placeholder="可选" />
-        </el-form-item>
-        <el-form-item label="回传内容" required>
-          <el-input v-model="processForm.returnContent" type="textarea" :rows="3" maxlength="1000" show-word-limit />
-        </el-form-item>
-      </template>
-      <template v-else-if="processDialogAction === 'MEDIA_CHECK'">
-        <el-form-item label="是否刊登">
-          <el-switch v-model="processForm.mediaChecked" active-text="已核对刊登" inactive-text="未刊登/待核" />
-        </el-form-item>
-        <el-form-item label="核对说明">
-          <el-input v-model="processForm.mediaCheckNote" type="textarea" :rows="3" maxlength="500" show-word-limit />
-        </el-form-item>
-      </template>
-      <template v-else-if="processDialogAction === 'VISIT'">
-        <el-form-item label="回访方式" required>
-          <el-radio-group v-model="processForm.visitMode">
-            <el-radio value="MANUAL">人工回访</el-radio>
-            <el-radio value="AI">智能回访</el-radio>
-            <el-radio value="NONE">暂不回访</el-radio>
-          </el-radio-group>
-        </el-form-item>
+      <template v-if="processDialogAction === 'SATISFACTION'">
         <el-alert
+          v-if="satisfactionReadonly"
           type="info"
           :closable="false"
           show-icon
-          title="12345/媒体/紧急建议人工回访；其余可走智能回访。选定后可在「工单回访」中执行。"
+          class="mb12"
+          title="当前为查看模式。如需修改，请点「补登记」。"
         />
-      </template>
-      <template v-else-if="processDialogAction === 'SATISFACTION'">
+        <el-alert
+          v-else-if="String(ticketDetail?.visitMode || '').toUpperCase() === 'MANUAL'"
+          type="info"
+          :closable="false"
+          show-icon
+          class="mb12"
+          title="人工回访结果登记后，回访状态将更新为「已回访」。"
+        />
         <el-form-item label="满意度">
-          <el-select v-model="processForm.satisfaction" clearable style="width: 100%">
+          <el-select v-model="processForm.satisfaction" clearable style="width: 100%" :disabled="satisfactionReadonly">
             <el-option label="满意" value="满意" />
             <el-option label="一般" value="一般" />
             <el-option label="不满意" value="不满意" />
@@ -542,7 +568,14 @@
           </el-select>
         </el-form-item>
         <el-form-item label="客户意见">
-          <el-input v-model="processForm.customerOpinion" type="textarea" :rows="3" maxlength="1000" show-word-limit />
+          <el-input
+            v-model="processForm.customerOpinion"
+            type="textarea"
+            :rows="3"
+            maxlength="1000"
+            show-word-limit
+            :disabled="satisfactionReadonly"
+          />
         </el-form-item>
       </template>
       <template v-else-if="processDialogAction === 'FOLLOW'">
@@ -608,13 +641,16 @@
       <el-form-item v-else label="说明" required>
         <el-input v-model="processForm.content" type="textarea" :rows="4" maxlength="1000" show-word-limit :placeholder="processDialogTitle + '说明'" />
       </el-form-item>
-      <el-form-item v-if="['AUDIT', 'VISIT'].includes(processDialogAction)" label="备注">
-        <el-input v-model="processForm.content" type="textarea" :rows="2" maxlength="500" show-word-limit />
-      </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="processDialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="processBusy" @click="submitProcessAction">确认</el-button>
+      <template v-if="processDialogAction === 'SATISFACTION' && satisfactionReadonly">
+        <el-button @click="processDialogVisible = false">关闭</el-button>
+        <el-button type="primary" :disabled="!canVisitOrSatisfaction" @click="satisfactionReadonly = false">补登记</el-button>
+      </template>
+      <template v-else>
+        <el-button @click="processDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="processBusy" @click="submitProcessAction">确认</el-button>
+      </template>
     </template>
   </el-dialog>
   <el-dialog v-model="phoneDialogVisible" :title="editingPhone ? '编辑电话号码' : '新增电话号码'" width="520px" append-to-body>
@@ -666,13 +702,13 @@ import { getFormTemplate, listFormTemplates } from '@/api/callcenter/form-templa
 import { FormBusinessType, FormField, FormTemplate } from '@/api/callcenter/form-template/types';
 import {
   applyTicketProcess,
-  extractTicketOpinion,
   getTicket,
   listTicketEvents,
   type TicketProcessAction,
   type TicketProcessEventVO,
   TicketVO
 } from '@/api/callcenter/ticket';
+import TicketCallbackDrawer from '@/views/callcenter/ticket/TicketCallbackDrawer.vue';
 import { suggestVisitMode } from '@/utils/callcenter/water-collect-schema';
 import DynamicFormSelect from '@/components/callcenter/DynamicFormSelect.vue';
 import { listCallRecords } from '@/api/callcenter/call-record';
@@ -691,20 +727,19 @@ import type { AiCallTranscriptSegmentVO } from '@/api/callcenter/ai-speech/types
 import type { AiTicketDraftVO } from '@/api/callcenter/ai-ticket-draft';
 import { mergeConsecutiveAiSegments } from '@/utils/callcenter/transcript';
 import {
-  auditStatusLabel,
   callSourceLabel,
   formatProcessEventContent,
   processEventTypeLabel,
-  returnStatusLabel,
   ticketKindLabel,
   ticketStatusLabel,
-  visitModeLabel
+  visitModeLabel,
+  visitStatusLabel
 } from '@/utils/callcenter/ticketLabels';
 import {
   getWaterDispatchStatus,
   getWaterRuntimeMode,
-  mockAdvanceDispatch,
   queryWaterTicketStatus,
+  repushWaterSecondaryTicket,
   WATER_DISPATCH_STEPS,
   type WaterTicketDispatchStatus
 } from '@/api/callcenter/water-integration';
@@ -758,20 +793,55 @@ const loading = ref(false);
 const waterDispatch = ref<WaterTicketDispatchStatus>();
 const waterStatusLoading = ref(false);
 const waterConfigMode = ref<'MOCK' | 'REAL'>('REAL');
+const repushBusy = ref(false);
+
+type DispatchAttachmentItem = { url: string; name: string; isImage: boolean };
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i;
+const parseDispatchAttachments = (raw?: string | null): DispatchAttachmentItem[] => {
+  if (!raw?.trim()) return [];
+  const text = raw.trim();
+  const urls: string[] = [];
+  if (text.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (typeof item === 'string' && item.trim()) urls.push(item.trim());
+          else if (item && typeof item === 'object') {
+            const url = String(item.url || item.fileUrl || item.path || item.href || '').trim();
+            if (url) urls.push(url);
+          }
+        }
+      }
+    } catch {
+      /* fall through to delimiter split */
+    }
+  }
+  if (!urls.length) {
+    for (const part of text.split(/[,;\n|]+/)) {
+      const url = part.trim();
+      if (url) urls.push(url);
+    }
+  }
+  return urls.map((url) => {
+    const clean = url.split('?')[0];
+    const name = decodeURIComponent(clean.substring(clean.lastIndexOf('/') + 1) || '附件');
+    return { url, name: name || '附件', isImage: IMAGE_EXT_RE.test(clean) || /picsum\.photos|placeholder|image/i.test(url) };
+  });
+};
+const dispatchAttachmentItems = computed(() => parseDispatchAttachments(waterDispatch.value?.attachments));
+const dispatchImageItems = computed(() => dispatchAttachmentItems.value.filter((item) => item.isImage));
+const dispatchFileItems = computed(() => dispatchAttachmentItems.value.filter((item) => !item.isImage));
+const dispatchImageUrls = computed(() => dispatchImageItems.value.map((item) => item.url));
 const processEvents = ref<TicketProcessEventVO[]>([]);
 const processEventsLoading = ref(false);
 const processBusy = ref(false);
-const extractingOpinion = ref(false);
 const processDialogVisible = ref(false);
+const opinionExpanded = ref(false);
 const processDialogAction = ref<TicketProcessAction>('URGE');
+const satisfactionReadonly = ref(false);
 const processForm = reactive({
   content: '',
-  auditLevel: 'SECTION' as 'SECTION' | 'DIRECTOR',
-  returnChannel: 'GOV_12345',
-  returnRefNo: '',
-  returnContent: '',
-  mediaChecked: true,
-  mediaCheckNote: '',
   visitMode: 'AI' as 'NONE' | 'MANUAL' | 'AI',
   satisfaction: '',
   customerOpinion: '',
@@ -823,11 +893,7 @@ let assistReconnectTimer: ReturnType<typeof setTimeout> | undefined;
 let assistStreamCallId = '';
 const customerDetail = computed(() => (props.businessType === 'CUSTOMER' ? (detail.value as CustomerVO | undefined) : undefined));
 const ticketDetail = computed(() => (props.businessType === 'TICKET' ? (detail.value as TicketVO | undefined) : undefined));
-const isGovOrMedia = computed(() => {
-  const source = String(ticketDetail.value?.callSource || '').toUpperCase();
-  return source === 'GOV_12345' || source === 'MEDIA';
-});
-const isMediaSource = computed(() => String(ticketDetail.value?.callSource || '').toUpperCase() === 'MEDIA');
+const hasLongOpinion = computed(() => String(ticketDetail.value?.aiCustomerOpinion || '').trim().length > 80);
 const isFormalTicket = computed(() => {
   const kind = ticketDetail.value?.ticketKind;
   return !kind || kind === 'formal';
@@ -858,6 +924,12 @@ const canSecondarySync = computed(() => {
 });
 const canUrgeOrResend = computed(() => canSecondarySync.value);
 const canTerminateFormal = computed(() => (isFormalTicket.value ? canSecondarySync.value : canProcessTicket.value));
+/** 正式单上报后才可回访/满意度；简易/反馈不限制 */
+const canVisitOrSatisfaction = computed(() => {
+  if (!isFormalTicket.value) return true;
+  const status = currentDispatchStatus.value || '';
+  return status.includes('上报') || status === '办结' || status === '已办结';
+});
 const dispatchStatusTagType = (status?: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' => {
   if (status === '办结') return 'success';
   if (status === '终止' || status === '未推送') return 'info';
@@ -866,14 +938,13 @@ const dispatchStatusTagType = (status?: string): 'primary' | 'success' | 'warnin
   return 'info';
 };
 const processDialogTitle = computed(() => {
+  if (processDialogAction.value === 'SATISFACTION') {
+    if (satisfactionReadonly.value) return '查看回访结果';
+    return String(ticketDetail.value?.visitMode || '').toUpperCase() === 'MANUAL' ? '登记人工回访结果' : '满意度/客户意见';
+  }
   const map: Partial<Record<TicketProcessAction, string>> = {
     TERMINATE: '终止工单',
-    FOLLOW: '跟进·新诉求',
-    AUDIT: '来源审核',
-    MEDIA_CHECK: '媒体刊登核对',
-    VISIT: '回访分流',
-    SATISFACTION: '满意度/客户意见',
-    EDIT: '修改内容'
+    FOLLOW: '跟进·新诉求'
   };
   return map[processDialogAction.value] || processEventTypeLabel(processDialogAction.value);
 });
@@ -1098,16 +1169,74 @@ const displayValue = (value: unknown, field?: FormField) => {
   const displayItem = (item: unknown) => field?.options.find((option) => String(option.value) === String(item))?.label || String(item);
   return Array.isArray(value) ? value.map(displayItem).join('、') : displayItem(value);
 };
+/** 已投影到工单系统列的模板字段别名（与后端 applyWaterFields 对齐），详情自定义区去重 */
+const PROJECTED_CUSTOM_FIELD_KEYS = new Set(
+  [
+    'ticketKind',
+    'kind',
+    '工单类型',
+    'bizCategory',
+    'level1',
+    '业务类别',
+    '一级类型',
+    '工单类别',
+    'bizTopic',
+    'level2',
+    '业务主题',
+    '二级主题',
+    '工单主题',
+    'district',
+    'region',
+    '片区',
+    '所属区域',
+    'accountNo',
+    '户号',
+    '缴费档案号',
+    'assignDeptCode',
+    'suggestedDeptCode',
+    '转办部门编码',
+    'assignDeptName',
+    'suggestedDeptName',
+    '转办部门',
+    'callerNumber',
+    'contactPhone',
+    'phone',
+    '联系电话',
+    'callSource',
+    '来电来源',
+    'sourceChannel',
+    '工单来源',
+    'sourceRefNo',
+    '来源单号',
+    '12345单号',
+    'callReason',
+    '来电原因',
+    'issueDescription',
+    '问题描述',
+    'visitMode',
+    '回访方式',
+    'outageHit',
+    'hasOutage',
+    '命中停水'
+  ].map((key) => key.toLowerCase())
+);
+const isProjectedCustomField = (field: FormField) => {
+  const code = String(field.fieldCode || '').trim().toLowerCase();
+  const name = String(field.fieldName || '').trim().toLowerCase();
+  return PROJECTED_CUSTOM_FIELD_KEYS.has(code) || PROJECTED_CUSTOM_FIELD_KEYS.has(name);
+};
 const customFields = computed(() => {
   const formData = detail.value?.formData || {};
-  return (template.value?.fields || []).map((field) => ({
-    code: field.fieldCode,
-    label: field.fieldName,
-    value: displayValue(formData[field.fieldCode], field),
-    rawValue: formData[field.fieldCode],
-    fieldType: field.fieldType,
-    layoutSpan: field.layoutSpan || 12
-  }));
+  return (template.value?.fields || [])
+    .filter((field) => !isProjectedCustomField(field))
+    .map((field) => ({
+      code: field.fieldCode,
+      label: field.fieldName,
+      value: displayValue(formData[field.fieldCode], field),
+      rawValue: formData[field.fieldCode],
+      fieldType: field.fieldType,
+      layoutSpan: field.layoutSpan || 12
+    }));
 });
 const phoneTypeLabel = (type?: string) => ({ MOBILE: '手机', HOME: '家庭', WORK: '工作', OTHER: '其他' })[type || 'OTHER'] || '其他';
 
@@ -1243,15 +1372,9 @@ const loadProcessEvents = async () => {
     processEventsLoading.value = false;
   }
 };
-const openProcessDialog = (action: TicketProcessAction) => {
+const openProcessDialog = (action: TicketProcessAction, options?: { edit?: boolean }) => {
   processDialogAction.value = action;
   processForm.content = '';
-  processForm.auditLevel = 'SECTION';
-  processForm.returnChannel = String(ticketDetail.value?.callSource || 'GOV_12345').toUpperCase() === 'MEDIA' ? 'MEDIA' : 'GOV_12345';
-  processForm.returnRefNo = ticketDetail.value?.sourceRefNo || '';
-  processForm.returnContent = '';
-  processForm.mediaChecked = ticketDetail.value?.mediaChecked !== 0;
-  processForm.mediaCheckNote = ticketDetail.value?.mediaCheckNote || '';
   processForm.visitMode =
     (ticketDetail.value?.visitMode as 'NONE' | 'MANUAL' | 'AI') ||
     suggestVisitMode({
@@ -1268,7 +1391,88 @@ const openProcessDialog = (action: TicketProcessAction) => {
   processForm.callReason = '';
   processForm.suggestedDeptName = ticketDetail.value?.assignDeptName || '';
   processForm.suggestedDeptCode = ticketDetail.value?.assignDeptCode || '';
+  if (action === 'SATISFACTION') {
+    const status = String(ticketDetail.value?.visitStatus || '').trim().toUpperCase();
+    const hasResult = Boolean(ticketDetail.value?.aiSatisfaction || ticketDetail.value?.aiCustomerOpinion);
+    if (options?.edit === false) {
+      satisfactionReadonly.value = true;
+    } else if (options?.edit === true) {
+      satisfactionReadonly.value = false;
+    } else {
+      // 默认：已回访或已有结果时先只读；登记/失败时直接编辑
+      satisfactionReadonly.value = status === 'DONE' || (hasResult && status !== 'FAILED');
+    }
+  } else {
+    satisfactionReadonly.value = false;
+  }
   processDialogVisible.value = true;
+};
+const callbackDrawerRef = ref<{ open: (id: string | number, resolved: boolean) => void }>();
+const currentVisitMode = computed(() => String(ticketDetail.value?.visitMode || '').trim().toUpperCase());
+const currentVisitStatus = computed(() => {
+  const mode = currentVisitMode.value;
+  let status = String(ticketDetail.value?.visitStatus || '').trim().toUpperCase();
+  if ((mode === 'AI' || mode === 'MANUAL') && (!status || status === 'NONE')) return 'PENDING';
+  return status || 'NONE';
+});
+const normalizedVisitStatus = currentVisitStatus;
+const hasVisitPlan = computed(() => currentVisitMode.value === 'MANUAL' || currentVisitMode.value === 'AI');
+const isManualVisit = computed(() => currentVisitMode.value === 'MANUAL');
+const visitDone = computed(() => currentVisitStatus.value === 'DONE');
+const visitFailed = computed(() => currentVisitStatus.value === 'FAILED');
+const ticketResolved = computed(() => ['RESOLVED', 'CLOSED'].includes(String(ticketDetail.value?.ticketStatus || '')));
+const openCallbackDrawer = (id?: string | number, resolved?: boolean) => {
+  const ticketId = id ?? props.businessId;
+  if (ticketId == null) return;
+  callbackDrawerRef.value?.open(ticketId, resolved ?? ticketResolved.value);
+};
+const openVisitRecords = () => {
+  if (!props.businessId) return;
+  if (isManualVisit.value) {
+    openProcessDialog('SATISFACTION', { edit: false });
+    return;
+  }
+  openCallbackDrawer(props.businessId, ticketResolved.value);
+};
+const continueAiVisit = () => {
+  if (!props.businessId || (!canVisitOrSatisfaction.value && !visitDone.value && !visitFailed.value)) return;
+  openCallbackDrawer(props.businessId, ticketResolved.value);
+};
+const applyVisitMode = async (mode: 'MANUAL' | 'AI') => {
+  if (!props.businessId || processBusy.value || !canVisitOrSatisfaction.value) return;
+  const isManual = mode === 'MANUAL';
+  const switching = hasVisitPlan.value && currentVisitMode.value !== mode;
+  try {
+    await ElMessageBox.confirm(
+      switching
+        ? `当前为「${visitModeLabel(currentVisitMode.value)}」，确认改为「${visitModeLabel(mode)}」？`
+        : isManual
+          ? '将本工单标记为「人工回访」。确定后请登记回访结果（满意度/客户意见）。是否继续？'
+          : ticketResolved.value
+            ? '将本工单标记为「智能体回访」，并打开回访抽屉以便确认号码、加入外呼队列。是否继续？'
+            : '将本工单标记为「智能体回访」。工单办结后可在回访抽屉确认号码并加入外呼队列。是否继续？',
+      switching ? (isManual ? '改为人工回访' : '改为智能体回访') : isManual ? '确认人工回访' : '确认智能体回访',
+      { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' }
+    );
+  } catch {
+    return;
+  }
+  processBusy.value = true;
+  try {
+    const { data } = await applyTicketProcess(props.businessId, { action: 'VISIT', visitMode: mode });
+    detail.value = data;
+    ElMessage.success(isManual ? '已标记人工回访，请登记回访结果' : '已标记智能体回访');
+    await loadProcessEvents();
+    if (isManual) {
+      openProcessDialog('SATISFACTION', { edit: true });
+    } else {
+      callbackDrawerRef.value?.open(props.businessId, ticketResolved.value);
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.message || '回访操作失败');
+  } finally {
+    processBusy.value = false;
+  }
 };
 const submitProcessAction = async () => {
   if (!props.businessId) return;
@@ -1276,20 +1480,7 @@ const submitProcessAction = async () => {
   try {
     const action = processDialogAction.value;
     const payload: Parameters<typeof applyTicketProcess>[1] = { action };
-    if (action === 'AUDIT') {
-      payload.auditLevel = processForm.auditLevel;
-      payload.content = processForm.content || undefined;
-    } else if (action === 'RETURN') {
-      payload.returnChannel = processForm.returnChannel;
-      payload.returnRefNo = processForm.returnRefNo || undefined;
-      payload.returnContent = processForm.returnContent;
-    } else if (action === 'MEDIA_CHECK') {
-      payload.mediaChecked = processForm.mediaChecked;
-      payload.mediaCheckNote = processForm.mediaCheckNote || undefined;
-    } else if (action === 'VISIT') {
-      payload.visitMode = processForm.visitMode;
-      payload.content = processForm.content || undefined;
-    } else if (action === 'SATISFACTION') {
+    if (action === 'SATISFACTION') {
       payload.satisfaction = processForm.satisfaction || undefined;
       payload.customerOpinion = processForm.customerOpinion || undefined;
     } else if (action === 'FOLLOW') {
@@ -1318,21 +1509,6 @@ const submitProcessAction = async () => {
     ElMessage.error(error?.message || '操作失败');
   } finally {
     processBusy.value = false;
-  }
-};
-const runExtractOpinion = async () => {
-  if (!props.businessId) return;
-  extractingOpinion.value = true;
-  try {
-    const sourceText = [ticketDetail.value?.callReason, ticketDetail.value?.aiCustomerOpinion].filter(Boolean).join('\n');
-    const { data } = await extractTicketOpinion(props.businessId, sourceText || undefined);
-    detail.value = data;
-    ElMessage.success(`已抽取：${data.aiSatisfaction || '未知'}`);
-    await loadProcessEvents();
-  } catch (error: any) {
-    ElMessage.error(error?.message || '抽取失败');
-  } finally {
-    extractingOpinion.value = false;
   }
 };
 const formatDuration = (seconds?: number) => {
@@ -1374,15 +1550,28 @@ const refreshWaterStatus = async () => {
   }
 };
 
-const advanceMockWaterStatus = async () => {
-  const ticket = detail.value as TicketVO | undefined;
-  if (!ticket?.ticketNo) return;
+const repushSecondary = async () => {
+  const ticket = ticketDetail.value;
+  if (!ticket?.ticketNo || repushBusy.value) return;
   try {
-    waterDispatch.value = await mockAdvanceDispatch(ticket.ticketNo);
-    emit('dispatch-changed', waterDispatch.value?.status);
-    ElMessage.success(`模拟推进至：${waterDispatch.value.status}`);
+    await ElMessageBox.confirm(
+      `确认将工单 ${ticket.ticketNo} 重新推送至二级办理系统？`,
+      '重新推送二级',
+      { type: 'warning', confirmButtonText: '推送', cancelButtonText: '取消' }
+    );
+  } catch {
+    return;
+  }
+  repushBusy.value = true;
+  try {
+    const result = await repushWaterSecondaryTicket(ticket.ticketNo);
+    ElMessage.success(`已推送二级：${result.externalTicketNo || '成功'}`);
+    await Promise.all([loadDetail(), refreshWaterStatus()]);
+    emit('dispatch-changed', waterDispatch.value?.status || '待签收');
   } catch (error: any) {
-    ElMessage.warning(error?.message || '模拟推进失败');
+    ElMessage.error(error?.message || '推送失败');
+  } finally {
+    repushBusy.value = false;
   }
 };
 
@@ -1410,6 +1599,7 @@ watch(visible, async (opened) => {
     cancelTicketDraftEdit();
     return;
   }
+  opinionExpanded.value = false;
   await loadDetail();
   startAssistStream();
 });
@@ -1418,11 +1608,19 @@ watch(
   () => [isPage.value, props.businessId] as const,
   async ([page, id]) => {
     if (!page || !id) return;
+    opinionExpanded.value = false;
     visible.value = true;
     await loadDetail();
     startAssistStream();
   },
   { immediate: true }
+);
+
+watch(
+  () => ticketDetail.value?.aiCustomerOpinion,
+  () => {
+    opinionExpanded.value = false;
+  }
 );
 
 watch(businessCallId, async (callId) => {
@@ -1448,8 +1646,10 @@ onBeforeUnmount(() => {
 defineExpose({
   reload: loadDetail,
   openProcessDialog,
+  openCallbackDrawer,
+  applyVisitMode,
   refreshWaterStatus,
-  advanceMockWaterStatus,
+  repushSecondary,
   processBusy,
   canProcessTicket,
   waterStatusLoading,
@@ -1460,17 +1660,7 @@ defineExpose({
 <style scoped lang="scss">
 .ticket-process-panel {
   margin-top: 14px;
-  padding: 12px 14px;
-  border: 1px solid #e6edf8;
-  border-radius: 12px;
-  background: #fbfcfe;
-}
-
-.process-action-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 10px 0 4px;
+  padding-top: 8px;
 }
 
 .mb12 {
@@ -1638,6 +1828,13 @@ defineExpose({
   font-size: 12px;
 }
 
+.ticket-action-bar__visit {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .detail-body {
   display: flex;
   flex: 1;
@@ -1649,6 +1846,72 @@ defineExpose({
 .water-dispatch-panel {
   margin-top: 14px;
   padding-top: 8px;
+}
+
+.dispatch-updated {
+  color: #7a93a3;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.desc-multiline {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.55;
+}
+
+.desc-multiline--clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: normal;
+}
+
+.opinion-block {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.opinion-block__toggle {
+  justify-self: start;
+  height: auto;
+  padding: 0;
+}
+
+.dispatch-attach {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dispatch-attach__images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dispatch-attach__thumb {
+  width: 88px;
+  height: 88px;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+  overflow: hidden;
+  cursor: pointer;
+  background: #f8fafc;
+}
+.dispatch-attach__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.dispatch-attach__link {
+  color: var(--el-color-primary);
+  font-size: 13px;
+  word-break: break-all;
+}
+.text-muted {
+  color: #94a3b8;
 }
 .row-between {
   display: flex;
@@ -2068,59 +2331,36 @@ defineExpose({
 }
 
 .detail-summary {
+  width: 100%;
   overflow: hidden;
   border-radius: 12px;
+
+  :deep(.el-descriptions__table) {
+    table-layout: fixed;
+    width: 100%;
+  }
 }
 
-.detail-summary :deep(.el-descriptions__label) {
-  width: 92px;
+.detail-summary :deep(.el-descriptions__label),
+.detail-summary :deep(.el-descriptions__cell.is-bordered-label) {
+  width: 96px;
+  min-width: 96px;
+  white-space: nowrap;
+  word-break: keep-all;
   color: #5b6b82;
   font-weight: 600;
   background: #f5f8fc;
 }
 
-.detail-summary :deep(.el-descriptions__content) {
+.detail-summary :deep(.el-descriptions__content),
+.detail-summary :deep(.el-descriptions__cell.is-bordered-content) {
+  min-width: 120px;
   color: #24324c;
   font-weight: 500;
-}
-
-.custom-detail {
-  padding: 14px;
-  margin-top: 16px;
-  border: 1px solid #dce8f8;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #ffffff, #f8fbff);
-}
-
-.custom-field {
-  min-height: 60px;
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  border: 1px solid #e4eaf3;
-  border-radius: 10px;
-  background: #fff;
-  transition:
-    border-color 0.16s ease,
-    box-shadow 0.16s ease;
-}
-
-.custom-field:hover {
-  border-color: #c9dbf8;
-  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.06);
-}
-
-.custom-field-label {
-  margin-bottom: 6px;
-  font-size: 12px;
-  color: #7b8798;
-}
-
-.custom-field-value {
-  font-size: 13px;
-  line-height: 20px;
-  color: #24324c;
-  white-space: pre-wrap;
+  word-break: break-word;
   overflow-wrap: anywhere;
+  white-space: normal;
+  writing-mode: horizontal-tb;
 }
 
 .section-title {

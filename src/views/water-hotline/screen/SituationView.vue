@@ -74,8 +74,40 @@ const watchList = computed(() => {
   return [...urgent, ...gov]
 })
 
-const exceptionChips = computed(() => ticketException.value.filter((x) => Number(x.value) > 0))
-const maxException = computed(() => Math.max(...exceptionChips.value.map((x) => Number(x.value) || 0), 1))
+const liveTickets = computed(() =>
+  ticketList.value.slice(0, 5).map((t) => ({
+    id: t.id,
+    title: t.title,
+    meta: `${t.type || '-'} · ${t.unit || '-'}`,
+    status: t.status || '在办',
+    urgent: t.urgent === 'very'
+  }))
+)
+
+const assignTotal = computed(() => deptAssign.value.reduce((s, d) => s + Number(d.assign || 0), 0))
+const overtimeTotal = computed(() => deptAssign.value.reduce((s, d) => s + Number(d.overtime || 0), 0))
+const watchCount = computed(() => watchList.value.length)
+
+const trafficItems = computed(() => [
+  { label: '有效', value: dailyTraffic.value.valid },
+  { label: '无效', value: dailyTraffic.value.invalid },
+  { label: '待定', value: dailyTraffic.value.pending },
+  { label: '呼出', value: dailyTraffic.value.outbound },
+  { label: '留言', value: dailyTraffic.value.leaveMsg }
+])
+
+const exceptionBars = computed(() => {
+  const source = ticketException.value.length
+    ? ticketException.value
+    : [
+        { label: '催办', value: 0 },
+        { label: '超时', value: 0 },
+        { label: '退回', value: 0 },
+        { label: '升级', value: 0 }
+      ]
+  return source.slice(0, 6)
+})
+const maxException = computed(() => Math.max(...exceptionBars.value.map((x) => Number(x.value) || 0), 1))
 
 const aiRecv = computed(() => {
   const hit = aiBrief.value.find((m) => String(m.label).includes('接待'))
@@ -94,6 +126,8 @@ const aiHandRate = computed(() => {
   if (!aiRecv.value) return '0'
   return ((aiHand.value / aiRecv.value) * 100).toFixed(1)
 })
+
+const finishPct = computed(() => (aiRecv.value ? (aiFinish.value / aiRecv.value) * 100 : 0))
 
 function selectDistrict(d) {
   activeDistrict.value = d
@@ -161,46 +195,46 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="body-grid">
-        <div class="col col-left">
-          <PanelCard title="话务结构" class="h-category">
-            <div class="channel-box">
-              <svg class="channel-pie" viewBox="0 0 112 112">
-                <circle cx="56" cy="56" r="42" fill="rgba(4,16,32,0.5)" />
-                <path v-for="c in categoryArcs" :key="c.name" :d="c.d" :fill="c.color" opacity="0.92" />
-                <circle cx="56" cy="56" r="26" fill="rgba(4,14,28,0.94)" />
-                <text x="56" y="52" text-anchor="middle" class="pie-main num">{{ dailyTraffic.inbound }}</text>
-                <text x="56" y="68" text-anchor="middle" class="pie-sub">今日呼入</text>
-              </svg>
-              <ul class="channel-legend">
-                <li v-for="c in bizCategoryMix" :key="c.name">
-                  <i :style="{ background: c.color }" />
-                  <span>{{ c.name }}</span>
-                  <b class="num">{{ c.value }}%</b>
-                </li>
-              </ul>
-            </div>
-            <div class="mini-cols">
-              <div v-for="item in [
-                { label: '有效', value: dailyTraffic.valid },
-                { label: '无效', value: dailyTraffic.invalid },
-                { label: '待定', value: dailyTraffic.pending },
-                { label: '呼出', value: dailyTraffic.outbound },
-                { label: '留言', value: dailyTraffic.leaveMsg }
-              ]" :key="item.label" class="mini-col">
-                <i :style="{ height: (dailyTraffic.inbound ? (item.value / dailyTraffic.inbound) * 100 : 0) + '%' }" />
-                <b class="num">{{ item.value }}</b>
-                <em>{{ item.label }}</em>
-              </div>
-            </div>
-          </PanelCard>
+      <div class="stage">
+        <aside class="side side--left">
+          <PanelCard title="话务洞察" class="side-card">
+            <div class="side-body">
+              <div class="side-top">
+                <div class="traffic">
+                  <div class="traffic__ring">
+                    <svg viewBox="0 0 112 112" preserveAspectRatio="xMidYMid meet">
+                      <circle cx="56" cy="56" r="42" fill="none" stroke="rgba(80,180,230,0.14)" stroke-width="11" />
+                      <path v-for="c in categoryArcs" :key="c.name" :d="c.d" :fill="c.color" opacity="0.92" />
+                      <circle cx="56" cy="56" r="27" fill="rgba(4,14,28,0.96)" />
+                      <text x="56" y="52" text-anchor="middle" class="pie-main num">{{ dailyTraffic.inbound }}</text>
+                      <text x="56" y="68" text-anchor="middle" class="pie-sub">今日呼入</text>
+                    </svg>
+                  </div>
+                  <ul class="traffic__legend">
+                    <li v-for="c in bizCategoryMix" :key="c.name">
+                      <i :style="{ background: c.color }" />
+                      <span>{{ c.name }}</span>
+                      <b class="num">{{ c.value }}%</b>
+                    </li>
+                  </ul>
+                </div>
 
-          <PanelCard title="高频业务主题" class="h-flex">
-            <div class="marquee">
-              <div class="marquee-track">
-                <div v-for="copy in 2" :key="copy" class="intent-list" :aria-hidden="copy === 2">
-                  <div v-for="(it, i) in intentRank" :key="`${copy}-${it.name}`" class="intent-row">
-                    <span class="intent-rank num">{{ i + 1 }}</span>
+                <div class="metric-strip">
+                  <div v-for="item in trafficItems" :key="item.label" class="metric-strip__item">
+                    <b class="num">{{ item.value }}</b>
+                    <em>{{ item.label }}</em>
+                  </div>
+                </div>
+              </div>
+
+              <div class="block block--grow">
+                <div class="block__head">
+                  <span>高频主题</span>
+                  <em v-if="intentRank.length">TOP {{ Math.min(intentRank.length, 8) }}</em>
+                </div>
+                <div v-if="intentRank.length" class="intent-list">
+                  <div v-for="(it, i) in intentRank.slice(0, 8)" :key="it.name" class="intent-row">
+                    <span class="intent-rank num" :data-top="i < 3">{{ i + 1 }}</span>
                     <div class="intent-main">
                       <div class="intent-main__top">
                         <span>{{ it.name }}</span>
@@ -210,111 +244,169 @@ onBeforeUnmount(() => {
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
-          </PanelCard>
-        </div>
-
-        <div class="col col-mid">
-          <section class="hub">
-            <header class="hub-head">
-              <div class="hub-head__left">
-                <h3>片区一张图</h3>
-              </div>
-              <p>
-                {{ activeDistrict.name }}
-                · 呼入 {{ activeDistrict.inbound }}
-                · 办理 {{ activeDistrict.tickets }}
-              </p>
-            </header>
-            <div class="hub-stage">
-              <DistrictScene
-                :districts="districts"
-                :active-id="activeDistrict.id"
-                @select="selectDistrict"
-              />
-            </div>
-            <div class="hub-flow">
-              <span class="hub-flow__label">在办流转</span>
-              <div class="pipe">
-                <i class="pipe-line" aria-hidden="true" />
-                <div
-                  v-for="f in ticketFlow"
-                  :key="f.stage"
-                  class="pipe-node"
-                  :class="{ 'is-hot': f.stage === '处理中' }"
-                >
-                  <i class="pipe-orb">
-                    <b class="num">{{ f.count }}</b>
-                  </i>
-                  <span>{{ f.stage }}</span>
+                <div v-else class="calm-state calm-state--soft">
+                  <strong>主题待汇聚</strong>
+                  <span>有话务数据后自动展示</span>
                 </div>
               </div>
             </div>
-          </section>
-        </div>
+          </PanelCard>
+        </aside>
 
-        <div class="col col-right">
-          <PanelCard title="部门交办对比" class="h-dept">
-            <div class="dept-chart">
-              <div v-for="d in deptRows" :key="d.name" class="dept-row" :class="{ 'is-late': d.overtime > 0 }">
-                <span class="dept-name">{{ d.name }}</span>
-                <span class="dept-track">
-                  <i :style="{ width: (d.assign / maxAssign) * 100 + '%' }" />
-                </span>
-                <b class="num">{{ d.assign }}</b>
-                <em :class="{ 'is-bad': d.overtime > 0 }">{{ rateText(d.ontimeRate) }}%</em>
+        <section class="hub">
+          <header class="hub-head">
+            <div class="hub-head__left">
+              <span class="hub-mark" aria-hidden="true" />
+              <h3>片区一张图</h3>
+              <span class="hub-head__line" aria-hidden="true" />
+            </div>
+            <p>
+              {{ activeDistrict.name }}
+              · 呼入 <b class="num">{{ activeDistrict.inbound }}</b>
+              · 办理 <b class="num">{{ activeDistrict.tickets }}</b>
+            </p>
+          </header>
+          <div class="hub-stage">
+            <DistrictScene
+              :districts="districts"
+              :active-id="activeDistrict.id"
+              @select="selectDistrict"
+            />
+          </div>
+          <div class="hub-flow">
+            <span class="hub-flow__label">在办流转</span>
+            <div class="pipe">
+              <i class="pipe-line" aria-hidden="true" />
+              <div
+                v-for="f in ticketFlow"
+                :key="f.stage"
+                class="pipe-node"
+                :class="{ 'is-hot': f.stage === '处理中' }"
+              >
+                <i class="pipe-orb">
+                  <b class="num">{{ f.count }}</b>
+                </i>
+                <span>{{ f.stage }}</span>
               </div>
             </div>
-          </PanelCard>
+          </div>
+        </section>
 
-          <PanelCard title="今日须盯" class="h-watch">
-            <div class="watch-list">
-              <div v-for="item in watchList" :key="item.id" class="watch-row is-danger">
-                <div class="watch-row__top">
-                  <span class="tag tag--danger">{{ item.tag }}</span>
-                  <b>{{ item.title }}</b>
-                  <span class="tag tag--plan">{{ item.status }}</span>
+        <aside class="side side--right">
+          <PanelCard title="处置态势" class="side-card">
+            <div class="side-body">
+              <div class="pulse">
+                <div class="pulse__item">
+                  <em>交办</em>
+                  <b class="num">{{ assignTotal }}</b>
                 </div>
-                <p>{{ item.meta }}</p>
+                <div class="pulse__item" :class="{ 'is-warn': overtimeTotal > 0 }">
+                  <em>超时</em>
+                  <b class="num">{{ overtimeTotal }}</b>
+                </div>
+                <div class="pulse__item" :class="{ 'is-danger': watchCount > 0 }">
+                  <em>须盯</em>
+                  <b class="num">{{ watchCount }}</b>
+                </div>
+              </div>
+
+              <div class="block block--mid">
+                <div class="block__head">
+                  <span>部门交办</span>
+                  <em v-if="deptRows.length">及时率</em>
+                </div>
+                <div v-if="deptRows.length" class="dept-chart">
+                  <div v-for="d in deptRows.slice(0, 7)" :key="d.name" class="dept-row" :class="{ 'is-late': d.overtime > 0 }">
+                    <span class="dept-name" :title="d.name">{{ d.name }}</span>
+                    <span class="dept-track">
+                      <i :style="{ width: Math.max((d.assign / maxAssign) * 100, d.assign ? 6 : 0) + '%' }" />
+                    </span>
+                    <b class="num">{{ d.assign }}</b>
+                    <em :class="{ 'is-bad': d.overtime > 0 }">{{ rateText(d.ontimeRate) }}%</em>
+                  </div>
+                </div>
+                <div v-else class="calm-state calm-state--soft">
+                  <strong>交办待产生</strong>
+                  <span>有交办后自动展示对比</span>
+                </div>
+              </div>
+
+              <div class="block block--grow">
+                <div class="block__head">
+                  <span>{{ watchList.length ? '今日须盯' : '在办动态' }}</span>
+                </div>
+                <div v-if="watchList.length" class="watch-list">
+                  <div v-for="item in watchList.slice(0, 4)" :key="item.id" class="watch-row is-danger">
+                    <div class="watch-row__top">
+                      <span class="tag tag--danger">{{ item.tag }}</span>
+                      <b>{{ item.title }}</b>
+                      <span class="tag tag--plan">{{ item.status }}</span>
+                    </div>
+                    <p>{{ item.meta }}</p>
+                  </div>
+                </div>
+                <div v-else-if="liveTickets.length" class="watch-list">
+                  <div v-for="item in liveTickets" :key="item.id" class="watch-row" :class="{ 'is-danger': item.urgent }">
+                    <div class="watch-row__top">
+                      <b>{{ item.title }}</b>
+                      <span class="tag tag--info">{{ item.status }}</span>
+                    </div>
+                    <p>{{ item.meta }}</p>
+                  </div>
+                </div>
+                <div v-else class="calm-state">
+                  <i />
+                  <strong>运行平稳</strong>
+                  <span>暂无紧急盯办事项</span>
+                </div>
               </div>
             </div>
           </PanelCard>
-        </div>
+        </aside>
       </div>
 
-      <div class="rail">
-        <div class="rail-block rail-block--sum">
-          <div class="rail-kicker">智能体总结<span>今日交接</span></div>
-          <p class="ai-sum">{{ aiSummary }}</p>
+      <section class="footer-rail">
+        <div class="rail-cell">
+          <div class="rail-cell__title">
+            <span class="hub-mark" />
+            <span>智能体总结</span>
+          </div>
+          <p v-if="aiSummary" class="ai-sum">{{ aiSummary }}</p>
+          <p v-else class="ai-sum ai-sum--muted">热线运行摘要将在此滚动展示</p>
         </div>
-        <div class="rail-block rail-block--ai">
-          <div class="rail-kicker">智能客服<span>上线后统计</span></div>
+        <div class="rail-cell rail-cell--ai">
+          <div class="rail-cell__title">
+            <span class="hub-mark" />
+            <span>智能客服</span>
+            <b class="num">接待 {{ aiRecv }} · 转人工率 {{ aiHandRate }}%</b>
+          </div>
           <div class="ai-visual">
-            <div class="ai-split" :style="{ '--finish': aiRecv ? (aiFinish / aiRecv) * 100 + '%' : '0%' }">
+            <div class="ai-split" :style="{ '--finish': finishPct + '%' }">
               <i class="is-finish" />
               <i class="is-hand" />
             </div>
             <div class="ai-legend">
               <span><i class="is-finish" />直接办结 {{ aiFinish }}</span>
               <span><i class="is-hand" />转人工 {{ aiHand }}</span>
-              <b class="num">接待 {{ aiRecv }} · 转人工率 {{ aiHandRate }}%</b>
             </div>
           </div>
         </div>
-        <div class="rail-block">
-          <div class="rail-kicker">再办与异常<span>日报</span></div>
+        <div class="rail-cell">
+          <div class="rail-cell__title">
+            <span class="hub-mark" />
+            <span>再办与异常</span>
+          </div>
           <div class="vbars">
-            <div v-for="x in exceptionChips" :key="x.label" class="vbar">
+            <div v-for="x in exceptionBars" :key="x.label" class="vbar">
               <b class="num">{{ x.value }}</b>
               <span class="vbar__track">
-                <i :style="{ height: (x.value / maxException) * 100 + '%' }" />
+                <i :style="{ height: Math.max((Number(x.value) / maxException) * 100, Number(x.value) ? 8 : 3) + '%' }" />
               </span>
               <em>{{ x.label }}</em>
             </div>
           </div>
         </div>
-      </div>
+      </section>
     </main>
   </div>
 </template>
@@ -332,29 +424,30 @@ onBeforeUnmount(() => {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 18%;
-  left: -20%;
+  width: 16%;
+  left: -18%;
   z-index: 4;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(160, 230, 255, 0.09), transparent);
-  animation: sweep 7.5s ease-in-out infinite;
+  background: linear-gradient(90deg, transparent, rgba(160, 230, 255, 0.08), transparent);
+  animation: sweep 8s ease-in-out infinite;
 }
 
 @keyframes sweep {
   0% { transform: translateX(0); }
-  100% { transform: translateX(680%); }
+  100% { transform: translateX(700%); }
 }
 
 .situation-main {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) 104px;
-  gap: 12px;
-  padding: 10px 16px 12px;
+  grid-template-rows: auto minmax(0, 1fr) minmax(88px, 118px);
+  gap: clamp(8px, 1.2vh, 12px);
+  padding: 8px 16px 12px;
   overflow: hidden;
 }
 
+/* —— KPI —— */
 .kpi-row {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -363,14 +456,11 @@ onBeforeUnmount(() => {
 
 .kpi {
   position: relative;
-  padding: 12px 16px 11px;
-  border: 1px solid rgba(120, 214, 255, 0.42);
+  padding: 10px 14px 9px;
+  border: 1px solid rgba(120, 200, 240, 0.28);
   background:
-    linear-gradient(180deg, rgba(22, 78, 124, 0.55), rgba(4, 18, 38, 0.72));
-  box-shadow:
-    0 0 18px rgba(40, 150, 220, 0.2),
-    inset 0 0 22px rgba(40, 140, 210, 0.12),
-    inset 0 1px 0 rgba(190, 240, 255, 0.35);
+    linear-gradient(165deg, rgba(24, 78, 122, 0.5), rgba(5, 18, 36, 0.7));
+  box-shadow: inset 0 1px 0 rgba(190, 240, 255, 0.22);
   overflow: hidden;
 }
 
@@ -378,19 +468,20 @@ onBeforeUnmount(() => {
   content: '';
   position: absolute;
   left: 0;
-  top: 0;
-  bottom: 0;
+  top: 18%;
+  bottom: 18%;
   width: 2px;
-  background: linear-gradient(180deg, #9adfff, rgba(62, 200, 255, 0.2));
+  border-radius: 1px;
+  background: linear-gradient(180deg, #9adfff, rgba(62, 200, 255, 0.15));
 }
 
 .kpi--warn::before { background: var(--warn); }
 .kpi--ok::before { background: var(--ok); }
 
 .kpi__label {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--muted);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
 }
 
 .kpi__value {
@@ -401,16 +492,14 @@ onBeforeUnmount(() => {
 }
 
 .kpi__num {
-  font-size: 34px;
+  font-size: 30px;
   font-weight: 700;
   line-height: 1.05;
-  letter-spacing: 0.02em;
   color: #ffffff;
+  text-shadow: 0 0 16px rgba(120, 220, 255, 0.28);
 }
 
-.kpi--warn .kpi__num {
-  color: #ffe9b0;
-}
+.kpi--warn .kpi__num { color: #ffe9b0; }
 
 .kpi__unit {
   font-size: 12px;
@@ -418,101 +507,100 @@ onBeforeUnmount(() => {
 }
 
 .kpi__delta {
-  margin-top: 2px;
-  font-size: 12px;
+  margin-top: 1px;
+  font-size: 11px;
   color: var(--accent-2);
 }
 
 .kpi--warn .kpi__delta { color: var(--warn); }
 
-.body-grid {
+/* —— Stage：左 / 中 / 右 —— */
+.stage {
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.4fr) minmax(0, 0.96fr);
+  grid-template-columns: minmax(280px, 0.88fr) minmax(0, 1.55fr) minmax(280px, 0.92fr);
   gap: 12px;
   overflow: hidden;
 }
 
-.col {
+.side {
   min-width: 0;
   min-height: 0;
   height: 100%;
-  display: grid;
-  gap: 12px;
-  overflow: hidden;
 }
 
-/* 比例分配，避免固定 px 在缩放时一边空一边挤 */
-.col-left { grid-template-rows: minmax(0, 1.08fr) minmax(0, 1fr); }
-.col-mid { grid-template-rows: minmax(0, 1fr); }
-.col-right { grid-template-rows: minmax(0, 1.2fr) minmax(0, 0.9fr); }
-
-.col-left :deep(.panel-card),
-.col-right :deep(.panel-card) {
-  border-color: rgba(110, 180, 214, 0.2);
-  background: linear-gradient(180deg, rgba(8, 32, 54, 0.46), rgba(3, 12, 24, 0.62));
-  box-shadow: inset 0 1px 0 rgba(180, 220, 240, 0.08);
-}
-
-.col-left :deep(.panel-card__text),
-.col-right :deep(.panel-card__text) {
-  font-size: 14px;
-  letter-spacing: 0.1em;
-  color: #b7d7ea;
-}
-
-.h-flex,
-.h-category,
-.h-flow,
-.h-dept,
-.h-watch {
-  min-height: 0;
+.side-card {
   height: 100%;
 }
 
-.h-category :deep(.panel-card__body) {
+.side :deep(.panel-card) {
+  height: 100%;
+  border-color: rgba(110, 180, 214, 0.22);
+  background:
+    linear-gradient(180deg, rgba(10, 36, 60, 0.55), rgba(3, 12, 24, 0.72));
+}
+
+.side :deep(.panel-card__head) {
+  flex-shrink: 0;
+}
+
+.side :deep(.panel-card__body) {
   display: flex;
   flex-direction: column;
+  flex: 1 1 0;
   min-height: 0;
+  padding: 8px 12px 12px;
   overflow: hidden;
 }
 
-.h-flex :deep(.panel-card__body),
-.h-dept :deep(.panel-card__body),
-.h-watch :deep(.panel-card__body) {
-  overflow: auto;
-}
-
-.col-left .h-flex :deep(.panel-card__body) {
+.side-body {
+  flex: 1 1 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.2vh, 10px);
   overflow: hidden;
 }
 
-.col-left .h-flex :deep(.panel-card__body),
-.col-right .h-dept :deep(.panel-card__body),
-.col-right .h-watch :deep(.panel-card__body) {
+/* 上半区按面板高度占比伸缩，缩小窗口时跟着压，不顶死下方 */
+.side-top {
+  flex: 0 1 42%;
+  max-height: 46%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  gap: clamp(6px, 1vh, 8px);
+  overflow: hidden;
 }
 
-.channel-box {
+.traffic {
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
-  flex: 1;
-  min-height: 0;
+  gap: clamp(8px, 1.2vw, 12px);
+  overflow: hidden;
 }
 
-.channel-pie {
-  width: clamp(88px, 28%, 118px);
-  height: auto;
+.traffic__ring {
+  height: 100%;
+  max-height: 108px;
+  width: auto;
   aspect-ratio: 1;
-  flex-shrink: 0;
+  max-width: 42%;
+  flex: 0 1 auto;
+}
+
+.traffic__ring svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .pie-main {
   fill: #e8f6ff;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 700;
   font-family: var(--font-num);
 }
@@ -522,88 +610,125 @@ onBeforeUnmount(() => {
   font-size: 9px;
 }
 
-.channel-legend {
+.traffic__legend {
   list-style: none;
   margin: 0;
   padding: 0;
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-}
-
-.channel-legend li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-
-.channel-legend i {
-  width: 8px;
-  height: 8px;
-  flex-shrink: 0;
-}
-
-.channel-legend span {
-  flex: 1;
-  color: var(--muted);
-}
-
-.mini-cols {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  align-items: end;
-  gap: 8px;
-  flex: 0 0 auto;
-  height: clamp(52px, 22%, 72px);
-  margin-top: 10px;
-}
-
-.mini-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  height: 100%;
-  gap: 3px;
-}
-
-.mini-col i {
-  display: block;
-  width: 14px;
-  min-height: 4px;
-  border-radius: 2px 2px 0 0;
-  background: linear-gradient(180deg, #9af2ff, rgba(62, 200, 255, 0.2));
-  box-shadow: 0 0 8px rgba(90, 210, 255, 0.45);
-}
-
-.mini-col b { font-size: 12px; line-height: 1; }
-.mini-col em { font-style: normal; font-size: 11px; color: var(--muted); }
-
-.marquee {
-  height: 100%;
+  justify-content: center;
+  gap: clamp(3px, 0.7vh, 6px);
   overflow: hidden;
 }
 
-.marquee-track {
-  animation: themeRoll 22s linear infinite;
+.traffic__legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(11px, 1.05vh, 12px);
+  line-height: 1.2;
 }
 
-.marquee:hover .marquee-track {
-  animation-play-state: paused;
+.traffic__legend i {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 1px;
 }
 
-.intent-list {
+.traffic__legend span {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.traffic__legend b {
+  color: #e8f6ff;
+  font-size: inherit;
+}
+
+.metric-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: clamp(4px, 0.8vh, 7px) 6px;
+  border: 1px solid rgba(80, 180, 230, 0.12);
+  background: rgba(4, 18, 34, 0.45);
+}
+
+.metric-strip__item {
+  text-align: center;
+  min-width: 0;
+}
+
+.metric-strip__item b {
+  display: block;
+  font-size: clamp(13px, 1.6vh, 16px);
+  line-height: 1.1;
+  color: #ffffff;
+}
+
+.metric-strip__item em {
+  display: block;
+  margin-top: 1px;
+  font-style: normal;
+  font-size: clamp(10px, 1.1vh, 11px);
+  color: var(--muted);
+}
+
+.block {
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-bottom: 10px;
+  gap: 6px;
+  overflow: hidden;
 }
 
-@keyframes themeRoll {
-  from { transform: translateY(0); }
-  to { transform: translateY(-50%); }
+.block--mid {
+  flex: 1.05 1 0;
+  min-height: 0;
+}
+
+.block--grow {
+  flex: 1.25 1 0;
+  min-height: 0;
+}
+
+.block__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding-left: 8px;
+  border-left: 2px solid rgba(90, 210, 255, 0.55);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #9ec8de;
+}
+
+.block__head em {
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.intent-list,
+.dept-chart,
+.watch-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .intent-row {
@@ -623,23 +748,28 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
+.intent-rank[data-top='true'] {
+  color: #1a2a38;
+  background: linear-gradient(135deg, #f0d7a2, #c9a15b);
+}
+
 .intent-main { flex: 1; min-width: 0; }
 
 .intent-main__top {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--muted);
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .intent-main__top b { color: var(--text); }
 
 .intent-bar {
   display: block;
-  height: 8px;
-  border-radius: 4px;
+  height: 6px;
+  border-radius: 3px;
   background: rgba(80, 180, 230, 0.12);
   overflow: hidden;
 }
@@ -647,257 +777,49 @@ onBeforeUnmount(() => {
 .intent-bar b {
   display: block;
   height: 100%;
-  border-radius: 4px;
+  border-radius: 3px;
   background: linear-gradient(90deg, #3ec8ff, #5eead4);
-  box-shadow: 0 0 8px rgba(94, 234, 212, 0.65);
 }
 
-.hub {
-  min-height: 0;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  overflow: hidden;
-  border: 1px solid rgba(120, 180, 220, 0.28);
-  background:
-    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(18, 64, 104, 0.45), transparent 68%),
-    linear-gradient(180deg, rgba(5, 18, 34, 0.55), rgba(2, 10, 22, 0.92));
-}
-
-.hub-head {
-  position: relative;
-  z-index: 4;
-  flex-shrink: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px 8px;
-}
-
-.hub-head__left {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  min-width: 0;
-}
-
-.hub-head h3 {
-  margin: 0;
-  font-size: 16px;
-  letter-spacing: 0.16em;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.hub-hint {
-  font-size: 12px;
-  color: var(--muted);
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-
-.hub-head p {
-  margin: 0;
-  font-size: 13px;
-  color: #e8d5a8;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-
-.hub-stage {
-  position: relative;
-  flex: 1;
-  min-height: 180px;
-  padding: 4px 10px 6px;
-  display: flex;
-}
-
-.hub-stage .district-scene {
-  flex: 1;
-  min-height: 0;
-}
-
-.hub-flow {
-  position: relative;
-  z-index: 4;
-  flex-shrink: 0;
+.pulse {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 8px 12px 10px;
-  border-top: 1px solid rgba(120, 180, 220, 0.16);
-  background: rgba(3, 12, 24, 0.72);
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(6px, 0.8vh, 8px);
+  flex: 0 0 auto;
 }
 
-.hub-flow__label {
-  writing-mode: vertical-rl;
-  letter-spacing: 0.2em;
-  font-size: 12px;
+.pulse__item {
+  padding: clamp(5px, 0.9vh, 8px) 6px;
+  text-align: center;
+  border: 1px solid rgba(80, 180, 230, 0.14);
+  background: rgba(4, 18, 34, 0.5);
+}
+
+.pulse__item em {
+  display: block;
+  font-style: normal;
+  font-size: clamp(10px, 1.1vh, 11px);
   color: var(--muted);
+  letter-spacing: 0.08em;
 }
 
-.hub-flow .pipe { height: 56px; }
-
-.dist-legend {
-  display: flex;
-  gap: 14px;
-  margin-bottom: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.dist-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.dist-legend i { width: 14px; height: 6px; border-radius: 3px; }
-.dist-legend .is-in { background: #3ec8ff; }
-.dist-legend .is-tk { background: #f0b429; }
-
-.dist-chart {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.dist-row {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-}
-
-.dist-name { font-size: 13px; color: #d7ecf8; }
-.dist-row.is-peak .dist-name { color: var(--warn); }
-.dist-row.is-active .dist-name { color: #ffffff; }
-
-.dist-tracks {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-right: 28px;
-}
-
-.dist-tracks i {
-  display: flex;
-  align-items: center;
-  height: 8px;
-  min-width: 18px;
-  border-radius: 4px;
-  position: relative;
-}
-
-.dist-tracks .is-in {
-  background: linear-gradient(90deg, rgba(62, 200, 255, 0.25), #7ae7ff);
-  box-shadow: 0 0 8px rgba(80, 210, 255, 0.45);
-}
-
-.dist-tracks .is-tk {
-  background: linear-gradient(90deg, rgba(240, 180, 41, 0.25), #f0b429);
-}
-
-.dist-tracks b {
-  position: absolute;
-  right: -2px;
-  transform: translateX(100%);
-  padding-left: 4px;
-  font-size: 11px;
-  color: #d7ecf8;
-}
-
-.pipe {
-  position: relative;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 6px;
-}
-
-.pipe-line {
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  top: 36%;
-  height: 1px;
-  background: rgba(160, 190, 210, 0.35);
-}
-
-.pipe-node {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-
-.pipe-orb {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 1px solid rgba(170, 210, 235, 0.4);
-  background: rgba(8, 24, 42, 0.95);
+.pulse__item b {
+  display: block;
+  margin-top: 2px;
+  font-size: clamp(16px, 2.2vh, 22px);
+  line-height: 1.1;
   color: #ffffff;
 }
 
-.pipe-orb b {
-  font-size: 12px;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.pipe-node span {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.pipe-node.is-hot .pipe-orb {
-  border-color: #ffffff;
-  border-width: 2px;
-  background: rgba(20, 52, 80, 0.98);
-}
-
-.pipe-node.is-hot span {
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.dept-chart {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 6px;
-}
+.pulse__item.is-warn b { color: #ffe9b0; }
+.pulse__item.is-danger b { color: #ffb0ba; }
 
 .dept-row {
-  flex: 1 1 0;
-  min-height: 22px;
-  max-height: 36px;
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr) 22px 42px;
+  grid-template-columns: 78px minmax(0, 1fr) 22px 40px;
   align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: none;
+  gap: 6px;
+  min-height: 22px;
 }
 
 .dept-name {
@@ -909,7 +831,7 @@ onBeforeUnmount(() => {
 }
 
 .dept-track {
-  height: 8px;
+  height: 7px;
   border-radius: 4px;
   background: rgba(80, 180, 230, 0.12);
   overflow: hidden;
@@ -920,116 +842,36 @@ onBeforeUnmount(() => {
   height: 100%;
   border-radius: 4px;
   background: linear-gradient(90deg, #1a6f9c, #7ae7ff);
-  box-shadow: 0 0 8px rgba(90, 210, 255, 0.4);
 }
 
 .dept-row.is-late .dept-track i {
   background: linear-gradient(90deg, #8a4a12, #f0b429);
-  box-shadow: 0 0 8px rgba(240, 180, 41, 0.45);
 }
 
-.dept-row > b { font-size: 12px; text-align: right; }
-.dept-row > em { font-style: normal; font-size: 12px; color: var(--accent-2); text-align: right; }
-
-.ai-visual { flex: 1; min-width: 0; }
-.ai-split {
-  display: flex;
-  height: 16px;
-  border-radius: 8px;
-  overflow: hidden;
-  background: rgba(4, 16, 32, 0.45);
-}
-.ai-split .is-finish {
-  width: var(--finish);
-  background: linear-gradient(90deg, #1a8f86, #5eead4);
-  box-shadow: 0 0 10px rgba(94, 234, 212, 0.45);
-}
-.ai-split .is-hand { flex: 1; background: linear-gradient(90deg, #f0b429, #ff8a4c); }
-.ai-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  margin-top: 8px;
+.dept-row > b {
   font-size: 12px;
-  color: var(--muted);
-}
-.ai-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.ai-legend i { width: 10px; height: 10px; border-radius: 2px; }
-.ai-legend .is-finish { background: #5eead4; }
-.ai-legend .is-hand { background: #f0b429; }
-.ai-legend b { color: #ffffff; }
-
-.vbars {
-  flex: 1;
-  min-width: 0;
-  height: 86px;
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
+  text-align: right;
 }
 
-.vbar {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 3px;
-}
-
-.vbar b { font-size: 12px; line-height: 1; }
-.vbar__track {
-  width: 16px;
-  flex: 1;
-  min-height: 28px;
-  display: flex;
-  align-items: flex-end;
-  background: rgba(80, 180, 230, 0.08);
-  border-radius: 3px;
-}
-.vbar__track i {
-  display: block;
-  width: 100%;
-  min-height: 4px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #ffb15a, rgba(255, 107, 122, 0.35));
-  box-shadow: 0 0 8px rgba(255, 150, 80, 0.4);
-}
-.vbar em {
+.dept-row > em {
   font-style: normal;
-  font-size: 11px;
-  color: var(--muted);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.watch-list {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  font-size: 12px;
+  color: var(--accent-2);
+  text-align: right;
 }
 
 .is-bad { color: var(--danger) !important; }
 
 .watch-row {
-  flex: 1 1 0;
-  min-height: 52px;
-  padding: 8px 10px;
-  margin: 0;
+  padding: 7px 9px;
   border: 1px solid rgba(80, 180, 230, 0.14);
   border-left-width: 2px;
   background: rgba(4, 16, 32, 0.35);
 }
 
 .watch-row.is-danger {
-  border-color: rgba(255, 107, 122, 0.45);
-  background: rgba(70, 16, 26, 0.32);
+  border-color: rgba(255, 107, 122, 0.4);
+  background: rgba(70, 16, 26, 0.28);
 }
 
 .watch-row__top {
@@ -1041,7 +883,7 @@ onBeforeUnmount(() => {
 .watch-row b {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1049,98 +891,405 @@ onBeforeUnmount(() => {
 
 .watch-row p {
   margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.calm-state {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--muted);
+  overflow: hidden;
+}
+
+.calm-state i {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  border: 1px solid rgba(61, 220, 151, 0.35);
+  background:
+    radial-gradient(circle at 40% 35%, rgba(160, 255, 210, 0.35), transparent 45%),
+    rgba(16, 70, 52, 0.45);
+  box-shadow: 0 0 14px rgba(61, 220, 151, 0.18);
+}
+
+.calm-state strong {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #c8e8d8;
+}
+
+.calm-state span {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.calm-state--soft strong {
+  color: #9ec8de;
+}
+
+.calm-state--soft span {
+  opacity: 0.85;
+}
+
+/* —— Hub —— */
+.hub {
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(90, 160, 200, 0.28);
+  background:
+    radial-gradient(ellipse 70% 52% at 50% 52%, rgba(18, 70, 110, 0.28), transparent 72%),
+    radial-gradient(ellipse 40% 24% at 50% 0%, rgba(50, 120, 170, 0.1), transparent 70%),
+    linear-gradient(165deg, rgba(10, 36, 62, 0.88) 0%, rgba(5, 18, 36, 0.78) 48%, rgba(2, 10, 22, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(160, 210, 240, 0.12),
+    inset 0 0 24px rgba(12, 50, 90, 0.22);
+}
+
+.hub::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 1px;
+  z-index: 5;
+  background: linear-gradient(90deg, transparent, rgba(140, 210, 240, 0.45), transparent);
+}
+
+.hub-head {
+  position: relative;
+  z-index: 4;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px 8px;
+}
+
+.hub-head__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hub-mark {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 1px;
+  background: linear-gradient(135deg, #f0d7a2, #c9a15b);
+  box-shadow: 0 0 8px rgba(228, 194, 122, 0.45);
+  transform: rotate(45deg);
+}
+
+.hub-head h3 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  font-weight: 600;
+  color: #f5f9fc;
+  white-space: nowrap;
+}
+
+.hub-head__line {
+  flex: 1;
+  height: 1px;
+  min-width: 24px;
+  background: linear-gradient(90deg, rgba(62, 200, 255, 0.4), transparent 90%);
+}
+
+.hub-head p {
+  margin: 0;
+  font-size: 12px;
+  color: #d8c08a;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hub-head p b {
+  color: #ffe9b0;
+  font-weight: 700;
+}
+
+.hub-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.hub-stage .district-scene {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hub-flow {
+  position: relative;
+  z-index: 4;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid rgba(120, 200, 240, 0.26);
+  background: linear-gradient(180deg, rgba(12, 48, 78, 0.55), rgba(4, 16, 32, 0.82));
+}
+
+.hub-flow__label {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.2em;
   font-size: 12px;
   color: var(--muted);
 }
 
-.rail {
+.pipe {
+  position: relative;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.pipe-line {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 34%;
+  height: 1px;
+  background: rgba(160, 190, 210, 0.35);
+}
+
+.pipe-node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pipe-orb {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(170, 210, 235, 0.4);
+  background: rgba(8, 24, 42, 0.95);
+}
+
+.pipe-orb b {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.pipe-node span {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pipe-node.is-hot .pipe-orb {
+  border-color: #ffffff;
+  border-width: 2px;
+  background: rgba(20, 52, 80, 0.98);
+  box-shadow: 0 0 12px rgba(120, 220, 255, 0.35);
+}
+
+.pipe-node.is-hot span {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* —— Footer rail：一条整带 —— */
+.footer-rail {
   min-height: 0;
   display: grid;
-  grid-template-columns: 1.15fr 0.9fr 1fr;
-  gap: 12px;
+  grid-template-columns: 1.2fr 1fr 0.95fr;
+  gap: 0;
+  border: 1px solid rgba(110, 180, 214, 0.24);
+  background:
+    linear-gradient(180deg, rgba(10, 36, 60, 0.55), rgba(3, 12, 24, 0.72));
+  box-shadow: inset 0 1px 0 rgba(180, 220, 240, 0.1);
+  overflow: hidden;
+}
+
+.rail-cell {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px 12px;
+}
+
+.rail-cell + .rail-cell {
+  border-left: 1px solid rgba(90, 170, 210, 0.16);
+}
+
+.rail-cell__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #e8f2f8;
+}
+
+.rail-cell__title b {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--muted);
 }
 
 .ai-sum {
   margin: 0;
+  flex: 1;
+  min-height: 0;
   color: #d7f3ff;
   font-size: 13px;
   line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.rail-block {
+.ai-sum--muted {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.ai-visual {
+  flex: 1;
   min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 0 16px;
-  border: 1px solid rgba(120, 190, 220, 0.2);
-  background: linear-gradient(90deg, rgba(10, 40, 68, 0.72), rgba(4, 16, 32, 0.5));
-  box-shadow: inset 0 1px 0 rgba(214, 236, 255, 0.1);
-}
-
-.rail-block--ai {
-  border-color: rgba(94, 234, 212, 0.45);
-  box-shadow: inset 0 0 24px rgba(94, 234, 212, 0.06), inset 0 1px 0 rgba(214, 236, 255, 0.1);
-}
-
-.rail-kicker {
-  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 14px;
-  letter-spacing: 0.08em;
-  color: #d7f3ff;
+  justify-content: center;
 }
 
-.rail-kicker span {
-  font-size: 11px;
-  letter-spacing: 0;
-  color: var(--muted);
-}
-
-.rail-metrics,
-.chip-row {
-  flex: 1;
-  min-width: 0;
+.ai-split {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: rgba(4, 16, 32, 0.45);
 }
 
-.rail-metric,
-.chip {
+.ai-split .is-finish {
+  width: var(--finish);
+  background: linear-gradient(90deg, #1a8f86, #5eead4);
+  box-shadow: 0 0 10px rgba(94, 234, 212, 0.4);
+}
+
+.ai-split .is-hand {
   flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
-  background: rgba(4, 16, 32, 0.4);
-  border: 1px solid rgba(80, 180, 230, 0.1);
+  background: linear-gradient(90deg, #f0b429, #ff8a4c);
 }
 
-.rail-metric em,
-.chip em {
-  display: block;
-  font-style: normal;
+.ai-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 8px;
   font-size: 12px;
   color: var(--muted);
-  white-space: nowrap;
+}
+
+.ai-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.ai-legend .is-finish { background: #5eead4; }
+.ai-legend .is-hand { background: #f0b429; }
+
+.vbars {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.vbar {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  max-height: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.vbar b {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.vbar__track {
+  width: 14px;
+  flex: 1;
+  min-height: 20px;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(80, 180, 230, 0.08);
+  border-radius: 3px;
+}
+
+.vbar__track i {
+  display: block;
+  width: 100%;
+  min-height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #ffb15a, rgba(255, 107, 122, 0.35));
+}
+
+.vbar em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-.rail-metric b,
-.chip b {
-  display: block;
-  margin-top: 2px;
-  font-size: 18px;
-}
-
-.rail-metric small {
-  margin-left: 2px;
-  font-size: 11px;
-  color: var(--accent);
-  font-weight: 400;
-}
-
-.chip.is-bad b { color: #ffd0a8; }
 </style>

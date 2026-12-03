@@ -16,49 +16,65 @@
           >
             {{ item.label }}
           </button>
-          <span v-if="canViewAiDrafts" class="kind-switch__divider" />
-          <button
-            v-if="canViewAiDrafts"
-            type="button"
-            role="tab"
-            class="kind-switch__item kind-switch__item--ai"
-            :class="{ 'is-active': activeTab === 'aiDrafts' }"
-            :aria-selected="activeTab === 'aiDrafts'"
-            :title="kindHints.aiDrafts"
-            @click="handleMainTabChange('aiDrafts')"
-          >
-           智能体草稿审核
-          </button>
+          <template v-if="canViewAiDrafts">
+            <span class="kind-switch__divider" aria-hidden="true" />
+            <button
+              type="button"
+              role="tab"
+              class="kind-switch__item kind-switch__item--ai"
+              :class="{ 'is-active': activeTab === 'aiDrafts' }"
+              :aria-selected="activeTab === 'aiDrafts'"
+              :title="kindHints.aiDrafts"
+              @click="handleMainTabChange('aiDrafts')"
+            >
+              智能体草稿
+            </button>
+          </template>
         </div>
-        <span v-if="showTicketList" class="filter-hint">{{ kindHint }}</span>
+        <el-tooltip v-if="showTicketList" :content="kindHint" placement="bottom-end">
+          <button type="button" class="filter-hint-btn" aria-label="说明">说明</button>
+        </el-tooltip>
       </div>
 
       <el-form
         v-if="showTicketList"
         :model="query"
-        inline
         size="small"
+        label-width="72px"
         class="ticket-query-form"
       >
         <el-form-item label="工单编号">
-          <el-input v-model="query.ticketNo" clearable style="width: 150px" @keyup.enter="load" />
+          <el-input v-model="query.ticketNo" clearable @keyup.enter="load" />
         </el-form-item>
         <el-form-item label="来电号码">
-          <el-input v-model="query.callerNumber" clearable style="width: 140px" @keyup.enter="load" />
+          <el-input v-model="query.callerNumber" clearable @keyup.enter="load" />
         </el-form-item>
         <el-form-item label="状态">
-          <el-select v-model="query.ticketStatus" clearable style="width: 110px">
+          <el-select v-model="query.ticketStatus" clearable>
             <el-option label="待处理" value="OPEN" /><el-option label="处理中" value="PROCESSING" />
             <el-option label="已办结" value="RESOLVED" /><el-option label="已关闭" value="CLOSED" />
           </el-select>
         </el-form-item>
         <el-form-item label="紧急程度">
-          <el-select v-model="query.urgencyCode" clearable placeholder="全部" style="width: 110px">
+          <el-select v-model="query.urgencyCode" clearable placeholder="全部">
             <el-option v-for="level in urgencyLevels" :key="String(level.id)" :label="level.levelName" :value="level.levelCode" />
           </el-select>
         </el-form-item>
+        <el-form-item label="创建时间">
+          <el-date-picker
+            v-model="createTimeRange"
+            type="daterange"
+            unlink-panels
+            clearable
+            range-separator="-"
+            start-placeholder="开始"
+            end-placeholder="结束"
+            value-format="YYYY-MM-DD"
+            class="query-date-range"
+          />
+        </el-form-item>
         <el-form-item label="字段模板">
-          <el-select v-model="query.templateId" clearable filterable placeholder="可选" style="width: 150px" @change="handleTemplateChange">
+          <el-select v-model="query.templateId" clearable filterable placeholder="可选" @change="handleTemplateChange">
             <el-option v-for="template in ticketTemplates" :key="template.id" :label="template.templateName" :value="template.id" />
           </el-select>
         </el-form-item>
@@ -86,29 +102,44 @@
       </div>
       <div ref="tableWrapRef" class="table-wrap">
       <el-table
-        v-loading="loading"
+        v-loading="loading && !rows.length"
+        element-loading-text="加载中"
         :data="rows"
         size="small"
         class="ticket-table"
+        :class="{ 'is-refreshing': loading && rows.length }"
         :height="tableHeight"
         :row-class-name="ticketRowClass"
-        :row-style="ticketRowStyle"
       >
-        <el-table-column label="工单编号" min-width="190">
+        <el-table-column label="工单编号" min-width="190" fixed="left">
           <template #default="{ row }"
             ><el-button link type="primary" @click="showDetail(row)">{{ row.ticketNo }}</el-button></template
           >
         </el-table-column>
-        <el-table-column v-if="activeTab === 'ALL'" label="工单类型" width="110" align="center">
+        <el-table-column label="当前节点" width="100" align="center" fixed="left">
           <template #default="{ row }">
-            <el-tag size="small" :type="ticketKindTagType(row.ticketKind)" effect="plain">{{ ticketKindLabel(row.ticketKind) }}</el-tag>
+            <el-tag
+              v-if="showDispatchNode && isFormalTicket(row)"
+              size="small"
+              effect="light"
+              :type="dispatchStatusTagType(dispatchStatusOf(row))"
+              :title="nodeTitleOf(row)"
+            >
+              {{ dispatchStatusOf(row) }}
+            </el-tag>
+            <span v-else class="text-muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="activeTab === 'ALL'" label="工单类型" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="ticketKindTagType(row.ticketKind)" effect="light">{{ ticketKindLabel(row.ticketKind) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="紧急程度" width="110" align="center">
           <template #default="{ row }">
             <el-dropdown v-if="canChangeUrgency" trigger="click" @command="(levelId) => changeUrgency(row, levelId)">
               <span class="urgency-trigger">
-                <el-tag effect="plain" size="small" :style="urgencyTagStyle(row)">{{ row.urgencyName || '普通' }}</el-tag>
+                <el-tag effect="light" size="small" :style="urgencyTagStyle(row)">{{ row.urgencyName || '普通' }}</el-tag>
               </span>
               <template #dropdown>
                 <el-dropdown-menu>
@@ -118,24 +149,20 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-            <el-tag v-else effect="plain" size="small" :style="urgencyTagStyle(row)">{{ row.urgencyName || '普通' }}</el-tag>
+            <el-tag v-else effect="light" size="small" :style="urgencyTagStyle(row)">{{ row.urgencyName || '普通' }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
-            <el-tag size="small" effect="plain" :type="ticketStatusTagType(row.ticketStatus)">{{ ticketStatusLabel(row.ticketStatus) }}</el-tag>
+            <el-tag size="small" effect="light" :type="ticketStatusTagType(row.ticketStatus)">{{ ticketStatusLabel(row.ticketStatus) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column v-if="activeTab === 'formal' || activeTab === 'ALL'" label="办理环节" width="100" align="center">
+        <el-table-column label="回访方式" width="88" align="center" show-overflow-tooltip>
+          <template #default="{ row }">{{ visitModeLabel(row.visitMode) }}</template>
+        </el-table-column>
+        <el-table-column label="回访状态" width="96" align="center">
           <template #default="{ row }">
-            <el-tag
-              v-if="isFormalTicket(row)"
-              size="small"
-              effect="light"
-              round
-              :type="dispatchStatusTagType(dispatchStatusOf(row))"
-            >{{ dispatchStatusOf(row) }}</el-tag>
-            <span v-else class="text-muted">—</span>
+            <el-tag size="small" effect="light" :type="visitStatusTagType(row.visitStatus)">{{ visitStatusLabel(row.visitStatus) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="业务类型" min-width="100" show-overflow-tooltip>
@@ -196,7 +223,8 @@ import FileSaver from 'file-saver';
 import TicketUrgencyManager from './TicketUrgencyManager.vue';
 import TicketRoutingDrawer from './TicketRoutingDrawer.vue';
 import { checkPermi } from '@/utils/permission';
-import { ticketKindLabel } from '@/utils/callcenter/ticketLabels';
+import { WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
+import { ticketKindLabel, visitModeLabel, visitStatusLabel, visitStatusTagType } from '@/utils/callcenter/ticketLabels';
 
 const route = useRoute();
 const router = useRouter();
@@ -209,6 +237,14 @@ const canChangeUrgency = checkPermi(['callcenter:ticket:update-urgency']);
 const canManageRouting = checkPermi(['callcenter:ticket-routing:manage']);
 const routingDrawer = ref<InstanceType<typeof TicketRoutingDrawer>>();
 const query = reactive<TicketQuery>({ pageNum: 1, pageSize: 20, ticketKind: 'formal' });
+/** 创建时间区间（日期）；查询时展开为起止时分秒 */
+const createTimeRange = ref<[string, string] | undefined>();
+const syncCreateTimeRange = () => {
+  const range = createTimeRange.value;
+  query.createTimeBegin = range?.[0] ? `${range[0]} 00:00:00` : undefined;
+  query.createTimeEnd = range?.[1] ? `${range[1]} 23:59:59` : undefined;
+};
+watch(createTimeRange, syncCreateTimeRange);
 const pageRef = ref<HTMLElement>();
 const filterRef = ref<{ $el?: HTMLElement } | HTMLElement>();
 const toolbarRef = ref<HTMLElement>();
@@ -216,12 +252,17 @@ const tableWrapRef = ref<HTMLElement>();
 const pagerRef = ref<HTMLElement>();
 const tableHeight = ref(360);
 let tableWrapObserver: ResizeObserver | undefined;
+let heightRaf = 0;
+let loadSeq = 0;
 const updateTableHeight = () => {
-  nextTick(() => {
+  if (heightRaf) cancelAnimationFrame(heightRaf);
+  heightRaf = requestAnimationFrame(() => {
+    heightRaf = 0;
     const wrap = tableWrapRef.value;
     if (!wrap) return;
     // 表格只吃 table-wrap 的高度，分页在下方独立占位，不会被挤没
-    tableHeight.value = Math.max(200, wrap.clientHeight);
+    const next = Math.max(200, wrap.clientHeight);
+    if (next !== tableHeight.value) tableHeight.value = next;
   });
 };
 const bindTableWrapObserver = () => {
@@ -238,14 +279,13 @@ const listVisibleTicketFields = computed(() =>
     .filter((field) => field.enabled !== false && field.listVisible)
     .sort((first, second) => (first.sortOrder || 0) - (second.sortOrder || 0))
 );
-/** formal | simple | feedback | ALL | aiDrafts */
+/** formal | simple | ALL | aiDrafts（信息反馈已并入简易） */
 const activeTab = ref('formal');
 const showTicketList = computed(() => activeTab.value !== 'aiDrafts');
 const canViewAiDrafts = checkPermi(['callcenter:ai-ticket-draft:list']);
 const kindTabs = [
   { name: 'formal', label: '正式工单' },
   { name: 'simple', label: '简易工单' },
-  { name: 'feedback', label: '信息反馈' },
   { name: 'ALL', label: '全部工单' }
 ] as const;
 const currentKindLabel = computed(() => {
@@ -254,45 +294,88 @@ const currentKindLabel = computed(() => {
 });
 const kindHints: Record<string, string> = {
   formal: '正式工单处理与查询；建单请在来电弹屏完成',
-  simple: '简易办结记录查询；建单请在来电弹屏完成',
-  feedback: '信息反馈记录查询；建单请在来电弹屏完成',
+  simple: '简易办结（含原信息反馈）查询；建单请在来电弹屏完成',
   ALL: '全部工单合并查看；建单请在来电弹屏完成',
   aiDrafts: '审核智能体根据通话自动生成的工单草稿，通过后写入正式业务单'
 };
 const kindHint = computed(() => kindHints[activeTab.value] || '');
+const showDispatchNode = computed(() => activeTab.value === 'formal' || activeTab.value === 'ALL');
 const ticketKindTagType = (kind?: string): 'primary' | 'success' | 'warning' | 'info' => {
-  if (kind === 'simple') return 'success';
-  if (kind === 'feedback') return 'info';
+  if (kind === 'simple' || kind === 'feedback') return 'success';
   return 'primary';
+};
+type ListCacheItem = { rows: TicketVO[]; total: number };
+const listCache = new Map<string, ListCacheItem>();
+const listCacheKey = () =>
+  [
+    query.ticketKind || 'ALL',
+    query.pageNum,
+    query.pageSize,
+    query.ticketNo || '',
+    query.callerNumber || '',
+    query.ticketStatus || '',
+    query.urgencyCode || '',
+    query.createTimeBegin || '',
+    query.createTimeEnd || '',
+    query.templateId || '',
+    JSON.stringify(query.dynamicFilters || [])
+  ].join('|');
+const applyCache = (key: string) => {
+  const cached = listCache.get(key);
+  if (!cached) return false;
+  rows.value = cached.rows;
+  total.value = cached.total;
+  return true;
 };
 const handleMainTabChange = (name: string | number) => {
   const tab = String(name);
   if (activeTab.value === tab) return;
+  const leavingDrafts = activeTab.value === 'aiDrafts';
+  const enteringDrafts = tab === 'aiDrafts';
   activeTab.value = tab;
-  if (tab === 'aiDrafts') {
-    nextTick(updateTableHeight);
+  if (enteringDrafts) {
+    nextTick(() => {
+      bindTableWrapObserver();
+      updateTableHeight();
+    });
     return;
   }
   query.ticketKind = tab === 'ALL' ? 'ALL' : tab;
   query.pageNum = 1;
-  load().finally(() => updateTableHeight());
+  query.dynamicFilters = buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value);
+  const key = listCacheKey();
+  // 有缓存先秒切，后台静默刷新，避免表格空白/整表 loading
+  const hit = applyCache(key);
+  nextTick(() => {
+    if (leavingDrafts) bindTableWrapObserver();
+    updateTableHeight();
+  });
+  void load({ soft: hit });
 };
 const loadUrgencyLevels = async () => {
   const response = await listTicketUrgencyLevels();
   urgencyLevels.value = response.data || [];
 };
-const load = async () => {
-  loading.value = true;
+const load = async (options?: { soft?: boolean }) => {
+  const seq = ++loadSeq;
+  const soft = Boolean(options?.soft);
+  if (!soft) loading.value = true;
+  else if (!rows.value.length) loading.value = true;
   try {
+    syncCreateTimeRange();
     query.dynamicFilters = buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value);
+    const key = listCacheKey();
     const response = await searchTickets(query);
+    if (seq !== loadSeq) return;
     rows.value = response.rows;
     total.value = response.total;
+    listCache.set(key, { rows: response.rows, total: response.total });
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 };
 const exportCurrentTickets = async () => {
+  syncCreateTimeRange();
   const data = {
     ...query,
     dynamicFilters: buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value)
@@ -318,37 +401,37 @@ const resetQuery = () => {
   query.callerNumber = '';
   query.ticketStatus = undefined;
   query.urgencyCode = undefined;
-  query.templateId = undefined;
+  // 保留字段模板与动态筛选项，只清空已填值，避免重置后条件行变少
+  query.createTimeBegin = undefined;
+  query.createTimeEnd = undefined;
+  createTimeRange.value = undefined;
   query.ticketKind = activeTab.value === 'aiDrafts' || activeTab.value === 'ALL' ? 'ALL' : activeTab.value;
   query.dynamicFilters = [];
-  querySchemaFields.value = [];
   dynamicQueryValues.value = {};
   load();
 };
 const urgencyTagStyle = (ticket: TicketVO) => {
   const color = ticket.urgencyColor || '#909399';
-  return { color, borderColor: color, backgroundColor: `${color}14` };
+  return { color, borderColor: color, backgroundColor: `${color}24` };
 };
 const ticketRowClass = ({ row }: { row: TicketVO }) => {
   const name = row.urgencyName || '';
   const code = String(row.urgencyCode || '').toUpperCase();
   const weight = Number(row.urgencyWeight || 0);
-  // 非常紧急/特急：整行标红；紧急：黑体（普通紧急）
+  // 仅「非常紧急/特急」整行红色提示；紧急/普通保持原样
   if (name.includes('非常紧急') || name.includes('特急') || code === 'CRITICAL' || weight >= 80) {
     return 'ticket-critical-row';
   }
-  if (name.includes('紧急') || code === 'URGENT' || weight >= 60) {
-    return 'ticket-urgent-row';
-  }
   return '';
 };
-const ticketRowStyle = ({ row }: { row: TicketVO }) => ({ '--ticket-urgency-color': row.urgencyColor || '#E6A23C' });
 const changeUrgency = async (ticket: TicketVO, levelId: string | number) => {
   await updateTicketUrgency(ticket.id, levelId);
   ElMessage.success('工单紧急程度已更新');
+  listCache.clear();
   await load();
 };
 const handleUrgencyConfigChanged = async () => {
+  listCache.clear();
   await Promise.all([loadUrgencyLevels(), load()]);
 };
 const openProcessPage = (id: string | number) => {
@@ -375,10 +458,20 @@ const dispatchStatusTagType = (status: string): 'primary' | 'success' | 'warning
   if (status === '处理中' || status === '进场' || status === '派工' || status === '已签收') return 'primary';
   return 'info';
 };
+const nodeTitleOf = (row: TicketVO) => {
+  const status = dispatchStatusOf(row);
+  if (status === '未推送') return '尚未进入二级流程';
+  if (status === '终止') return '已终止';
+  if (status === '—' || !status) return '';
+  if (status === '办结') return `已完成 · ${WATER_DISPATCH_STEPS.length}/${WATER_DISPATCH_STEPS.length}`;
+  const index = WATER_DISPATCH_STEPS.indexOf(status as (typeof WATER_DISPATCH_STEPS)[number]);
+  return index < 0 ? status : `第 ${index + 1} 步 / 共 ${WATER_DISPATCH_STEPS.length} 步`;
+};
 const close = async (ticket: TicketVO) => {
   await ElMessageBox.confirm(`确认关闭工单 ${ticket.ticketNo} 吗？`, '关闭工单', { type: 'warning' });
   await closeTicket(ticket.id);
   ElMessage.success('工单已关闭');
+  listCache.clear();
   await load();
 };
 const openCreatedTicket = (id: string | number) => {
@@ -407,11 +500,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', updateTableHeight);
   tableWrapObserver?.disconnect();
-});
-watch(activeTab, async () => {
-  await nextTick();
-  bindTableWrapObserver();
-  updateTableHeight();
+  if (heightRaf) cancelAnimationFrame(heightRaf);
+  loadSeq += 1;
 });
 watch(
   () => route.query.id,
@@ -438,66 +528,97 @@ watch(
   height: calc(100vh - 84px);
   padding: 8px 10px 10px;
   overflow: hidden;
-  background: #f5f7fa;
+  background: linear-gradient(180deg, #eef4ff 0%, #f5f7fa 120px, #f5f7fa 100%);
 }
 
 .kind-switch {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--ticket-line);
-  border-radius: 6px;
-  background: var(--ticket-soft);
+  gap: 4px;
+  min-width: 0;
+  padding-bottom: 2px;
+  border-bottom: 1px solid #e8edf3;
 }
 
 .kind-switch__item {
-  height: 28px;
+  position: relative;
+  height: 32px;
   padding: 0 12px;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px 6px 0 0;
   background: transparent;
-  color: #48607a;
+  color: #64748b;
   font-size: 13px;
-  line-height: 28px;
+  line-height: 32px;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
 }
 
 .kind-switch__item:hover {
-  color: var(--ticket-ink);
-  background: rgba(255, 255, 255, 0.8);
+  color: #1d4ed8;
+  background: #eff6ff;
 }
 
 .kind-switch__item.is-active {
-  background: #ffffff;
-  color: #2563eb;
+  color: #1d4ed8;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  background: #dbeafe;
+}
+
+.kind-switch__item.is-active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -3px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: #2563eb;
+}
+
+.kind-switch__item--ai:hover {
+  color: #0f766e;
+  background: #ecfdf5;
 }
 
 .kind-switch__item--ai.is-active {
-  background: #ecfdf5;
   color: #0f766e;
+  background: #d1fae5;
+}
+
+.kind-switch__item--ai.is-active::after {
+  background: #10b981;
 }
 
 .kind-switch__divider {
   width: 1px;
   height: 14px;
   margin: 0 4px;
-  background: #c5d2e0;
+  background: #cbd5e1;
 }
 
 .ticket-panel {
   margin-bottom: 0;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e8edf3;
   border-radius: 8px;
   background: var(--ticket-panel);
 }
 
 .ticket-panel :deep(.el-card__body) {
   padding: 10px 12px;
+}
+
+.table-wrap :deep(.el-table th.el-table__cell) {
+  color: #64748b;
+  font-weight: 600;
+  background: #f8fafc;
+}
+
+.table-wrap :deep(.el-table .el-table__cell) {
+  padding: 8px 0;
 }
 
 .ticket-panel--filter {
@@ -559,47 +680,107 @@ watch(
 
 .filter-top {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-bottom: 6px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 
-.filter-hint {
-  color: var(--ticket-muted);
+.filter-hint-btn {
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #94a3b8;
   font-size: 12px;
-  line-height: 1.4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: min(520px, 100%);
+  line-height: 28px;
+  cursor: pointer;
+}
+
+.filter-hint-btn:hover {
+  color: #64748b;
+  background: #f1f5f9;
 }
 
 .ticket-query-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 4px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 8px;
+  align-items: start;
 }
 
 .ticket-query-form :deep(.el-form-item) {
-  margin-right: 8px;
-  margin-bottom: 6px;
+  margin: 0;
+  width: 100%;
+  min-width: 0;
 }
 
 .ticket-query-form :deep(.el-form-item__label) {
-  padding-right: 6px;
   font-size: 12px;
   color: #64748b;
 }
 
+.ticket-query-form :deep(.el-form-item__content) {
+  min-width: 0;
+}
+
+.ticket-query-form :deep(.el-input),
+.ticket-query-form :deep(.el-select),
+.ticket-query-form :deep(.el-date-editor) {
+  width: 100%;
+}
+
+.ticket-query-form :deep(.query-date-range.el-date-editor--daterange) {
+  width: 100%;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.ticket-query-form :deep(.query-date-range .el-range-input) {
+  font-size: 12px;
+}
+
+.ticket-query-form :deep(.query-date-range .el-range-separator) {
+  width: 14px;
+  flex: none;
+  padding: 0;
+  font-size: 12px;
+}
+
+.ticket-query-form :deep(.number-range) {
+  width: 100%;
+}
+
+.ticket-query-form :deep(.number-range .el-input-number) {
+  width: 0;
+  flex: 1;
+}
+
+.query-actions {
+  grid-column: 1 / -1;
+  margin: 0;
+  justify-self: stretch;
+}
+
 .query-actions :deep(.el-form-item__content) {
-  gap: 6px;
+  margin-left: 0 !important;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .ticket-table {
   width: 100%;
   flex: none;
+  transition: opacity 0.12s ease;
+}
+
+.ticket-table.is-refreshing {
+  opacity: 0.72;
+  pointer-events: none;
 }
 
 .table-toolbar {
@@ -650,20 +831,19 @@ watch(
   margin-right: 7px;
   border-radius: 50%;
 }
-:deep(.ticket-urgent-row > td) {
-  font-weight: 700;
-  color: #1f2937;
-}
-:deep(.ticket-urgent-row td:first-child) {
-  box-shadow: inset 4px 0 0 var(--ticket-urgency-color);
-}
 :deep(.ticket-critical-row > td) {
   background: #fff1f0 !important;
   color: #cf1322 !important;
-  font-weight: 700;
+  font-weight: 600;
 }
 :deep(.ticket-critical-row td:first-child) {
   box-shadow: inset 4px 0 0 #cf1322;
+}
+:deep(.ticket-critical-row .el-button.is-link) {
+  color: var(--el-color-primary) !important;
+}
+:deep(.ticket-critical-row.hover-row > td) {
+  background: #ffe7e6 !important;
 }
 
 :deep(.ticket-operation-column .cell) {
@@ -674,7 +854,7 @@ watch(
   .ticket-page {
     padding: 6px;
   }
-  .filter-hint {
+  .filter-hint-btn {
     display: none;
   }
 }

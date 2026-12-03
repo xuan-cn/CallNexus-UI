@@ -39,20 +39,50 @@
         v-for="(k, i) in kpis"
         :key="k.key"
         class="kpi-card"
+        :class="{ on: activeMetric === k.key }"
         :style="{ '--tone': kpiTones[i % kpiTones.length], '--tone-soft': kpiSoft[i % kpiSoft.length] }"
+        @click="activeMetric = k.key"
       >
-        <div class="kpi-card__top">
+        <div class="kpi-card__head">
+          <span class="kpi-card__name">{{ k.name }}</span>
           <span class="kpi-card__icon">
             <el-icon><component :is="kpiIcons[i % kpiIcons.length]" /></el-icon>
           </span>
         </div>
-        <div class="kpi-card__value">
-          {{ formatVal(k.current, k.unit) }}
-          <small v-if="k.unit">{{ k.unit }}</small>
+        <div class="kpi-card__body">
+          <div class="kpi-card__value">
+            {{ formatVal(k.current, k.unit) }}
+            <small v-if="k.unit">{{ k.unit }}</small>
+          </div>
+          <div class="kpi-card__cmp">
+            <span :class="deltaClass(k.yoyDelta)">同 {{ fmtDelta(k.yoyDelta) }}</span>
+            <span :class="deltaClass(k.momDelta)">环 {{ fmtDelta(k.momDelta) }}</span>
+          </div>
         </div>
-        <div class="kpi-card__name">{{ k.name }}</div>
       </div>
     </div>
+
+    <section v-if="aiSummary" class="ai-summary-card">
+      <div class="ai-summary-card__head">
+        <strong>AI智能体总结</strong>
+        <el-tag size="small" effect="plain" type="primary">区间自动生成</el-tag>
+      </div>
+      <p class="ai-summary-card__body">{{ aiSummary }}</p>
+    </section>
+
+    <el-card shadow="never" class="trend-card">
+      <template #header>
+        <div class="sheet-head">
+          <div>
+            <h3>趋势对照</h3>
+            <p class="sheet-sub">本期 / 同比 / 环比 · 按日</p>
+          </div>
+          <el-tag size="small" effect="plain">{{ trendMetricLabel }}</el-tag>
+        </div>
+      </template>
+      <div ref="chartRef" class="trend-chart" />
+      <el-empty v-if="!loading && !trendPoints.length" description="暂无趋势数据" :image-size="72" />
+    </el-card>
 
     <el-card shadow="never" class="sheet-card">
       <template #header>
@@ -68,7 +98,7 @@
         :data="sheetRows"
         size="small"
         border
-        height="calc(100vh - 280px)"
+        height="calc(100vh - 520px)"
         :row-class-name="rowClassName"
         empty-text="暂无数据"
         class="report-table"
@@ -104,6 +134,7 @@ import {
   ChatDotRound
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import * as echarts from 'echarts'
 import FileSaver from 'file-saver'
 import { reportCatalog, metricDefs } from './catalog.js'
 import { getWaterHotlineReport, exportWaterHotlineReport } from '@/api/callcenter/water-hotline-stats'
@@ -129,13 +160,22 @@ const loading = ref(false)
 const exporting = ref(false)
 const liveSheet = ref(null)
 const kpis = ref([])
+const trendPoints = ref([])
+const aiSummary = ref('')
+const activeMetric = ref('')
 const period = ref('month')
 const dateRange = ref([])
+const chartRef = ref(null)
+let chartInst = null
 
 const sheet = computed(() => liveSheet.value)
 const sheetTitle = computed(() => sheet.value?.title || catalog.value?.name || '报表')
 const sheetColumns = computed(() => sheet.value?.columns || [])
 const sheetRows = computed(() => sheet.value?.rows || [])
+const trendMetricLabel = computed(() => {
+  const hit = kpis.value.find((k) => k.key === activeMetric.value)
+  return hit?.name || '主指标'
+})
 
 const kpiTones = ['#3b82f6', '#f59e0b', '#ea580c', '#f97316', '#38bdf8', '#ef4444', '#fb923c', '#2563eb']
 const kpiSoft = ['#eff6ff', '#fffbeb', '#fff7ed', '#fff7ed', '#f0f9ff', '#fef2f2', '#fff7ed', '#eff6ff']
@@ -192,10 +232,92 @@ function onPeriodChange() {
 }
 
 function formatVal(v, unit) {
+  if (v === null || v === undefined || v === '' || v === '—') {
+    return unit === '%' || unit === '分' || unit === '轮' ? '0' : '0'
+  }
   if (unit === '%' || unit === '分' || unit === '轮') return v
   const n = Number(v)
   if (Number.isFinite(n)) return n.toLocaleString()
   return v
+}
+
+function fmtDelta(v) {
+  const n = Number(v)
+  if (!Number.isFinite(n)) return '—'
+  const sign = n > 0 ? '+' : ''
+  return `${sign}${n}%`
+}
+
+function deltaClass(v) {
+  const n = Number(v)
+  if (!Number.isFinite(n) || n === 0) return 'flat'
+  return n > 0 ? 'up' : 'down'
+}
+
+function disposeChart() {
+  if (chartInst) {
+    chartInst.dispose()
+    chartInst = null
+  }
+}
+
+function ensureChart() {
+  if (!chartRef.value) return null
+  if (!chartInst || chartInst.getDom() !== chartRef.value) {
+    disposeChart()
+    chartInst = echarts.init(chartRef.value)
+  }
+  return chartInst
+}
+
+function renderTrend() {
+  const chart = ensureChart()
+  if (!chart) return
+  const points = trendPoints.value
+  if (!points.length) {
+    chart.clear()
+    return
+  }
+  chart.setOption(
+    {
+      color: ['#2563eb', '#94a3b8', '#f59e0b'],
+      tooltip: { trigger: 'axis' },
+      legend: { data: ['本期', '同比', '环比'], top: 0, right: 0, textStyle: { fontSize: 11 } },
+      grid: { left: 36, right: 16, top: 28, bottom: 28 },
+      xAxis: {
+        type: 'category',
+        data: points.map((p) => p.bucket),
+        axisLabel: { fontSize: 11, color: '#64748b' }
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: '#eef2f7' } },
+        axisLabel: { fontSize: 11, color: '#64748b' }
+      },
+      series: [
+        { name: '本期', type: 'line', smooth: true, showSymbol: false, data: points.map((p) => p.current) },
+        { name: '同比', type: 'line', smooth: true, showSymbol: false, lineStyle: { type: 'dashed' }, data: points.map((p) => p.compare) },
+        { name: '环比', type: 'line', smooth: true, showSymbol: false, data: points.map((p) => p.mom) }
+      ]
+    },
+    true
+  )
+  chart.resize()
+}
+
+function scheduleRenderTrend() {
+  nextTick(() => {
+    renderTrend()
+    requestAnimationFrame(() => {
+      chartInst?.resize()
+      // loading 遮罩收起后再补一次，避免宽高为 0 画成白块
+      window.setTimeout(() => chartInst?.resize(), 60)
+    })
+  })
+}
+
+function onResize() {
+  chartInst?.resize()
 }
 
 async function loadData() {
@@ -203,11 +325,14 @@ async function loadData() {
   loading.value = true
   const id = catalog.value.id
   liveSheet.value = null
+  aiSummary.value = ''
   kpis.value = (catalog.value.metrics || []).slice(0, 8).map((key) => ({
     key,
     name: metricDefs[key]?.name || key,
     current: '—',
-    unit: metricDefs[key]?.unit || ''
+    unit: metricDefs[key]?.unit || '',
+    yoyDelta: 0,
+    momDelta: 0
   }))
 
   const range = Array.isArray(dateRange.value) ? dateRange.value : []
@@ -221,15 +346,24 @@ async function loadData() {
         key: k.key,
         name: k.name,
         current: k.current,
-        unit: k.unit
+        unit: k.unit,
+        yoyDelta: k.yoyDelta,
+        momDelta: k.momDelta
       }))
+      if (!activeMetric.value || !kpis.value.some((k) => k.key === activeMetric.value)) {
+        activeMetric.value = kpis.value[0]?.key || ''
+      }
     }
     if (data?.sheet) liveSheet.value = data.sheet
+    trendPoints.value = Array.isArray(data?.trend) ? data.trend : []
+    aiSummary.value = String(data?.aiSummary || data?.agentSummary || '').trim()
   } catch (error) {
     console.warn('报表数据加载失败', error)
     ElMessage.warning('加载失败')
+    trendPoints.value = []
   } finally {
     loading.value = false
+    scheduleRenderTrend()
   }
 }
 
@@ -285,11 +419,26 @@ watch(
   reportId,
   () => {
     period.value = reportId.value === 'daily' || reportId.value === 'ai' ? 'day' : 'month'
+    activeMetric.value = ''
     applyPeriodRange(period.value)
     loadData()
   },
   { immediate: true }
 )
+
+watch(trendPoints, () => {
+  scheduleRenderTrend()
+})
+
+onMounted(() => {
+  window.addEventListener('resize', onResize)
+  scheduleRenderTrend()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+  disposeChart()
+})
 </script>
 
 <style scoped lang="scss">
@@ -304,10 +453,37 @@ watch(
 }
 
 .toolbar-card,
-.sheet-card {
+.sheet-card,
+.trend-card,
+.ai-summary-card {
   border: 1px solid #e5eaf2;
   border-radius: 10px;
   background: #fff;
+}
+
+.ai-summary-card {
+  padding: 12px 16px;
+  border-color: #c7d7f5;
+  background: linear-gradient(180deg, #f5f8ff 0%, #ffffff 70%);
+}
+
+.ai-summary-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+
+  strong {
+    font-size: 14px;
+    color: #1e3a5f;
+  }
+}
+
+.ai-summary-card__body {
+  margin: 0;
+  color: #334155;
+  font-size: 13px;
+  line-height: 1.7;
 }
 
 .toolbar-card {
@@ -377,82 +553,179 @@ watch(
 }
 
 .kpi-strip {
-  display: flex;
-  flex-wrap: nowrap;
+  display: grid;
+  /* 卡片略窄，一行尽量多放 */
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
   gap: 8px;
   width: 100%;
-  overflow-x: auto;
+}
+
+@media (max-width: 720px) {
+  .kpi-strip {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
 }
 
 .kpi-card {
   position: relative;
-  overflow: hidden;
-  flex: 1 1 0;
-  min-width: 108px;
-  padding: 8px 10px 8px 12px;
-  border-radius: 8px;
-  border: 1px solid #eef2f7;
-  background: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 78px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #e8eef5;
+  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 
   &::before {
     content: '';
     position: absolute;
     left: 0;
-    top: 0;
-    bottom: 0;
+    top: 10px;
+    bottom: 10px;
     width: 3px;
+    border-radius: 0 2px 2px 0;
     background: var(--tone);
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--tone) 35%, #e8eef5);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  }
+
+  &.on {
+    border-color: color-mix(in srgb, var(--tone) 55%, #e8eef5);
+    background: linear-gradient(180deg, #fff 0%, var(--tone-soft) 140%);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 20%, transparent);
   }
 }
 
-.kpi-card__top {
+.kpi-card__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 4px;
+  gap: 8px;
 }
 
 .kpi-card__icon {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
   background: var(--tone-soft);
   color: var(--tone);
-  font-size: 11px;
-}
-
-.kpi-card__tip {
-  color: #cbd5e1;
   font-size: 12px;
-  cursor: help;
-}
-
-.kpi-card__value {
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.1;
-  color: #0f172a;
-  font-variant-numeric: tabular-nums;
-
-  small {
-    margin-left: 2px;
-    font-size: 11px;
-    font-weight: 600;
-    color: #94a3b8;
-  }
 }
 
 .kpi-card__name {
-  margin-top: 3px;
-  font-size: 12px;
+  min-width: 0;
+  flex: 1;
   color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.kpi-card__body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.kpi-card__value {
+  min-width: 0;
+  color: #0f172a;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  small {
+    margin-left: 2px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 600;
+  }
+}
+
+.kpi-card__cmp {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: 0 0 auto;
+
+  span {
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 10px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .up {
+    color: #15803d;
+    background: #ecfdf3;
+  }
+
+  .down {
+    color: #b91c1c;
+    background: #fef2f2;
+  }
+
+  .flat {
+    color: #64748b;
+  }
+}
+
+.trend-card {
+  position: relative;
+
+  :deep(.el-card__header) {
+    padding: 12px 16px;
+    border-bottom: 1px solid #eef2f7;
+  }
+
+  :deep(.el-card__body) {
+    position: relative;
+    padding: 8px 12px 12px;
+  }
+}
+
+.sheet-sub {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.trend-chart {
+  width: 100%;
+  height: 260px;
+}
+
+.trend-card :deep(.el-empty) {
+  position: absolute;
+  inset: 8px 12px 12px;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .sheet-card {

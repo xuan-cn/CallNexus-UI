@@ -168,6 +168,10 @@ export interface WaterTicketPushRequest {
   accountNo?: string;
   address?: string;
   contactName?: string;
+  /** 一级业务类别 */
+  bizCategory?: string;
+  /** 二级业务主题 */
+  bizTopic?: string;
   issueDescription: string;
   urgency: string;
   suggestedDeptCode?: string;
@@ -220,6 +224,7 @@ export interface WaterTicketDispatchStatus {
   eventCause?: string;
   handleMeasure?: string;
   handleResult?: string;
+  /** 办理附件：逗号/分号分隔 URL，或 JSON 字符串数组 / {url} 数组 */
   attachments?: string;
   reportTime?: string;
   reporter?: string;

@@ -8,7 +8,8 @@ export const ticketStatusLabel = (status?: string) =>
 export const ticketKindLabel = (kind?: string) => {
   const key = String(kind || '').toLowerCase();
   if (key === 'simple') return '简易工单';
-  if (key === 'feedback') return '信息反馈';
+  // 历史 feedback 已并入简易工单
+  if (key === 'feedback') return '简易工单';
   if (key === 'formal' || !key) return '正式工单';
   return kind || '正式工单';
 };
@@ -19,7 +20,25 @@ export const callSourceLabel = (source?: string) =>
   ] || source || '-';
 
 export const visitModeLabel = (mode?: string) =>
-  ({ NONE: '暂不回访', MANUAL: '人工回访', AI: '智能回访' })[String(mode || '').toUpperCase()] || mode || '-';
+  ({ NONE: '暂不回访', MANUAL: '人工回访', AI: '智能体回访' })[String(mode || '').toUpperCase()] || mode || '-';
+
+export const visitStatusLabel = (status?: string) =>
+  ({
+    NONE: '暂不回访',
+    PENDING: '待回访',
+    IN_PROGRESS: '回访中',
+    DONE: '已回访',
+    FAILED: '回访失败'
+  })[String(status || '').toUpperCase()] || status || '-';
+
+export const visitStatusTagType = (status?: string): 'info' | 'warning' | 'primary' | 'success' | 'danger' => {
+  const key = String(status || '').toUpperCase();
+  if (key === 'DONE') return 'success';
+  if (key === 'IN_PROGRESS') return 'primary';
+  if (key === 'PENDING') return 'warning';
+  if (key === 'FAILED') return 'danger';
+  return 'info';
+};
 
 export const auditStatusLabel = (status?: string) =>
   ({
@@ -70,8 +89,8 @@ export const formatProcessEventContent = (content?: string) => {
 
   text = text
     .replace(/回访方式\s*[=：:]\s*NONE\b/gi, '回访方式：暂不回访')
+    .replace(/回访方式\s*[=：:]\s*AI\b/gi, '回访方式：智能体回访')
     .replace(/回访方式\s*[=：:]\s*MANUAL\b/gi, '回访方式：人工回访')
-    .replace(/回访方式\s*[=：:]\s*AI\b/gi, '回访方式：智能回访')
     .replace(/满意度\s*[=]/g, '满意度：')
     .replace(/意见\s*[=]/g, '意见：')
     .replace(/修改字段\s*[:：]\s*/g, '修改字段：')

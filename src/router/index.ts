@@ -157,7 +157,7 @@ export const constantRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'visits',
-        redirect: '/callcenter/ticket',
+        redirect: '/callcenter/ticket-visit',
         hidden: true,
         meta: { title: '回访列表' }
       },
@@ -247,16 +247,23 @@ export const constantRoutes: RouteRecordRaw[] = [
     ]
   },
   {
-    path: '/callcenter/water-integration',
+    path: '/callcenter/ticket-visit',
     component: Layout,
+    hidden: true,
     children: [
       {
         path: '',
-        component: () => import('@/views/callcenter/water-integration/index.vue'),
-        name: 'WaterIntegrationConfig',
-        meta: { title: '供水对接', icon: 'tool' }
+        component: () => import('@/views/callcenter/ticket/visit/index.vue'),
+        name: 'TicketVisitList',
+        meta: { title: '回访列表', activeMenu: '/callcenter/ticket-visit' }
       }
     ]
+  },
+  {
+    // 独立「供水对接」已并入业务配置 Tab；旧地址兜底跳转
+    path: '/callcenter/water-integration',
+    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
+    hidden: true
   },
   {
     path: '/callcenter/water-business-config',
@@ -273,7 +280,7 @@ export const constantRoutes: RouteRecordRaw[] = [
   // 兼容误点到供水热线下的错误路径
   {
     path: '/water-hotline/water-integration',
-    redirect: '/callcenter/water-integration',
+    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
     hidden: true
   },
   {
@@ -293,12 +300,12 @@ export const constantRoutes: RouteRecordRaw[] = [
   },
   {
     path: '/water-integration',
-    redirect: '/callcenter/water-integration',
+    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
     hidden: true
   },
   {
     path: '/water-integration/config',
-    redirect: '/callcenter/water-integration',
+    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
     hidden: true
   },
   {

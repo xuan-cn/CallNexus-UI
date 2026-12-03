@@ -54,9 +54,9 @@ function layoutSpots() {
   const maxTickets = Math.max(...spots.map((d) => d.tickets || 0), 1)
   return spots.map((d) => ({
     ...d,
-    x: ((d.lng - minLng) / spanLng - 0.5) * 9.2,
-    z: ((maxLat - d.lat) / spanLat - 0.5) * 6.4,
-    h: 0.45 + (d.inbound / maxInbound) * 2.8,
+    x: ((d.lng - minLng) / spanLng - 0.5) * 11.6,
+    z: ((maxLat - d.lat) / spanLat - 0.5) * 8.2,
+    h: 0.55 + (d.inbound / maxInbound) * 3.2,
     peak: d.tickets === maxTickets
   }))
 }
@@ -67,7 +67,7 @@ function paintMesh(mesh, item) {
   const emissive = item.peak ? 0x8a6420 : 0x0c5278
   mesh.material.color.setHex(color)
   mesh.material.emissive.setHex(emissive)
-  mesh.userData.baseGlow = active ? 1.25 : item.peak ? 0.85 : 0.5
+  mesh.userData.baseGlow = active ? 0.72 : item.peak ? 0.55 : 0.28
   mesh.material.emissiveIntensity = mesh.userData.baseGlow
   const label = mesh.userData.label
   if (label) {
@@ -123,7 +123,7 @@ function build() {
 
     const edge = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(0.62, item.h, 0.62)),
-      new THREE.LineBasicMaterial({ color: item.peak ? 0xf0d18a : 0x9ae8ff, transparent: true, opacity: 0.55 })
+      new THREE.LineBasicMaterial({ color: item.peak ? 0xd4b878 : 0x6ab8d4, transparent: true, opacity: 0.38 })
     )
     edge.position.set(item.x, item.h / 2, item.z)
     group.add(edge)
@@ -133,9 +133,9 @@ function build() {
     const beam = new THREE.Mesh(
       beamGeo,
       new THREE.MeshBasicMaterial({
-        color: item.peak ? 0xf0d18a : 0x7fe7ff,
+        color: item.peak ? 0xd4b878 : 0x4ea8c8,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.14,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide
@@ -170,59 +170,60 @@ function mount() {
   const height = el.clientHeight || 360
 
   scene = new THREE.Scene()
-  scene.fog = new THREE.Fog(0x071422, 12, 28)
+  scene.fog = new THREE.Fog(0x061828, 16, 42)
 
-  camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 80)
-  camera.position.set(8.2, 6.4, 8.6)
+  camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 100)
+  // 拉近、略俯视，让平台占满中间舞台
+  camera.position.set(5.4, 4.6, 5.8)
 
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.setSize(width, height)
   renderer.setClearColor(0x000000, 0)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.05
+  renderer.toneMappingExposure = 0.92
   el.appendChild(renderer.domElement)
 
   composer = new EffectComposer(renderer)
   composer.addPass(new RenderPass(scene, camera))
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.62, 0.42, 0.18))
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.34, 0.55, 0.22))
   composer.addPass(new OutputPass())
 
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
   controls.autoRotate = true
-  controls.autoRotateSpeed = 0.7
-  controls.target.set(0, 0.7, 0)
-  controls.maxPolarAngle = Math.PI / 2.15
-  controls.minDistance = 5
-  controls.maxDistance = 18
+  controls.autoRotateSpeed = 0.55
+  controls.target.set(0, 0.55, 0)
+  controls.maxPolarAngle = Math.PI / 2.05
+  controls.minDistance = 3.6
+  controls.maxDistance = 14
 
-  scene.add(new THREE.AmbientLight(0x9ecfff, 0.55))
-  const key = new THREE.DirectionalLight(0xd7f3ff, 1.35)
+  scene.add(new THREE.AmbientLight(0x6fa8c8, 0.38))
+  const key = new THREE.DirectionalLight(0xb8d8ef, 0.85)
   key.position.set(6, 10, 4)
   scene.add(key)
-  const rim = new THREE.PointLight(0x39c4ff, 8, 22)
+  const rim = new THREE.PointLight(0x2a8fc4, 3.6, 28)
   rim.position.set(-4, 3, -3)
   scene.add(rim)
 
-  const grid = new THREE.GridHelper(12, 24, 0x1c6f96, 0x0d3148)
+  const grid = new THREE.GridHelper(16, 32, 0x2a6f94, 0x12344c)
   grid.position.y = 0.01
   scene.add(grid)
 
   const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(6.2, 64),
-    new THREE.MeshBasicMaterial({ color: 0x0a2740, transparent: true, opacity: 0.55 })
+    new THREE.CircleGeometry(8.4, 64),
+    new THREE.MeshBasicMaterial({ color: 0x0a2438, transparent: true, opacity: 0.72 })
   )
   floor.rotation.x = -Math.PI / 2
   scene.add(floor)
 
-  ;[5.2, 3.4].forEach((radius, index) => {
+  ;[7.2, 4.6].forEach((radius, index) => {
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.96, 1, 96),
       new THREE.MeshBasicMaterial({
-        color: index === 0 ? 0x7fe7ff : 0x3d8ec4,
+        color: index === 0 ? 0x4eb8d8 : 0x2d6f96,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.22,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false
@@ -235,22 +236,22 @@ function mount() {
     rings.push(ring)
   })
 
-  const count = 80
+  const count = 70
   const positions = new Float32Array(count * 3)
   for (let i = 0; i < count; i += 1) {
-    positions[i * 3] = (Math.random() - 0.5) * 10
-    positions[i * 3 + 1] = Math.random() * 3.2
-    positions[i * 3 + 2] = (Math.random() - 0.5) * 7
+    positions[i * 3] = (Math.random() - 0.5) * 14
+    positions[i * 3 + 1] = Math.random() * 3.6
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 10
   }
   const pointGeo = new THREE.BufferGeometry()
   pointGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   points = new THREE.Points(
     pointGeo,
     new THREE.PointsMaterial({
-      color: 0xb7f3ff,
-      size: 0.055,
+      color: 0x7ebfd8,
+      size: 0.045,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.42,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     })
@@ -307,7 +308,7 @@ function mount() {
     })
     rings.forEach((ring, index) => {
       const p = (t * (0.18 + index * 0.05) + ring.userData.offset) % 1
-      const scale = 0.45 + p * 5.4
+      const scale = 0.6 + p * 7.4
       ring.scale.set(scale, scale, scale)
       ring.material.opacity = 0.5 * (1 - p)
     })
@@ -379,8 +380,9 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 50% 70%, rgba(24, 92, 140, 0.28), transparent 58%),
-    linear-gradient(180deg, rgba(5, 16, 32, 0.2), rgba(3, 10, 22, 0.55));
+    radial-gradient(ellipse 70% 55% at 50% 62%, rgba(40, 130, 190, 0.38), transparent 62%),
+    radial-gradient(ellipse 40% 28% at 50% 20%, rgba(90, 200, 255, 0.12), transparent 70%),
+    linear-gradient(180deg, rgba(10, 36, 64, 0.35), rgba(4, 14, 28, 0.55));
 }
 
 .district-scene__view,

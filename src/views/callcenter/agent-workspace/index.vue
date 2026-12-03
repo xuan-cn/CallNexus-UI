@@ -94,3 +94,12 @@ const goBack = () => {
   void router.push('/index');
 };
 </script>
+
+<style scoped>
+/* 保证作为 app-main 直接子节点时可被 .page-fill 规则铺满 */
+:deep(.page-fill.incoming-call-workspace) {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+</style>

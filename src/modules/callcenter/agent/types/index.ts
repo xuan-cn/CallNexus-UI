@@ -31,7 +31,6 @@ export const DIAL_KEYS: DialKey[] = [
 
 /** 坐席工具栏暴露的方法 */
 export interface AgentToolbarExpose {
-  simulateIncomingCall: () => void
   acceptCall: () => void
   rejectCall: () => void
 }

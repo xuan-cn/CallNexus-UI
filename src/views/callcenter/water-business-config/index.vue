@@ -61,7 +61,7 @@
             <div class="switch-row" :class="{ on: policy.requireVisitBeforeClose }">
               <div>
                 <strong>关单前需回访</strong>
-                <p>正式单办结/关闭前必须已选人工或智能回访（不能是「暂不」）</p>
+                <p>正式单办结/关闭前须完成回访分流；人工须先登记结果，智能体办结后外呼</p>
               </div>
               <el-switch v-model="policy.requireVisitBeforeClose" />
             </div>
@@ -298,7 +298,22 @@ watch(activeTab, (tab) => {
   }
 });
 
+const route = useRoute();
+const applyTabFromRoute = () => {
+  const tab = String(route.query.tab || '');
+  if (tab === 'integration' && canViewIntegration) {
+    activeTab.value = 'integration';
+  } else if (tab === 'template' || tab === 'visit') {
+    activeTab.value = tab;
+  }
+};
+watch(
+  () => route.query.tab,
+  () => applyTabFromRoute()
+);
+
 onMounted(() => {
+  applyTabFromRoute();
   reloadAll();
 });
 </script>

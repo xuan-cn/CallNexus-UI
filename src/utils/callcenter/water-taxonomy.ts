@@ -2,7 +2,7 @@
 
 export type WaterBizCategory = '业务咨询' | '信息反馈' | '业务报修' | '业务投诉';
 
-export type WaterTicketKind = 'formal' | 'simple' | 'feedback';
+export type WaterTicketKind = 'formal' | 'simple';
 
 export const WATER_BIZ_CATEGORY_TOPIC_MAP: Record<WaterBizCategory, string[]> = {
   业务咨询: ['窗口业务咨询', '供水政策法规咨询', '停水信息查询', '号码查询', '缴费信息查询', '水质咨询', '其他咨询'],
@@ -25,10 +25,9 @@ export const WATER_BIZ_CATEGORY_TOPIC_MAP: Record<WaterBizCategory, string[]> = 
 
 export const WATER_BIZ_CATEGORY_OPTIONS = Object.keys(WATER_BIZ_CATEGORY_TOPIC_MAP) as WaterBizCategory[];
 
-/** 一级默认办结路径；投诉里可自办的仍允许坐席改选 */
+/** 一级默认办结路径；信息反馈与咨询一样走简易办结 */
 export const defaultTicketKindByCategory = (category?: string): WaterTicketKind => {
-  if (category === '业务咨询') return 'simple';
-  if (category === '信息反馈') return 'feedback';
+  if (category === '业务咨询' || category === '信息反馈') return 'simple';
   return 'formal';
 };
 

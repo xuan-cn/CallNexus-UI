@@ -7,7 +7,7 @@ export interface CreateTicketForm {
   sourceCallId?: string;
   templateId?: string | number;
   urgencyLevelId?: string | number;
-  /** formal | simple | feedback */
+  /** formal | simple（信息反馈走 simple；历史可为 feedback） */
   ticketKind?: string;
   /** NONE | MANUAL | AI；咨询/简易开启回访传 AI */
   visitMode?: 'NONE' | 'MANUAL' | 'AI' | string;
@@ -87,6 +87,8 @@ export interface TicketVO {
   mediaChecked?: number;
   mediaCheckNote?: string;
   visitMode?: string;
+  /** NONE|PENDING|IN_PROGRESS|DONE|FAILED */
+  visitStatus?: string;
   aiSatisfaction?: string;
   aiCustomerOpinion?: string;
   workflowCode?: string;
@@ -115,17 +117,32 @@ export interface TicketQuery extends PageQuery {
   deadlineStatus?: TicketDeadlineStatus;
   urgencyCode?: string;
   templateId?: string | number;
-  /** formal=正式交办, simple=简易, feedback=信息反馈, ALL/空=全部 */
+  /** formal=正式交办, simple=简易(含历史 feedback), ALL/空=全部 */
   ticketKind?: TicketKind | string;
+  visitMode?: string;
+  visitStatus?: string;
+  /** true=回访列表：仅看需回访/已回访 */
+  visitOnly?: boolean;
+  /** 创建时间起（含）yyyy-MM-dd HH:mm:ss */
+  createTimeBegin?: string;
+  /** 创建时间止（含）yyyy-MM-dd HH:mm:ss */
+  createTimeEnd?: string;
   dynamicFilters?: DynamicFieldFilter[];
 }
 
 export const listTickets = (params: TicketQuery) => request({ url: '/api/v1/tickets', method: 'get', params });
 
-export const searchTickets = (data: TicketQuery) => request({ url: '/api/v1/tickets/search', method: 'post', data });
+export const searchTickets = (data: TicketQuery) =>
+  request({ url: '/api/v1/tickets/search', method: 'post', data, headers: { repeatSubmit: false } });
 
 export const exportTickets = (data: TicketQuery) =>
-  request<Blob>({ url: '/api/v1/tickets/export', method: 'post', data, responseType: 'blob' });
+  request<Blob>({
+    url: '/api/v1/tickets/export',
+    method: 'post',
+    data,
+    responseType: 'blob',
+    headers: { repeatSubmit: false }
+  });
 
 export const getTicket = (id: string | number) => request<TicketVO>({ url: `/api/v1/tickets/${id}`, method: 'get' });
 
@@ -168,22 +185,12 @@ export type TicketProcessAction =
   | 'RESEND'
   | 'TERMINATE'
   | 'FOLLOW'
-  | 'AUDIT'
-  | 'RETURN'
-  | 'MEDIA_CHECK'
   | 'VISIT'
-  | 'SATISFACTION'
-  | 'EDIT';
+  | 'SATISFACTION';
 
 export interface TicketProcessActionForm {
   action: TicketProcessAction;
   content?: string;
-  auditLevel?: 'SECTION' | 'DIRECTOR';
-  returnChannel?: string;
-  returnRefNo?: string;
-  returnContent?: string;
-  mediaChecked?: boolean;
-  mediaCheckNote?: string;
   visitMode?: 'NONE' | 'MANUAL' | 'AI';
   satisfaction?: string;
   customerOpinion?: string;
@@ -218,9 +225,6 @@ export const listTicketEvents = (id: string | number) =>
 
 export const applyTicketProcess = (id: string | number, data: TicketProcessActionForm) =>
   request<TicketVO>({ url: `/api/v1/tickets/${id}/process`, method: 'post', data });
-
-export const extractTicketOpinion = (id: string | number, sourceText?: string) =>
-  request<TicketVO>({ url: `/api/v1/tickets/${id}/extract-opinion`, method: 'post', data: { sourceText } });
 
 export const listTicketUrgencyLevels = (includeDisabled = false) =>
   request<TicketUrgencyLevelVO[]>({ url: '/api/v1/ticket-urgency-levels', method: 'get', params: { includeDisabled } });
