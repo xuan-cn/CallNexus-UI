@@ -35,8 +35,8 @@
         <el-button icon="Refresh" :loading="runtimeLoading" :disabled="loading || !gatewayList.length" @click="refreshRuntime">刷新状态</el-button>
       </template>
       <el-table v-loading="loading" :data="gatewayList">
-
         <el-table-column label="网关名称" prop="gatewayName" min-width="150" />
+        <el-table-column label="线路编码" prop="gatewayCode" min-width="190" show-overflow-tooltip />
         <el-table-column label="节点" prop="nodeName" min-width="150" />
         <el-table-column label="方向" width="100">
           <template #default="{ row }">{{ directionLabel(row.direction) }}</template>
@@ -102,7 +102,11 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <AutoInternalCode v-model="form.gatewayCode" prefix="gw" />
+              <el-col :span="12">
+                <el-form-item label="线路编码" prop="gatewayCode">
+                  <el-input v-model.trim="form.gatewayCode" maxlength="32" placeholder="2-32 位字母、数字、下划线或连字符" />
+                </el-form-item>
+              </el-col>
               <el-col :span="12">
                 <el-form-item label="网关名称" prop="gatewayName">
                   <el-input v-model="form.gatewayName" placeholder="例如 运营商线路01" />
@@ -328,7 +332,7 @@
 </template>
 
 <script setup name="FreeSwitchGateway" lang="ts">
-import AutoInternalCode from '@/components/AutoInternalCode';
+import { createInternalCode } from '@/utils/internalCode';
 import { userFacingMessage } from '@/utils/userFacingMessage';
 
 import {
@@ -352,6 +356,7 @@ import { FreeSwitchNodeVO } from '@/api/callcenter/freeswitch-node/types';
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const loading = ref(false);
 const submitting = ref(false);
+const originalGatewayCode = ref('');
 const activeTab = ref('basic');
 const total = ref(0);
 const gatewayList = ref<FreeSwitchGatewayVO[]>([]);
@@ -455,7 +460,7 @@ const data = reactive<PageData<FreeSwitchGatewayForm, FreeSwitchGatewayQuery>>({
   queryParams: { pageNum: 1, pageSize: 10, nodeId: undefined, gatewayCode: '', gatewayName: '', direction: undefined, enabled: undefined },
   rules: {
     nodeId: [{ required: true, message: '请选择所属节点', trigger: 'change' }],
-    gatewayCode: [{ required: true, pattern: /^[A-Za-z0-9_-]{2,32}$/, message: '请输入合法网关编码', trigger: 'blur' }],
+    gatewayCode: [{ required: true, pattern: /^[A-Za-z0-9_-]{2,32}$/, message: '请输入 2-32 位字母、数字、下划线或连字符', trigger: 'blur' }],
     gatewayName: [{ required: true, message: '网关名称不能为空', trigger: 'blur' }],
     direction: [{ required: true, message: '请选择网关方向', trigger: 'change' }],
     accessMode: [{ required: true, message: '请选择接入模式', trigger: 'change' }],
@@ -552,11 +557,13 @@ const resetQuery = () => {
 };
 const reset = () => {
   form.value = { ...initialForm };
+  originalGatewayCode.value = '';
   activeTab.value = 'basic';
   formRef.value?.resetFields();
 };
 const handleAdd = () => {
   reset();
+  form.value.gatewayCode = createInternalCode('gw');
   if (!form.value.nodeId && nodeOptions.value.length === 1) form.value.nodeId = nodeOptions.value[0].id;
   dialog.title = '新增线路';
   dialog.visible = true;
@@ -565,6 +572,7 @@ const handleUpdate = async (row: FreeSwitchGatewayVO) => {
   reset();
   const res = await getFreeSwitchGateway(row.id);
   Object.assign(form.value, res.data, { password: '' });
+  originalGatewayCode.value = res.data.gatewayCode;
   dialog.title = '修改线路';
   dialog.visible = true;
 };
@@ -584,6 +592,13 @@ const submitForm = () => {
     }
     submitting.value = true;
     try {
+      if (form.value.id && form.value.gatewayCode !== originalGatewayCode.value) {
+        try {
+          await proxy?.$modal.confirm('修改线路编码会同步到 FreeSWITCH，可能短暂影响该线路的呼叫。确认修改吗？');
+        } catch {
+          return;
+        }
+      }
       form.value.id ? await updateFreeSwitchGateway(form.value) : await createFreeSwitchGateway(form.value);
       proxy?.$modal.msgSuccess('操作成功');
       dialog.visible = false;

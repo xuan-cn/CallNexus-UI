@@ -153,6 +153,10 @@
                   <span>被叫号码</span>
                   <strong>{{ detail.calledNumber || '-' }}</strong>
                 </div>
+                <div v-if="detail.direction === 'OUTBOUND' || detail.direction === 'INBOUND'" class="info-cell">
+                  <span>客户号码</span>
+                  <strong>{{ (detail.direction === 'OUTBOUND' ? detail.calledNumber : detail.callerNumber) || '-' }}</strong>
+                </div>
                 <div class="info-cell">
                   <span>坐席分机</span>
                   <strong>{{ detail.agentExtension || '-' }}</strong>

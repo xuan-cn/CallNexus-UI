@@ -17,6 +17,7 @@ export interface FormFieldOption {
   label: string;
   value: string;
   sortOrder?: number;
+  parentOptionValues?: string[];
 }
 
 export interface FormField {
@@ -24,6 +25,7 @@ export interface FormField {
   fieldCode: string;
   fieldName: string;
   fieldType: FormFieldType;
+  parentFieldCode?: string;
   required: boolean;
   sortOrder?: number;
   layoutSpan?: 12 | 24;

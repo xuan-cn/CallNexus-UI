@@ -88,7 +88,8 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
         type: 'TEXTAREA',
         placeholder: '说明本步骤要判断什么、各选项的判断条件，以及不确定时如何处理。支持分行填写。'
       },
-      { key: 'aiUnderstandingEnabled', label: '智能体辅助理解复杂表达', type: 'SWITCH', defaultValue: false },
+      { key: 'aiUnderstandingEnabled', label: '智能体 辅助理解复杂表达', type: 'SWITCH', defaultValue: false },
+      { key: 'aiConfidenceThresholdPercent', label: '智能体置信度门槛（%）', type: 'NUMBER', defaultValue: 90, min: 1, max: 100 },
       { key: 'collectedFields', label: '本步必填流程文本字段（先在顶部变量中创建）', type: 'SLOT_TARGET_MULTI_SELECT', defaultValue: [] },
       { key: 'reuseCollectedFields', label: '字段已齐全时复用并跳过本步提问', type: 'SWITCH', defaultValue: false },
       { key: 'aiAutoAdvance', label: '允许高置信度业务选项/确认/拒绝推进（否则再次确认）', type: 'SWITCH', defaultValue: false },

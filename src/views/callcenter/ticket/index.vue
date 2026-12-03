@@ -1,5 +1,5 @@
 <template>
-  <div ref="pageRef" class="ticket-page" :class="{ 'is-drafts': activeTab === 'aiDrafts' }">
+  <div ref="pageRef" class="ticket-page" :class="{ 'is-drafts': !showTicketList }">
     <el-card ref="filterRef" class="ticket-panel ticket-panel--filter" shadow="never">
       <div class="filter-top">
         <div class="kind-switch" role="tablist" aria-label="工单类型">
@@ -30,11 +30,11 @@
            智能体草稿审核
           </button>
         </div>
-        <span v-if="activeTab !== 'aiDrafts'" class="filter-hint">{{ kindHint }}</span>
+        <span v-if="showTicketList" class="filter-hint">{{ kindHint }}</span>
       </div>
 
       <el-form
-        v-if="activeTab !== 'aiDrafts'"
+        v-if="showTicketList"
         :model="query"
         inline
         size="small"
@@ -70,7 +70,7 @@
       </el-form>
     </el-card>
 
-    <template v-if="activeTab !== 'aiDrafts'">
+    <template v-if="showTicketList">
     <el-card class="ticket-panel ticket-panel--list" shadow="never">
       <div ref="toolbarRef" class="table-toolbar">
         <div class="table-toolbar__title">
@@ -81,6 +81,7 @@
         <div class="table-toolbar__actions">
           <el-button plain size="small" @click="exportCurrentTickets">导出</el-button>
           <el-button v-hasPermi="['callcenter:ticket-urgency:manage']" plain size="small" @click="urgencyManagerVisible = true">紧急程度配置</el-button>
+          <el-button v-if="canManageRouting" plain size="small" @click="routingDrawer?.openSettings()">转派配置</el-button>
         </div>
       </div>
       <div ref="tableWrapRef" class="table-wrap">
@@ -138,13 +139,13 @@
           </template>
         </el-table-column>
         <el-table-column label="业务类型" min-width="100" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.bizCategory || '-' }}</template>
+          <template #default="{ row }">{{ row.bizCategoryLabel || row.bizCategory || '-' }}</template>
         </el-table-column>
         <el-table-column label="业务主题" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.bizTopic || '-' }}</template>
+          <template #default="{ row }">{{ row.bizTopicLabel || row.bizTopic || '-' }}</template>
         </el-table-column>
         <el-table-column label="转办部门" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.assignDeptName || '-' }}</template>
+          <template #default="{ row }">{{ row.assignDeptName || (isFormalTicket(row) && row.suggestedDeptName) || '-' }}</template>
         </el-table-column>
         <el-table-column label="来电号码" prop="callerNumber" min-width="130" />
         <el-table-column label="户号" min-width="120" show-overflow-tooltip>
@@ -154,9 +155,10 @@
           <template #default="{ row }">{{ formatDynamicFieldValue(row.formData?.[field.fieldCode], field) }}</template>
         </el-table-column>
         <el-table-column label="创建时间" prop="createTime" min-width="160" />
-        <el-table-column label="操作" fixed="right" width="120" class-name="ticket-operation-column">
+        <el-table-column label="操作" fixed="right" width="164" class-name="ticket-operation-column">
           <template #default="{ row }">
             <el-button link type="primary" @click="showDetail(row)">处理</el-button>
+            <el-button v-if="isFormalTicket(row) && !row.assignDeptName && row.ticketStatus === 'OPEN'" link type="primary" @click="routingDrawer?.openTicket(row.id)">修改部门</el-button>
             <el-button v-if="row.ticketStatus === 'RESOLVED'" link type="success" @click="close(row)">关闭</el-button>
           </template>
         </el-table-column>
@@ -168,7 +170,8 @@
     </el-card>
     <TicketUrgencyManager v-model="urgencyManagerVisible" @changed="handleUrgencyConfigChanged" />
     </template>
-    <AiTicketDraftReview v-else @open-ticket="openCreatedTicket" />
+    <AiTicketDraftReview v-else-if="activeTab === 'aiDrafts' && canViewAiDrafts" @open-ticket="openCreatedTicket" />
+    <TicketRoutingDrawer ref="routingDrawer" :templates="ticketTemplates" @department-changed="load" />
   </div>
 </template>
 
@@ -191,6 +194,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import AiTicketDraftReview from './AiTicketDraftReview.vue';
 import FileSaver from 'file-saver';
 import TicketUrgencyManager from './TicketUrgencyManager.vue';
+import TicketRoutingDrawer from './TicketRoutingDrawer.vue';
 import { checkPermi } from '@/utils/permission';
 import { ticketKindLabel } from '@/utils/callcenter/ticketLabels';
 
@@ -202,6 +206,8 @@ const total = ref(0);
 const urgencyManagerVisible = ref(false);
 const urgencyLevels = ref<TicketUrgencyLevelVO[]>([]);
 const canChangeUrgency = checkPermi(['callcenter:ticket:update-urgency']);
+const canManageRouting = checkPermi(['callcenter:ticket-routing:manage']);
+const routingDrawer = ref<InstanceType<typeof TicketRoutingDrawer>>();
 const query = reactive<TicketQuery>({ pageNum: 1, pageSize: 20, ticketKind: 'formal' });
 const pageRef = ref<HTMLElement>();
 const filterRef = ref<{ $el?: HTMLElement } | HTMLElement>();
@@ -234,6 +240,7 @@ const listVisibleTicketFields = computed(() =>
 );
 /** formal | simple | feedback | ALL | aiDrafts */
 const activeTab = ref('formal');
+const showTicketList = computed(() => activeTab.value !== 'aiDrafts');
 const canViewAiDrafts = checkPermi(['callcenter:ai-ticket-draft:list']);
 const kindTabs = [
   { name: 'formal', label: '正式工单' },

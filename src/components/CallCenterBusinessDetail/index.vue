@@ -88,9 +88,9 @@
             <el-descriptions-item label="工单类型">{{ ticketKindLabel(ticketDetail?.ticketKind) }}</el-descriptions-item>
             <el-descriptions-item label="来电来源">{{ callSourceLabel(ticketDetail?.callSource) }}</el-descriptions-item>
             <el-descriptions-item label="问题描述" :span="2">{{ ticketDetail?.callReason || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="业务类别">{{ ticketDetail?.bizCategory || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="业务主题">{{ ticketDetail?.bizTopic || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="转办部门">{{ ticketDetail?.assignDeptName || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="业务类别">{{ ticketDetail?.bizCategoryLabel || ticketDetail?.bizCategory || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="业务主题">{{ ticketDetail?.bizTopicLabel || ticketDetail?.bizTopic || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="转办部门">{{ ticketDetail?.assignDeptName || ticketDetail?.suggestedDeptName || '-' }}</el-descriptions-item>
             <el-descriptions-item label="户号">{{ ticketDetail?.accountNo || '-' }}</el-descriptions-item>
             <el-descriptions-item label="紧急程度">
               <el-tag v-if="ticketDetail" effect="plain" size="small" :style="urgencyTagStyle(ticketDetail)">{{ ticketDetail.urgencyName || '普通' }}</el-tag>
@@ -337,16 +337,12 @@
                                 option.label
                               }}</el-checkbox>
                             </el-checkbox-group>
-                            <el-select
+                            <DynamicFormSelect
                               v-else
-                              v-model="ticketDraftForm.formData[field.fieldCode]"
-                              :multiple="field.fieldType === 'MULTI_SELECT'"
-                              clearable
-                              filterable
-                              class="w-full"
-                            >
-                              <el-option v-for="option in field.options || []" :key="option.value" :label="option.label" :value="option.value" />
-                            </el-select>
+                              :field="field"
+                              :fields="ticketDraftTemplate?.fields || []"
+                              :values="ticketDraftForm.formData"
+                            />
                           </el-form-item>
                         </el-col>
                       </el-row>
@@ -678,6 +674,7 @@ import {
   TicketVO
 } from '@/api/callcenter/ticket';
 import { suggestVisitMode } from '@/utils/callcenter/water-collect-schema';
+import DynamicFormSelect from '@/components/callcenter/DynamicFormSelect.vue';
 import { listCallRecords } from '@/api/callcenter/call-record';
 import { hangupCauseLabel } from '@/api/callcenter/call-record/display';
 import { CallDirection, CallRecordVO } from '@/api/callcenter/call-record/types';

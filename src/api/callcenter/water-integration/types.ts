@@ -170,7 +170,7 @@ export interface WaterTicketPushRequest {
   contactName?: string;
   issueDescription: string;
   urgency: string;
-  suggestedDeptCode: string;
+  suggestedDeptCode?: string;
   suggestedDeptName?: string;
   recordingUrl?: string;
   pushedAt: string;

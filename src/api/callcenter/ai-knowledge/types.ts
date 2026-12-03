@@ -218,6 +218,14 @@ export interface AiAgentVO {
   version?: number;
   voiceTransport?: 'HTTP' | 'WS';
   voiceTransportWsUrl?: string;
+  guidedServiceEnabled?: boolean;
+  guidedHandoffQueueCode?: string;
+  guidedHandoffPhrases?: string;
+  guidedHandoffGuidance?: string;
+  guidedBusinessPrompt?: string;
+  guidedConfirmationPhrases?: string;
+  guidedSystemInstructions?: string;
+  guidedDefaultBusinessPrompt?: string;
   bargeInEnabled: boolean;
   openingBargeInEnabled: boolean;
   bargeInMode: 'SENSITIVE' | 'STANDARD' | 'NOISY';

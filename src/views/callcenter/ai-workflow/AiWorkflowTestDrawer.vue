@@ -137,6 +137,10 @@
                   >
                   <dt>处理原因</dt>
                   <dd>{{ reasonText(item.dialogueDetails.reason || '') || '未记录' }}</dd>
+                  <template v-if="item.dialogueDetails.thresholdPercent !== undefined">
+                    <dt>本步 AI 门槛</dt>
+                    <dd>{{ item.dialogueDetails.thresholdPercent }}%</dd>
+                  </template>
                   <template v-if="item.dialogueDetails.missingFields?.length"
                     ><dt>缺失信息</dt>
                     <dd>{{ item.dialogueDetails.missingFields.join('、') }}</dd></template
@@ -144,6 +148,39 @@
                 </dl>
                 <p v-if="item.dialogueDetails.limitReached" class="trace-warning">已达到澄清次数上限</p>
                 <p v-if="item.dialogueDetails.detailsTruncated" class="trace-warning">记录超出长度限制，部分详情已省略。</p>
+                <details v-if="item.dialogueDetails.promptPreview" class="trace-debug">
+                  <summary>本轮 AI 提示词输入</summary>
+                  <pre>{{ item.dialogueDetails.promptPreview }}</pre>
+                  <small>用户输入见上方。本区显示节点实际传入的目标、提问和选项摘要，不显示内部思考原文。</small>
+                </details>
+                <details v-if="item.dialogueDetails.knowledgeTrace" class="trace-debug">
+                  <summary>知识检索过程</summary>
+                  <dl class="trace-facts">
+                    <dt>回答来源</dt>
+                    <dd>{{ item.dialogueDetails.knowledgeTrace.sourceType || '未记录' }}</dd>
+                    <dt>知识命中</dt>
+                    <dd>{{ item.dialogueDetails.knowledgeTrace.hit ? '命中' : '未命中' }}</dd>
+                    <dt>命中数</dt>
+                    <dd>{{ item.dialogueDetails.knowledgeTrace.hitCount ?? '—' }}</dd>
+                    <dt>是否兜底</dt>
+                    <dd>{{ item.dialogueDetails.knowledgeTrace.fallback ? '是' : '否' }}</dd>
+                    <template v-if="item.dialogueDetails.knowledgeTrace.reason">
+                      <dt>检索结果</dt>
+                      <dd>{{ item.dialogueDetails.knowledgeTrace.reason }}</dd>
+                    </template>
+                    <template v-if="item.dialogueDetails.knowledgeTrace.bestFaqScore !== undefined">
+                      <dt>FAQ 分数 / 门槛</dt>
+                      <dd>{{ item.dialogueDetails.knowledgeTrace.bestFaqScore }} / {{ item.dialogueDetails.knowledgeTrace.faqThreshold ?? '—' }}</dd>
+                    </template>
+                    <template v-if="item.dialogueDetails.knowledgeTrace.bestDocumentScore !== undefined">
+                      <dt>文档分数 / 门槛</dt>
+                      <dd>
+                        {{ item.dialogueDetails.knowledgeTrace.bestDocumentScore }} /
+                        {{ item.dialogueDetails.knowledgeTrace.documentThreshold ?? '—' }}
+                      </dd>
+                    </template>
+                  </dl>
+                </details>
                 <template v-if="timingRows(item).length">
                   <div class="detail-title">处理耗时</div>
                   <dl class="trace-facts">
@@ -613,6 +650,16 @@ watch(
   margin: 4px 0 8px;
   font-size: 12px;
   font-weight: 600;
+}
+.trace-debug {
+  margin: 8px 0;
+}
+.trace-debug summary {
+  cursor: pointer;
+}
+.trace-debug pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .trace-facts {
   display: grid;

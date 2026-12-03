@@ -10,10 +10,13 @@ export interface AiTicketDraftVO {
   ticketTemplateId: string | number;
   status: AiTicketDraftStatus;
   workflowDraft?: boolean;
+  guidedDraft?: boolean;
   confidence?: number;
   title?: string;
   summary?: string;
+  ticketKind?: 'formal' | 'simple' | 'feedback';
   formData: Record<string, any>;
+  initialFormData?: Record<string, unknown>;
   missingFields: string[];
   evidence: Array<Record<string, any>>;
   conversation?: string;
@@ -30,7 +33,7 @@ export interface AiTicketDraftBatchResultItem { draftId: string | number; succes
 export interface AiTicketDraftBatchResult { total: number; success: number; failed: number; items: AiTicketDraftBatchResultItem[] }
 export const listAiTicketDrafts = (params: AiTicketDraftQuery) => request({ url: '/api/v1/ai-ticket-drafts', method: 'get', params });
 export const getAiTicketDraft = (id: string | number) => request<AiTicketDraftVO>({ url: `/api/v1/ai-ticket-drafts/${id}`, method: 'get' });
-export const updateAiTicketDraft = (id: string | number, data: Pick<AiTicketDraftVO, 'version' | 'title' | 'summary' | 'formData'>) =>
+export const updateAiTicketDraft = (id: string | number, data: Pick<AiTicketDraftVO, 'version' | 'title' | 'summary' | 'ticketKind' | 'formData'>) =>
   request({ url: `/api/v1/ai-ticket-drafts/${id}`, method: 'put', data });
 export const approveAiTicketDraft = (id: string | number, version: number) =>
   request<string | number>({ url: `/api/v1/ai-ticket-drafts/${id}/approve`, method: 'post', data: { version } });

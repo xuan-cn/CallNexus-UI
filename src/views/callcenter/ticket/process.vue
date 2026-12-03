@@ -28,6 +28,14 @@
           </div>
         </div>
         <div class="process-banner__actions">
+          <el-button
+            v-if="isFormal && ticket?.ticketStatus === 'OPEN' && dispatchStatus === '未推送'"
+            v-hasPermi="['callcenter:ticket:create']"
+            size="small"
+            type="primary"
+            :loading="dispatchSubmitting"
+            @click="submitDispatch"
+          >推送第三方</el-button>
           <el-tooltip
             :disabled="canVisitOrSatisfaction"
             content="二级报到「上报」后方可回访"
@@ -265,7 +273,7 @@ import {
   type TicketVO
 } from '@/api/callcenter/ticket';
 import CallCenterBusinessDetail from '@/components/CallCenterBusinessDetail/index.vue';
-import { getWaterRuntimeMode, WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
+import { getWaterRuntimeMode, pushWaterSecondaryTicket, WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
 import { getWaterVisitPolicy } from '@/api/callcenter/water-visit-policy';
 import { callSourceLabel, ticketKindLabel, ticketStatusLabel } from '@/utils/callcenter/ticketLabels';
 import TicketCallbackDrawer from './TicketCallbackDrawer.vue';
@@ -327,7 +335,7 @@ const canVisitOrSatisfaction = computed(() => {
 });
 const headTitle = computed(() => {
   if (!ticket.value) return '工单处理';
-  const parts = [ticket.value.bizCategory, ticket.value.bizTopic].filter(Boolean);
+  const parts = [ticket.value.bizCategoryLabel || ticket.value.bizCategory, ticket.value.bizTopicLabel || ticket.value.bizTopic].filter(Boolean);
   return parts.length ? parts.join(' / ') : '工单处理';
 });
 const bannerAccentStyle = computed(() => {
@@ -388,6 +396,39 @@ const onDispatchChanged = (status?: string) => {
 
 const reload = async () => {
   await Promise.all([loadTicketMeta(), detailRef.value?.reload()]);
+};
+
+const dispatchSubmitting = ref(false);
+const submitDispatch = async () => {
+  const current = ticket.value;
+  if (!current || dispatchSubmitting.value) return;
+  dispatchSubmitting.value = true;
+  try {
+    const answer = await ElMessageBox.prompt('核对工单内容。系统会按已修改的部门或当前建议取第三方编码。', '推送已登记工单', {
+      inputType: 'textarea',
+      inputValue: current.callReason || '',
+      inputValidator: (text) => !!text?.trim() || '请填写工单内容',
+      confirmButtonText: '确认推送',
+      cancelButtonText: '取消'
+    }).catch(() => null);
+    if (!answer) return;
+    const result = await pushWaterSecondaryTicket({
+      ticketNo: current.ticketNo,
+      callerNumber: current.callerNumber || '',
+      accountNo: current.accountNo,
+      issueDescription: answer.value.trim(),
+      urgency: current.urgencyName || '普通',
+      pushedAt: ''
+    });
+    if (!result.accepted || !result.externalTicketNo) {
+      ElMessage.warning(result.message || '未收到第三方成功回执，请核对后再操作');
+      return;
+    }
+    ElMessage.success('已收到第三方回执');
+    await reload();
+  } finally {
+    dispatchSubmitting.value = false;
+  }
 };
 
 const goBack = () => {

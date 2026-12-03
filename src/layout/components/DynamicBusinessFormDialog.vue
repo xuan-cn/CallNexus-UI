@@ -98,9 +98,7 @@
               <el-checkbox-group v-else-if="field.fieldType === 'CHECKBOX'" v-model="formData[field.fieldCode]">
                 <el-checkbox v-for="option in field.options" :key="option.value" :value="option.value">{{ option.label }}</el-checkbox>
               </el-checkbox-group>
-              <el-select v-else v-model="formData[field.fieldCode]" :multiple="field.fieldType === 'MULTI_SELECT'" style="width: 100%">
-                <el-option v-for="option in field.options" :key="option.value" :label="option.label" :value="option.value" />
-              </el-select>
+              <DynamicFormSelect v-else :field="field" :fields="selectedTemplate.fields" :values="formData" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -118,6 +116,7 @@ import { ElDrawer, ElMessage } from 'element-plus';
 import { createCustomer, CustomerVO, getCustomerByPhone, updateCustomer } from '@/api/callcenter/customer';
 import { listFormTemplates } from '@/api/callcenter/form-template';
 import { FormBusinessType, FormTemplate } from '@/api/callcenter/form-template/types';
+import DynamicFormSelect from '@/components/callcenter/DynamicFormSelect.vue';
 import { createTicket, listTicketUrgencyLevels, type TicketUrgencyLevelVO } from '@/api/callcenter/ticket';
 import { pageImportTasks, type CustomerImportTaskVO } from '@/api/callcenter/customer-import-task';
 import { checkPermi } from '@/utils/permission';

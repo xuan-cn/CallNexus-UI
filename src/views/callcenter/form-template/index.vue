@@ -20,51 +20,46 @@
         <span class="stat-pill"
           >共 <b>{{ templates.length }}</b> 个模板</span
         >
-        <el-button circle :icon="Refresh" title="刷新" @click="load" />
+        <el-button circle size="small" :icon="Refresh" title="刷新" @click="load" />
       </div>
-      <el-table v-loading="loading" :data="templates" class="template-table" stripe>
-        <el-table-column label="模板" min-width="200">
+      <el-table v-loading="loading" :data="templates" class="template-table" size="small" stripe>
+        <el-table-column label="模板" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">
-            <div class="template-cell">
-              <strong>{{ row.templateName }}</strong>
-            </div>
+            <strong class="template-name">{{ row.templateName }}</strong>
           </template>
         </el-table-column>
-        <el-table-column label="业务类型" width="110">
+        <el-table-column label="业务类型" width="90">
           <template #default="{ row }">
             <el-tag effect="plain" round size="small" :type="row.businessType === 'CUSTOMER' ? 'primary' : 'warning'">
               {{ row.businessType === 'CUSTOMER' ? '客户' : '工单' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="工单流程" min-width="180" show-overflow-tooltip>
+        <el-table-column label="工单流程" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">
             <span v-if="row.businessType === 'TICKET'">{{ workflowLabel(row.workflowCode) }}</span>
             <span v-else class="empty-chip">-</span>
           </template>
         </el-table-column>
-        <el-table-column label="办结时限" width="120">
+        <el-table-column label="办结时限" width="100" show-overflow-tooltip>
           <template #default="{ row }">
             <span v-if="row.businessType === 'TICKET' && row.deadlineEnabled">{{ deadlineDurationLabel(row.resolutionLimitMinutes) }}</span>
             <span v-else class="empty-chip">-</span>
           </template>
         </el-table-column>
-        <el-table-column label="字段 / 列表列" width="140">
+        <el-table-column label="字段 / 列表列" width="160" show-overflow-tooltip>
           <template #default="{ row }">
-            <div class="count-cell">
-              <span>{{ row.fields.length }} 字段</span>
-              <span class="list-count">{{ listVisibleCount(row) }} 列 · {{ queryEnabledCount(row) }} 条件</span>
-            </div>
+            <span class="count-cell">{{ row.fields.length }} 字段 · {{ listVisibleCount(row) }} 列 · {{ queryEnabledCount(row) }} 条件</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="72">
           <template #default="{ row }">
             <el-tag :type="row.enabled ? 'success' : 'info'" effect="plain" round size="small">
               {{ row.enabled ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="120" fixed="right" align="center">
+        <el-table-column label="操作" width="96" fixed="right" align="center">
           <template #default="{ row }">
             <div class="row-actions">
               <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
@@ -335,6 +330,15 @@
 
                 <el-tab-pane label="选项配置" name="options">
                   <template v-if="optionTypes.includes(selectedField.fieldType)">
+                    <el-form v-if="selectedField.fieldType === 'SELECT'" label-position="top">
+                      <el-form-item label="联动上级字段">
+                        <el-select :model-value="selectedField.parentFieldCode" clearable filterable placeholder="不联动（可选）"
+                          @update:model-value="changeParentField(selectedField, $event)">
+                          <el-option v-for="field in parentFieldOptions" :key="field.fieldCode" :label="field.fieldName" :value="field.fieldCode" />
+                        </el-select>
+                        <p class="app-hint">选择同一模板的另一个下拉单选，再为每个选项指定适用的上级选项。</p>
+                      </el-form-item>
+                    </el-form>
                     <div class="option-heading">
                       <span>配置用户可选择的显示名和存储值</span>
                       <el-button link type="primary" @click="addOption(selectedField)">添加选项</el-button>
@@ -345,6 +349,10 @@
                         <el-input v-model="option.label" placeholder="显示名，如 男" />
                         <el-input v-model="option.value" placeholder="存储值，如 MALE" />
                         <el-button link type="danger" @click="selectedField.options.splice(optionIndex, 1)">删除</el-button>
+                        <el-select v-if="selectedField.parentFieldCode" v-model="option.parentOptionValues" class="parent-option-select"
+                          multiple filterable collapse-tags collapse-tags-tooltip placeholder="选择适用的上级选项">
+                          <el-option v-for="item in parentOptions" :key="item.localId" :label="item.label" :value="item.value" />
+                        </el-select>
                       </div>
                     </div>
                     <div v-if="!selectedField.options.length" class="option-empty">请至少添加一个完整选项</div>
@@ -402,9 +410,7 @@
                           option.label
                         }}</el-checkbox>
                       </el-checkbox-group>
-                      <el-select v-else :multiple="field.fieldType === 'MULTI_SELECT'" placeholder="请选择" style="width: 100%">
-                        <el-option v-for="option in validOptions(field)" :key="option.localId" :label="option.label" :value="option.value" />
-                      </el-select>
+                      <DynamicFormSelect v-else :field="field" :fields="form.fields" :values="previewValues" />
                     </el-form-item>
                   </el-col>
                 </el-row>
@@ -452,6 +458,7 @@ import { FormField, FormFieldOption, FormFieldType, FormQueryMode, FormTemplate 
 import { listDefinitionOptions } from '@/api/workflow/definition';
 import { FlowDefinitionVo } from '@/api/workflow/definition/types';
 import TicketCallbackPolicyDialog from './TicketCallbackPolicyDialog.vue';
+import DynamicFormSelect from '@/components/callcenter/DynamicFormSelect.vue';
 
 type EditableOption = FormFieldOption & { localId: string };
 type EditableField = Omit<FormField, 'options'> & { localId: string; options: EditableOption[] };
@@ -504,6 +511,23 @@ const previewTab = ref('form');
 
 const listVisibleCount = (template: FormTemplate) => template.fields.filter((field) => field.listVisible).length;
 const selectedField = computed(() => form.value.fields.find((field) => field.localId === selectedFieldId.value));
+const previewValues = reactive<Record<string, unknown>>({});
+watch(visible, () => Object.keys(previewValues).forEach((key) => delete previewValues[key]));
+const parentFieldOptions = computed(() =>
+  form.value.fields.some((field) => field.parentFieldCode === selectedField.value?.fieldCode) && selectedField.value
+    ? []
+    : form.value.fields.filter((field) =>
+        field !== selectedField.value && !!field.fieldName && field.fieldType === 'SELECT' && !field.parentFieldCode && field.enabled !== false)
+);
+const parentOptions = computed(() => {
+  const parent = form.value.fields.find((field) => field.fieldCode === selectedField.value?.parentFieldCode);
+  return parent?.options.filter((option) => option.label && option.value) || [];
+});
+const changeParentField = (field: EditableField, code?: string) => {
+  field.parentFieldCode = code || undefined;
+  field.options.forEach((option) => { option.parentOptionValues = []; });
+  delete previewValues[field.fieldCode];
+};
 const editorListFields = computed(() => form.value.fields.filter((field) => field.listVisible));
 const editorListCount = computed(() => editorListFields.value.length);
 const editorQueryFields = computed(() =>
@@ -635,6 +659,7 @@ const handleFieldDragEnd = () => {
   dragOverFieldIndex.value = undefined;
 };
 const handleFieldTypeChange = (field: EditableField) => {
+  if (field.fieldType !== 'SELECT' && field.parentFieldCode) changeParentField(field);
   if (!optionTypes.includes(field.fieldType)) field.options = [];
   if (optionTypes.includes(field.fieldType) && !field.options.length) addOption(field);
   if (field.fieldType === 'FILE') {
@@ -675,6 +700,19 @@ const submit = async () => {
     ElMessage.warning('单选、多选和下拉字段至少需要一个完整选项');
     return;
   }
+  for (const field of form.value.fields) {
+    if (!field.parentFieldCode) continue;
+    const parent = form.value.fields.find((item) => item.fieldCode === field.parentFieldCode);
+    if (!parent || parent.fieldType !== 'SELECT' || parent.parentFieldCode || (parent.enabled === false && field.enabled !== false)) {
+      ElMessage.warning(`请重新配置「${field.fieldName}」的联动上级字段`);
+      return;
+    }
+    const allowed = new Set(validOptions(parent).map((option) => option.value));
+    if (validOptions(field).some((option) => !option.parentOptionValues?.length || option.parentOptionValues.some((value) => !allowed.has(value)))) {
+      ElMessage.warning(`请检查「${field.fieldName}」每个选项关联的上级选项`);
+      return;
+    }
+  }
   if (form.value.businessType === 'TICKET' && form.value.deadlineEnabled) {
     if (!form.value.resolutionLimitMinutes || form.value.resolutionLimitMinutes <= 0) {
       ElMessage.warning('请配置有效的办结时限');
@@ -696,6 +734,7 @@ const submit = async () => {
       placeholder: field.placeholder,
       defaultValue: field.defaultValue,
       validationRules: field.validationRules,
+      parentFieldCode: field.parentFieldCode,
       listVisible: Boolean(field.listVisible),
       queryEnabled: Boolean(field.queryEnabled),
       queryMode: field.queryEnabled ? field.queryMode || defaultQueryMode(field.fieldType) : undefined,
@@ -707,7 +746,10 @@ const submit = async () => {
       dialEnabled: Boolean(field.dialEnabled),
       enabled: field.enabled !== false,
       sortOrder: index,
-      options: validOptions(field).map((option, optionIndex) => ({ label: option.label, value: option.value, sortOrder: optionIndex }))
+      options: validOptions(field).map((option, optionIndex) => ({
+        label: option.label, value: option.value, sortOrder: optionIndex,
+        parentOptionValues: field.parentFieldCode ? option.parentOptionValues : undefined
+      }))
     }))
   };
   data.id ? await updateFormTemplate(data) : await createFormTemplate(data);
@@ -762,25 +804,25 @@ onMounted(async () => {
 }
 
 .table-card :deep(.el-card__body) {
-  padding: 14px 16px !important;
+  padding: 8px 12px !important;
 }
 
 .table-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-  padding: 8px 12px;
+  margin-bottom: 6px;
+  padding: 4px 8px;
   border: 1px solid #e8eef6;
-  border-radius: 12px;
+  border-radius: 8px;
   background: #f7faff;
 }
 
 .stat-pill {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
+  min-height: 20px;
+  padding: 0 8px;
   border: 1px solid #e4ecf6;
   border-radius: 999px;
   background: #fff;
@@ -800,13 +842,17 @@ onMounted(async () => {
 }
 
 .template-table :deep(.el-table__cell) {
-  padding: 7px 0;
+  padding: 4px 0;
   font-size: 12px;
 }
 
+.template-table :deep(.cell) {
+  line-height: 20px;
+}
+
 .template-table :deep(.el-tag) {
-  height: 21px;
-  padding: 0 7px;
+  height: 18px;
+  padding: 0 6px;
   font-size: 11px;
 }
 
@@ -814,46 +860,29 @@ onMounted(async () => {
   font-size: 12px;
 }
 
-.template-cell {
-  display: flex;
-  align-items: center;
-
-  strong {
-    color: #17324d;
-    font-size: 13px;
-    font-weight: 500;
-  }
+.template-name {
+  color: #17324d;
+  font-weight: 500;
 }
 
 .count-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   color: #475569;
   font-size: 11px;
-}
-
-.list-count {
-  color: #2563eb;
 }
 
 .row-actions {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
 
 .empty-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 0 8px;
-  border: 1px solid #e8eef6;
-  border-radius: 999px;
-  background: #f8fafc;
   color: #94a3b8;
-  font-size: 11px;
 }
 
 .editor-shell {
@@ -1216,6 +1245,10 @@ onMounted(async () => {
   grid-template-columns: 28px 1fr 1fr auto;
   gap: 8px;
   align-items: center;
+}
+
+.parent-option-select {
+  grid-column: 2 / -1;
 }
 
 .option-index {

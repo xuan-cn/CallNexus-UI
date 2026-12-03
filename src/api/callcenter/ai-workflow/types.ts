@@ -155,6 +155,19 @@ export interface AiWorkflowNodeTraceVO {
     aiCalled?: boolean;
     decision?: string;
     confidence?: number;
+    thresholdPercent?: number;
+    promptPreview?: string;
+    knowledgeTrace?: {
+      sourceType?: string;
+      hit?: boolean;
+      hitCount?: number;
+      fallback?: boolean;
+      reason?: string;
+      bestFaqScore?: number;
+      faqThreshold?: number;
+      bestDocumentScore?: number;
+      documentThreshold?: number;
+    };
     evidence?: string;
     optionCode?: string;
     optionLabel?: string;

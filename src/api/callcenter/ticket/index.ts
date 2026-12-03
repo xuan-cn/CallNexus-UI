@@ -72,6 +72,9 @@ export interface TicketVO {
   externalTicketNo?: string;
   /** 二级办理环节：待签收→…→办结 / 终止 */
   dispatchStatus?: string;
+  suggestedDeptName?: string;
+  bizCategoryLabel?: string;
+  bizTopicLabel?: string;
   outageHit?: boolean;
   callSource?: string;
   sourceRefNo?: string;

@@ -255,17 +255,19 @@
           <template v-if="selectedNode.type === 'DIALOGUE_STEP'">
             <div v-show="activeNodeSection === 'answers'">
               <el-form-item label="业务答案选项（可选，配置后替代确认完成出口）">
-                <div style="width: 100%">
-                  <div v-for="(option, index) in selectedNode.config.answerOptions || []" :key="index" class="dialogue-answer-option">
-                    <el-input v-model="option.label" aria-label="选项名称" placeholder="选项名称，如 本人" @change="updateSelectedNode" />
-                    <AnswerMatchFields
-                      :model-value="option"
-                      :intent-options="enabledIntentOptions"
-                      @change="(key, value) => updateDialogueMatch(option, key, value)"
-                    />
-                    <el-button class="remove-answer-option" text type="danger" @click="removeDialogueOption(Number(index))">删除选项</el-button>
-                  </div>
-                  <el-button :disabled="(selectedNode.config.answerOptions || []).length >= 10" @click="addDialogueOption">添加业务选项</el-button>
+                <div class="dialogue-answer-list">
+                  <button
+                    v-for="(option, index) in dialogueOptions"
+                    :key="option.code || index"
+                    type="button"
+                    class="dialogue-answer-row"
+                    @click="openDialogueOption(Number(index))"
+                  >
+                    <span class="dialogue-answer-label" :title="option.label">{{ option.label || '未命名选项' }}</span>
+                    <span class="dialogue-answer-summary">{{ dialogueOptionSummary(option) }}</span>
+                  </button>
+                  <el-button v-if="!readOnly" :disabled="dialogueOptions.length >= 10" @click="openDialogueOption()">添加业务选项</el-button>
+                  <span v-else-if="!dialogueOptions.length" class="dialogue-answer-summary">未配置业务选项</span>
                 </div>
               </el-form-item>
             </div>
@@ -315,6 +317,22 @@
               :placeholder="property.placeholder"
               @update:model-value="updateNodeProperty(property.key, $event)"
             />
+            <div
+              v-else-if="selectedNode.type === 'DIALOGUE_STEP' && property.key === 'goal'"
+              class="dialogue-goal-field"
+              @dblclick.stop="openGoalEditor"
+            >
+              <el-input
+                :model-value="selectedNode.config.goal"
+                type="textarea"
+                :rows="5"
+                :placeholder="property.placeholder"
+                @update:model-value="updateNodeProperty('goal', $event)"
+              />
+              <button type="button" class="el-button el-button--primary is-link" @click="openGoalEditor" @dblclick.stop>
+                {{ readOnly ? '查看完整目标' : '展开编辑' }}
+              </button>
+            </div>
             <el-input
               v-else-if="property.type === 'TEXTAREA'"
               :model-value="selectedNode.config[property.key]"
@@ -579,6 +597,54 @@
       </template>
       <el-empty v-else description="请选择节点或连线" />
     </aside>
+    <el-dialog v-model="goalEditorVisible" title="本步骤目标" width="min(840px, calc(100vw - 32px))" append-to-body :close-on-click-modal="false">
+      <el-input
+        v-model="goalDraft"
+        class="dialogue-goal-editor"
+        type="textarea"
+        :rows="18"
+        resize="none"
+        :readonly="readOnly"
+        aria-label="本步骤目标"
+      />
+      <template #footer>
+        <el-button @click="goalEditorVisible = false">{{ readOnly ? '关闭' : '取消' }}</el-button>
+        <el-button v-if="!readOnly" type="primary" @click="applyGoalEditor">应用</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog
+      v-model="dialogueOptionVisible"
+      :title="readOnly ? '查看业务选项' : dialogueOptionIndex === undefined ? '添加业务选项' : '编辑业务选项'"
+      width="min(640px, calc(100vw - 32px))"
+      append-to-body
+      :close-on-click-modal="false"
+    >
+      <el-form label-position="top" :disabled="readOnly">
+        <el-form-item label="选项名称">
+          <el-input v-model="dialogueOptionDraft.label" placeholder="例如：无水核查" />
+        </el-form-item>
+        <div class="dialogue-option-fields">
+          <AnswerMatchFields
+            :model-value="dialogueOptionDraft"
+            :intent-options="enabledIntentOptions"
+            @change="(key, value) => (dialogueOptionDraft = { ...dialogueOptionDraft, [key]: value })"
+          />
+        </div>
+      </el-form>
+      <template #footer>
+        <el-popconfirm
+          v-if="!readOnly && dialogueOptionIndex !== undefined"
+          title="删除该选项及其出口连线？"
+          confirm-button-text="删除"
+          cancel-button-text="取消"
+          @confirm="removeDialogueOption"
+        >
+          <template #reference><el-button text type="danger">删除选项</el-button></template>
+        </el-popconfirm>
+        <el-button @click="dialogueOptionVisible = false">{{ readOnly ? '关闭' : '取消' }}</el-button>
+        <el-button v-if="!readOnly" type="primary" :disabled="!dialogueOptionDraft.label?.trim()" @click="applyDialogueOption">应用</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -627,6 +693,22 @@ const emit = defineEmits<{
 }>();
 const containerRef = ref<HTMLElement>();
 const selectedNode = ref<AiWorkflowNode>();
+const goalEditorVisible = ref(false);
+const goalEditorNodeId = ref<string>();
+const goalDraft = ref('');
+const openGoalEditor = () => {
+  const node = selectedNode.value;
+  if (node?.type !== 'DIALOGUE_STEP' || goalEditorVisible.value) return;
+  goalEditorNodeId.value = node.id;
+  goalDraft.value = String(node.config.goal ?? '');
+  goalEditorVisible.value = true;
+};
+const applyGoalEditor = () => {
+  if (!props.readOnly && selectedNode.value?.type === 'DIALOGUE_STEP' && selectedNode.value.id === goalEditorNodeId.value) {
+    updateNodeProperty('goal', goalDraft.value);
+  }
+  goalEditorVisible.value = false;
+};
 const publishedIvrOptions = ref<IvrFlowVO[]>([]);
 const ivrOptionsLoading = ref(false);
 const ivrOptionsFailed = ref(false);
@@ -1204,27 +1286,70 @@ const dialogueOutletsFor = (node?: AiWorkflowNode) => [
   { value: 'LIMIT', label: '澄清上限' }
 ];
 const dialogueOutlets = computed(() => dialogueOutletsFor(selectedNode.value));
-const addDialogueOption = () => {
-  if (!selectedNode.value) return;
-  const options = selectedNode.value.config.answerOptions || [];
-  if (options.length >= 10) return;
-  updateNodeProperty('answerOptions', [
-    ...options,
-    { code: createAnswerOptionCode(options.map((option: { code: string }) => option.code)), label: '', answers: '' }
-  ]);
+type DialogueOption = {
+  code?: string;
+  label?: string;
+  matchMode?: string;
+  answers?: string;
+  keywordMode?: string;
+  excludedKeywords?: string;
+  intentCodes?: string[];
 };
-const removeDialogueOption = (index: number) => {
-  if (!selectedNode.value) return;
-  const options = [...(selectedNode.value.config.answerOptions || [])];
+const dialogueOptions = computed<DialogueOption[]>(() => selectedNode.value?.config.answerOptions || []);
+const dialogueOptionVisible = ref(false);
+const dialogueOptionNodeId = ref<string>();
+const dialogueOptionIndex = ref<number>();
+const dialogueOptionDraft = ref<DialogueOption>({});
+const dialogueOptionSummary = (option: DialogueOption) => {
+  if (option.matchMode === 'INTENT') return `意图 · ${option.intentCodes?.length ?? 0} 项`;
+  const count = (option.answers || '').split(/\r?\n/).filter((line) => line.trim()).length;
+  return `${option.matchMode === 'KEYWORD' ? '关键词' : '整句'} · ${count} 条`;
+};
+const openDialogueOption = (index?: number) => {
+  if (selectedNode.value?.type !== 'DIALOGUE_STEP') return;
+  if (index === undefined && (props.readOnly || dialogueOptions.value.length >= 10)) return;
+  const option = index === undefined ? { label: '', answers: '' } : dialogueOptions.value[index];
+  if (!option) return;
+  dialogueOptionNodeId.value = selectedNode.value.id;
+  dialogueOptionIndex.value = index;
+  dialogueOptionDraft.value = { ...option };
+  dialogueOptionVisible.value = true;
+};
+const canEditDialogueOption = () =>
+  !props.readOnly && selectedNode.value?.type === 'DIALOGUE_STEP' && selectedNode.value.id === dialogueOptionNodeId.value;
+const applyDialogueOption = () => {
+  const label = dialogueOptionDraft.value.label?.trim();
+  if (!canEditDialogueOption() || !label) return;
+  const options = [...dialogueOptions.value];
+  const index = dialogueOptionIndex.value;
+  if (index === undefined) {
+    if (options.length >= 10) return;
+    options.push({ ...dialogueOptionDraft.value, label, code: createAnswerOptionCode(options.map((option) => option.code || '')) });
+  } else {
+    if (!options[index] || options[index].code !== dialogueOptionDraft.value.code) return;
+    options[index] = { ...dialogueOptionDraft.value, label };
+  }
+  updateNodeProperty('answerOptions', options);
+  dialogueOptionVisible.value = false;
+};
+const removeDialogueOption = () => {
+  const index = dialogueOptionIndex.value;
+  if (!canEditDialogueOption() || !lf || index === undefined) return;
+  const options = [...dialogueOptions.value];
+  const option = options[index];
+  if (!option || option.code !== dialogueOptionDraft.value.code) return;
+  if (option.code) {
+    const condition = 'OPTION_' + option.code;
+    readGraph()
+      .edges.filter((edge) => edge.source === dialogueOptionNodeId.value && edge.condition === condition)
+      .forEach((edge) => lf?.deleteEdge(edge.id));
+  }
   options.splice(index, 1);
   updateNodeProperty('answerOptions', options);
+  dialogueOptionVisible.value = false;
 };
 const dialogueTarget = (condition: string) =>
   props.modelValue.edges.find((edge) => edge.source === selectedNode.value?.id && edge.condition === condition)?.target;
-const updateDialogueMatch = (option: Record<string, unknown>, key: string, value: unknown) => {
-  option[key] = value;
-  updateSelectedNode();
-};
 const setDialogueTarget = (condition: string, target?: string) => {
   const section = activeNodeSection.value;
   const source = selectedNode.value?.id;
@@ -1292,7 +1417,8 @@ const isPropertyVisible = (key: string) => {
     ['acceptedAnswers', 'reuseCollectedFields'].includes(key)
   )
     return false;
-  if (['aiAutoAdvance', 'knowledgeQuestionsEnabled'].includes(key)) return Boolean(selectedNode.value?.config?.aiUnderstandingEnabled);
+  if (['aiAutoAdvance', 'aiConfidenceThresholdPercent', 'knowledgeQuestionsEnabled'].includes(key))
+    return Boolean(selectedNode.value?.config?.aiUnderstandingEnabled);
   if (key === 'playbackFailureQueueCode') return selectedNode.value?.config?.playbackFailureAction === 'TRANSFER_QUEUE';
   if (['nodeControlText', 'nodeControlMaxCount', 'nodeControlCooldownMs'].includes(key))
     return selectedNode.value?.config?.nodeBargeInMode === 'CONTROL_RESUME';
@@ -1470,6 +1596,15 @@ onBeforeUnmount(() => lf?.destroy());
 </script>
 
 <style scoped>
+.dialogue-goal-field {
+  width: 100%;
+}
+.dialogue-goal-field > button {
+  margin-top: 4px;
+}
+.dialogue-goal-editor :deep(.el-textarea__inner) {
+  max-height: 55vh;
+}
 .workflow-tree {
   height: calc(100% - 48px);
   overflow: auto;
@@ -1608,18 +1743,45 @@ onBeforeUnmount(() => lf?.destroy());
   margin-left: 12px;
   color: var(--el-text-color-secondary);
 }
-.dialogue-answer-option {
+.dialogue-answer-list,
+.dialogue-option-fields {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  margin-bottom: 16px;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 6px;
-  background: var(--el-fill-color-blank);
+  gap: 6px;
 }
-.remove-answer-option {
-  align-self: flex-end;
+.dialogue-answer-list {
+  width: 100%;
+}
+.dialogue-answer-list > .el-button {
+  align-self: flex-start;
+}
+.dialogue-answer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
+  background: var(--el-fill-color-blank);
+  color: var(--el-text-color-primary);
+  cursor: pointer;
+  line-height: 22px;
+  text-align: left;
+}
+.dialogue-answer-row:hover {
+  border-color: var(--el-color-primary);
+}
+.dialogue-answer-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dialogue-answer-summary {
+  flex-shrink: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 .node-section-tabs :deep(.el-tabs__item) {
   padding: 0 10px;

@@ -68,7 +68,8 @@
                 </el-select>
               </el-form-item>
               <el-form-item label="系统提示词">
-                <el-input v-model="form.systemPrompt" type="textarea" :rows="10" />
+                <el-button @click="openPromptEditor('system')">维护提示词</el-button>
+                <p class="app-hint ml-2">基础对话、办事口径、转人工和确认词可分别微调。</p>
               </el-form-item>
               <el-form-item label="开场白">
                 <el-input v-model="form.welcomeMessage" type="textarea" :rows="4" placeholder="创建新对话时，作为智能体的第一条消息" />
@@ -310,6 +311,33 @@
             </template>
           </el-tab-pane>
 
+          <el-tab-pane label="对话办事" name="guided">
+            <el-alert
+              type="info"
+              :closable="false"
+              title="开启后，新接入的 UniMRCP 通话使用普通对话与这里的转接规则，不运行原流程绑定和意图动作。关闭后恢复原有行为。"
+              class="mb-4"
+            />
+            <el-form-item label="开启对话办事">
+              <el-switch v-model="form.guidedServiceEnabled" />
+            </el-form-item>
+            <template v-if="form.guidedServiceEnabled">
+              <el-form-item label="人工队列" required>
+                <el-select v-model="form.guidedHandoffQueueCode" filterable :loading="guidedQueuesLoading" placeholder="选择已启用的接听队列">
+                  <el-option v-for="queue in guidedQueues" :key="queue.id" :label="queue.queueName" :value="queue.queueCode" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="补充转人工整句">
+                <el-input v-model="form.guidedHandoffPhrases" type="textarea" :rows="4" maxlength="2000"
+                  placeholder="每行一句，例如：请帮我联系值班人员" />
+                <p class="app-hint">「转人工」「我要找人工」等明确请求已内置。此处按整句匹配，不会因一句话包含「投诉」就转接。</p>
+              </el-form-item>
+              <el-form-item label="办事提示词">
+                <el-button @click="openPromptEditor('business')">维护提示词与确认词</el-button>
+              </el-form-item>
+              <p class="app-hint">需要通话内登记时，在「智能体总结」启用自动工单并选择模板。本模式只保存草稿，正式工单必须人工审核。</p>
+            </template>
+          </el-tab-pane>
           <el-tab-pane label="智能体总结" name="assist">
             <el-alert v-if="!form.id" type="info" :closable="false" title="请先保存智能体，再配置客户通话总结、自动工单和业务提示词。" />
             <template v-else>
@@ -542,6 +570,37 @@
         <el-button type="primary" @click="save">保存</el-button>
       </template>
     </el-drawer>
+    <el-dialog v-model="promptEditorVisible" title="维护助手提示词" width="min(860px, 94vw)" append-to-body>
+      <el-tabs v-model="promptEditorTab">
+        <el-tab-pane label="系统提示词" name="system">
+          <el-input v-model="promptEditor.systemPrompt" type="textarea" :rows="10" maxlength="8000" show-word-limit />
+        </el-tab-pane>
+        <el-tab-pane label="办事与采集" name="business">
+          <p class="app-hint mb-2">留空沿用系统默认口径，可载入默认内容后微调。</p>
+          <el-button v-if="defaultBusinessPrompt" link type="primary" class="mb-2"
+            @click="promptEditor.guidedBusinessPrompt = defaultBusinessPrompt">载入系统默认</el-button>
+          <el-input v-model="promptEditor.guidedBusinessPrompt" type="textarea" :rows="10" maxlength="4000" show-word-limit
+            placeholder="例如：先区分咨询和报修；客户已提供的小区不重复问；仅缺关键事实时追问。" />
+        </el-tab-pane>
+        <el-tab-pane label="语义转人工" name="handoff">
+          <el-input v-model="promptEditor.guidedHandoffGuidance" type="textarea" :rows="10" maxlength="2000" show-word-limit
+            placeholder="例如：重大水质问题立即转人工；只催查询不转接。" />
+        </el-tab-pane>
+        <el-tab-pane label="确认词" name="confirmation">
+          <p class="app-hint mb-2">常用确认词每行一句，整句匹配。助手刚复述并等待确认时，未命中的明确同意表达可由模型辅助判断；可在「办事与采集」补充判断口径。否定、疑问或更正不能确认。确认只保存待审草稿。</p>
+          <el-input v-model="promptEditor.guidedConfirmationPhrases" type="textarea" :rows="8" maxlength="1000" show-word-limit
+            placeholder="例如：好的\n可以按这个登记" />
+        </el-tab-pane>
+        <el-tab-pane label="系统约束（只读）" name="protocol">
+          <el-input :model-value="form.guidedSystemInstructions || agents[0]?.guidedSystemInstructions || '保存助手后可查看完整系统约束。'"
+            type="textarea" :rows="12" readonly />
+        </el-tab-pane>
+      </el-tabs>
+      <template #footer>
+        <el-button @click="promptEditorVisible = false">取消</el-button>
+        <el-button type="primary" @click="applyPromptEditor">应用到表单</el-button>
+      </template>
+    </el-dialog>
     <el-dialog v-model="promptPreviewVisible" title="提示词编译预览" width="860px" append-to-body>
       <el-input v-model="promptPreview" type="textarea" :rows="24" readonly />
       <template #footer><el-button type="primary" @click="promptPreviewVisible = false">关闭</el-button></template>
@@ -583,6 +642,8 @@ import { listFormTemplates } from '@/api/callcenter/form-template';
 import type { FormTemplate } from '@/api/callcenter/form-template/types';
 import { listSkillGroups } from '@/api/callcenter/skill-group';
 import type { SkillGroupVO } from '@/api/callcenter/skill-group/types';
+import { listCallQueues } from '@/api/callcenter/call-queue';
+import type { CallQueueVO } from '@/api/callcenter/call-queue/types';
 import { deleteAiAgentWorkflowBinding, listAiAgentWorkflowBindings, listAiWorkflows, saveAiAgentWorkflowBinding } from '@/api/callcenter/ai-workflow';
 import type { AiAgentWorkflowBindingForm, AiWorkflowScene, AiWorkflowVO } from '@/api/callcenter/ai-workflow/types';
 import AiAgentTestDialog from './AiAgentTestDialog.vue';
@@ -592,6 +653,17 @@ const agents = ref<AiAgentVO[]>([]),
   bases = ref<KnowledgeBaseVO[]>([]),
   drawer = ref(false);
 const activeTab = ref('basic');
+const guidedQueues = ref<CallQueueVO[]>([]);
+const guidedQueuesLoading = ref(false);
+watch(activeTab, async (tab) => {
+  if (tab !== 'guided' || guidedQueuesLoading.value) return;
+  guidedQueuesLoading.value = true;
+  try {
+    guidedQueues.value = ((await listCallQueues()).data || []).filter((queue) => queue.enabled);
+  } finally {
+    guidedQueuesLoading.value = false;
+  }
+});
 const testVisible = ref(false);
 const testAgent = ref<AiAgentVO>();
 const ticketTemplates = ref<FormTemplate[]>([]);
@@ -708,6 +780,10 @@ const defaults = (): AiAgentForm => ({
   enabled: true,
   voiceTransport: 'HTTP',
   voiceTransportWsUrl: '',
+  guidedServiceEnabled: false,
+  guidedHandoffQueueCode: '',
+  guidedHandoffPhrases: '',
+  guidedHandoffGuidance: '',
   bargeInEnabled: false,
   openingBargeInEnabled: false,
   bargeInMode: 'STANDARD',
@@ -719,6 +795,22 @@ const defaults = (): AiAgentForm => ({
   knowledgeBaseIds: []
 });
 const form = ref(defaults());
+const promptEditorVisible = ref(false);
+const promptEditorTab = ref('system');
+const defaultBusinessPrompt = computed(() => form.value.guidedDefaultBusinessPrompt || agents.value[0]?.guidedDefaultBusinessPrompt || '');
+const promptEditor = reactive({ systemPrompt: '', guidedBusinessPrompt: '', guidedHandoffGuidance: '', guidedConfirmationPhrases: '' });
+const openPromptEditor = (tab: string) => {
+  promptEditorTab.value = tab;
+  promptEditor.systemPrompt = form.value.systemPrompt || '';
+  promptEditor.guidedBusinessPrompt = form.value.guidedBusinessPrompt || '';
+  promptEditor.guidedHandoffGuidance = form.value.guidedHandoffGuidance || '';
+  promptEditor.guidedConfirmationPhrases = form.value.guidedConfirmationPhrases || '';
+  promptEditorVisible.value = true;
+};
+const applyPromptEditor = () => {
+  Object.assign(form.value, promptEditor);
+  promptEditorVisible.value = false;
+};
 const numericValue = (value: unknown, fallback: number) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -886,9 +978,16 @@ const save = async () => {
     bargeInControlMaxCount: numericValue(form.value.bargeInControlMaxCount, 2),
     bargeInControlCooldownMs: numericValue(form.value.bargeInControlCooldownMs, 5000)
   };
+  delete payload.guidedSystemInstructions;
+  delete payload.guidedDefaultBusinessPrompt;
   if (payload.retrievalFailurePolicy !== 'FALLBACK_MODEL') {
     payload.faqLearningEnabled = false;
     payload.faqLearningKnowledgeBaseId = undefined;
+  }
+  if (payload.guidedServiceEnabled && !payload.guidedHandoffQueueCode) {
+    activeTab.value = 'guided';
+    proxy?.$modal.msgWarning('请选择已启用的人工队列');
+    return;
   }
   payload.id ? await updateAiAgent(payload.id, payload) : await createAiAgent(payload);
   drawer.value = false;
