@@ -8,8 +8,16 @@ import {
   SkillGroupOutboundPolicyVO
 } from './types';
 
-export const listOutboundLinePolicies = (query?: OutboundLinePolicyQuery): AxiosPromise<OutboundLinePolicyVO[]> =>
-  request({ url: '/api/v1/outbound-line-policies', method: 'get', params: query });
+export const listOutboundLinePolicies = (
+  query?: OutboundLinePolicyQuery,
+  options?: { silent?: boolean }
+): AxiosPromise<OutboundLinePolicyVO[]> =>
+  request({
+    url: '/api/v1/outbound-line-policies',
+    method: 'get',
+    params: query,
+    skipErrorNotify: options?.silent
+  } as any);
 
 export const getOutboundLinePolicy = (id: string | number): AxiosPromise<OutboundLinePolicyVO> =>
   request({ url: `/api/v1/outbound-line-policies/${id}`, method: 'get' });

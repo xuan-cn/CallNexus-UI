@@ -41,7 +41,12 @@
           </el-form>
         </el-tab-pane>
         <el-tab-pane label="推荐范围">
-          <el-alert type="info" :closable="false" title="仅为报修、投诉或信息反馈模板启用。当前只给建议，不会提交派单。" />
+          <el-alert
+            type="info"
+            :closable="false"
+            title="业务字段以表单设计器为准；这里只配置「哪些 fieldCode 投影到工单系统列」供列表筛选、转派、供水使用。详情会自动展示模板全部字段，无需改代码。"
+          />
+          <p class="app-hint mt-2">加字段三步：① 表单设计器新增并保存 → ②（可选）在此勾选投影到系统列 → ③ 详情/草稿自动出现。</p>
           <el-form label-position="top" class="mt-3">
             <el-form-item label="工单模板">
               <el-select :model-value="policyForm.templateId" filterable @change="selectPolicy">
@@ -50,7 +55,7 @@
             </el-form-item>
             <template v-if="policyForm.templateId">
               <el-form-item label="启用规则推荐"><el-switch v-model="policyForm.enabled" /></el-form-item>
-              <el-form-item label="工单类别字段">
+              <el-form-item label="工单类别字段 → 业务类别">
                 <el-select
                   v-model="policyForm.categoryField"
                   filterable
@@ -61,7 +66,7 @@
                   <el-option
                     v-for="field in premiseFields.filter((item) => item.fieldType === 'SELECT' && item.enabled !== false)"
                     :key="field.fieldCode"
-                    :label="field.fieldName"
+                    :label="`${field.fieldName} (${field.fieldCode})`"
                     :value="field.fieldCode"
                   />
                 </el-select>
@@ -72,14 +77,54 @@
                 </el-select>
               </el-form-item>
               <p class="app-hint">按人工审核后的类别执行；对话办事工单只有勾选的类别才生成推荐。</p>
-              <el-form-item label="子主题字段">
+              <el-form-item label="子主题字段 → 业务主题">
                 <el-select v-model="policyForm.topicField" filterable>
-                  <el-option v-for="field in premiseFields" :key="field.fieldCode" :label="field.fieldName" :value="field.fieldCode" />
+                  <el-option
+                    v-for="field in premiseFields"
+                    :key="field.fieldCode"
+                    :label="`${field.fieldName} (${field.fieldCode})`"
+                    :value="field.fieldCode"
+                  />
                 </el-select>
               </el-form-item>
-              <el-form-item label="片区字段（可选）">
+              <el-form-item label="片区字段 → 所属区域（可选）">
                 <el-select v-model="policyForm.regionField" filterable clearable>
-                  <el-option v-for="field in premiseFields" :key="field.fieldCode" :label="field.fieldName" :value="field.fieldCode" />
+                  <el-option
+                    v-for="field in premiseFields"
+                    :key="field.fieldCode"
+                    :label="`${field.fieldName} (${field.fieldCode})`"
+                    :value="field.fieldCode"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="问题描述字段 → 问题描述（可选）">
+                <el-select v-model="policyForm.reasonField" filterable clearable>
+                  <el-option
+                    v-for="field in premiseFields"
+                    :key="field.fieldCode"
+                    :label="`${field.fieldName} (${field.fieldCode})`"
+                    :value="field.fieldCode"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="户号字段 → 户号（可选）">
+                <el-select v-model="policyForm.accountField" filterable clearable>
+                  <el-option
+                    v-for="field in premiseFields"
+                    :key="field.fieldCode"
+                    :label="`${field.fieldName} (${field.fieldCode})`"
+                    :value="field.fieldCode"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="联系电话字段 → 来电号码（可选）">
+                <el-select v-model="policyForm.phoneField" filterable clearable>
+                  <el-option
+                    v-for="field in premiseFields"
+                    :key="field.fieldCode"
+                    :label="`${field.fieldName} (${field.fieldCode})`"
+                    :value="field.fieldCode"
+                  />
                 </el-select>
               </el-form-item>
               <el-button type="primary" :loading="saving" @click="savePolicy">保存策略</el-button>
@@ -206,7 +251,18 @@ const systemDepartments = ref<SystemRoutingDepartment[]>([]);
 const policies = ref<RoutingPolicy[]>([]);
 const departmentForm = ref<RoutingDepartment>();
 const departmentBindingLocked = ref(false);
-const policyForm = ref<RoutingPolicy>({ templateId: '', enabled: false, topicField: '', regionField: '' });
+const emptyPolicy = (templateId = ''): RoutingPolicy => ({
+  templateId,
+  enabled: false,
+  topicField: '',
+  regionField: '',
+  categoryField: '',
+  categoryValues: [],
+  reasonField: '',
+  accountField: '',
+  phoneField: ''
+});
+const policyForm = ref<RoutingPolicy>(emptyPolicy());
 const result = ref<RoutingResult>();
 const ticketId = ref<string | number>();
 const selectedDepartment = ref('');
@@ -282,9 +338,8 @@ const saveDepartment = async () => {
   }
 };
 const selectPolicy = (id: string) => {
-  policyForm.value = {
-    ...(policies.value.find((item) => item.templateId === id) || { templateId: id, enabled: false, topicField: '', regionField: '' })
-  };
+  const found = policies.value.find((item) => item.templateId === id);
+  policyForm.value = { ...emptyPolicy(id), ...(found || {}) };
 };
 const savePolicy = async () => {
   if (saving.value) return;

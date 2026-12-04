@@ -2,8 +2,16 @@ import request from '@/utils/request';
 import { AxiosPromise } from 'axios';
 import { FreeSwitchNodeForm, FreeSwitchNodeQuery, FreeSwitchNodeSipProfilePreview, FreeSwitchNodeVO } from './types';
 
-export const listFreeSwitchNodes = (query: FreeSwitchNodeQuery): AxiosPromise<FreeSwitchNodeVO[]> =>
-  request({ url: '/api/v1/freeswitch-nodes', method: 'get', params: query });
+export const listFreeSwitchNodes = (
+  query: FreeSwitchNodeQuery,
+  options?: { silent?: boolean }
+): AxiosPromise<FreeSwitchNodeVO[]> =>
+  request({
+    url: '/api/v1/freeswitch-nodes',
+    method: 'get',
+    params: query,
+    skipErrorNotify: options?.silent
+  } as any);
 
 export const getFreeSwitchNode = (id: string | number): AxiosPromise<FreeSwitchNodeVO> =>
   request({ url: `/api/v1/freeswitch-nodes/${id}`, method: 'get' });

@@ -2,8 +2,16 @@ import request from '@/utils/request';
 import { AxiosPromise } from 'axios';
 import { PhoneNumberForm, PhoneNumberQuery, PhoneNumberVO } from './types';
 
-export const listPhoneNumbers = (query: PhoneNumberQuery): AxiosPromise<PhoneNumberVO[]> =>
-  request({ url: '/api/v1/phone-numbers', method: 'get', params: query });
+export const listPhoneNumbers = (
+  query: PhoneNumberQuery,
+  options?: { silent?: boolean }
+): AxiosPromise<PhoneNumberVO[]> =>
+  request({
+    url: '/api/v1/phone-numbers',
+    method: 'get',
+    params: query,
+    skipErrorNotify: options?.silent
+  } as any);
 
 export const getPhoneNumber = (id: string | number): AxiosPromise<PhoneNumberVO> =>
   request({ url: `/api/v1/phone-numbers/${id}`, method: 'get' });

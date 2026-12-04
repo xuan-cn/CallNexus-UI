@@ -2,8 +2,8 @@ import request from '@/utils/request';
 import { AxiosPromise } from 'axios';
 import { IvrFlowForm, IvrFlowVersionVO, IvrFlowVO } from './types';
 
-export const listIvrFlows = (): AxiosPromise<IvrFlowVO[]> =>
-  request({ url: '/api/v1/ivr-flows', method: 'get' });
+export const listIvrFlows = (options?: { silent?: boolean }): AxiosPromise<IvrFlowVO[]> =>
+  request({ url: '/api/v1/ivr-flows', method: 'get', skipErrorNotify: options?.silent } as any);
 
 export const pageIvrFlows = (params: PageQuery): AxiosPromise<IvrFlowVO[]> =>
   request({ url: '/api/v1/ivr-flows/page', method: 'get', params });

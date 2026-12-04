@@ -643,20 +643,28 @@ const load = async () => {
   }
 };
 const loadOptions = async () => {
-  const [agents, flows, groups, nodes, numbers, policies] = await Promise.all([
-    listAiAgents(),
-    listIvrFlows(),
-    listSkillGroups(),
-    listFreeSwitchNodes({ pageNum: 1, pageSize: 1000, enabled: true }),
-    listPhoneNumbers({ pageNum: 1, pageSize: 1000, enabled: true }),
-    listOutboundLinePolicies({ pageNum: 1, pageSize: 1000, enabled: true })
+  const settled = await Promise.allSettled([
+    listAiAgents({ silent: true }),
+    listIvrFlows({ silent: true }),
+    listSkillGroups({ silent: true }),
+    listFreeSwitchNodes({ pageNum: 1, pageSize: 1000, enabled: true }, { silent: true }),
+    listPhoneNumbers({ pageNum: 1, pageSize: 1000, enabled: true }, { silent: true }),
+    listOutboundLinePolicies({ pageNum: 1, pageSize: 1000, enabled: true }, { silent: true })
   ]);
-  const agentRows = agents.data || [];
-  const flowRows = flows.data || [];
-  const groupRows = groups.data || [];
-  const nodeRows = nodes.rows || [];
-  const numberRows = numbers.rows || [];
-  const policyRows = policies.rows || [];
+  const valueAt = <T,>(index: number): T | undefined =>
+    settled[index].status === 'fulfilled' ? (settled[index].value as T) : undefined;
+  const agents = valueAt<{ data?: any[] }>(0);
+  const flows = valueAt<{ data?: any[] }>(1);
+  const groups = valueAt<{ data?: any[] }>(2);
+  const nodes = valueAt<{ rows?: any[] }>(3);
+  const numbers = valueAt<{ rows?: any[] }>(4);
+  const policies = valueAt<{ rows?: any[] }>(5);
+  const agentRows = agents?.data || [];
+  const flowRows = flows?.data || [];
+  const groupRows = groups?.data || [];
+  const nodeRows = nodes?.rows || [];
+  const numberRows = numbers?.rows || [];
+  const policyRows = policies?.rows || [];
   aiOptions.value = agentRows.filter((item) => item.enabled).map((item) => ({ label: item.agentName, value: item.id }));
   ivrOptions.value = flowRows
     .filter((item) => item.enabled && item.publishStatus === 'PUBLISHED')

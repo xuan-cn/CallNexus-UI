@@ -706,8 +706,12 @@ const resetQuery = () => {
 };
 
 const loadSkillGroups = async () => {
-  const response = await listSkillGroups();
-  skillGroups.value = response.data || [];
+  try {
+    const response = await listSkillGroups({ silent: true });
+    skillGroups.value = response.data || [];
+  } catch {
+    skillGroups.value = [];
+  }
 };
 
 const loadCustomerFormTemplates = async () => {

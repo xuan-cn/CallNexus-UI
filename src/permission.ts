@@ -53,9 +53,11 @@ router.beforeEach(async (to) => {
       // 判断当前用户是否已拉取完user_info信息
       const [err] = await tos(useUserStore().getInfo());
       if (err) {
+        isRelogin.show = false;
         await useUserStore().logout();
-        ElMessage.error(err);
-        return { path: '/' };
+        ElMessage.error(typeof err === 'string' ? err : '登录状态已失效，请重新登录');
+        NProgress.done(true);
+        return { path: '/login', query: { redirect: encodeURIComponent(to.fullPath || '/') } };
       }
       isRelogin.show = false;
 
