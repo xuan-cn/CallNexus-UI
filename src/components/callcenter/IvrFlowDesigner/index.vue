@@ -56,6 +56,7 @@
               :media-options="mediaOptions"
               :queue-options="queueOptions"
               :business-hours-options="businessHoursOptions"
+              :caller-number-options="callerNumberOptions"
               :voicemail-options="voicemailOptions"
               :ai-agent-options="aiAgentOptions"
               :placeholder="property.placeholder"
@@ -83,6 +84,15 @@
               <el-option label="工作时间外" value="OUT_OF_HOURS" />
             </el-select>
             <el-select
+              v-else-if="sourceDefinition.edgeSchema.component === 'CALLER_NUMBER_BRANCH'"
+              v-model="selectedEdge.condition"
+              class="w-full"
+              @change="updateSelectedEdge"
+            >
+              <el-option label="号码命中" value="CALLER_MATCHED" :disabled="isBranchUsed('CALLER_MATCHED')" />
+              <el-option label="号码未命中" value="CALLER_UNMATCHED" :disabled="isBranchUsed('CALLER_UNMATCHED')" />
+            </el-select>
+            <el-select
               v-else-if="sourceDefinition.edgeSchema.component === 'DTMF_DIGIT'"
               v-model="selectedEdge.condition"
               style="width: 100%"
@@ -94,9 +104,9 @@
                 :key="digit"
                 :label="`按键 ${digit}`"
                 :value="digit"
-                :disabled="isDtmfConditionUsed(digit)"
+                :disabled="isBranchUsed(digit)"
               />
-              <el-option label="失败处理（错误或超时耗尽）" value="FAILURE" :disabled="isDtmfConditionUsed('FAILURE')" />
+              <el-option label="失败处理（错误或超时耗尽）" value="FAILURE" :disabled="isBranchUsed('FAILURE')" />
             </el-select>
             <el-input
               v-else
@@ -118,7 +128,7 @@
 <script setup lang="ts">
 import LogicFlow, { RectNode, RectNodeModel } from '@logicflow/core';
 import '@logicflow/core/lib/index.css';
-import { IvrEdge, IvrGraph, IvrNode, IvrNodeType } from '@/api/callcenter/ivr-flow/types';
+import { IvrCallerNumberList, IvrEdge, IvrGraph, IvrNode, IvrNodeType } from '@/api/callcenter/ivr-flow/types';
 import { MediaAssetVO } from '@/api/callcenter/media-asset/types';
 import { CallQueueVO } from '@/api/callcenter/call-queue/types';
 import type { BusinessHoursPlan } from '@/api/callcenter/business-hours/types';
@@ -134,6 +144,7 @@ const props = withDefaults(
     mediaOptions: MediaAssetVO[];
     queueOptions?: CallQueueVO[];
     businessHoursOptions?: BusinessHoursPlan[];
+    callerNumberOptions?: IvrCallerNumberList[];
     voicemailOptions?: VoiceMailBoxVO[];
     aiAgentOptions?: AiAgentVO[];
     readonly?: boolean;
@@ -141,6 +152,7 @@ const props = withDefaults(
   {
     queueOptions: () => [],
     businessHoursOptions: () => [],
+    callerNumberOptions: () => [],
     voicemailOptions: () => [],
     aiAgentOptions: () => [],
     readonly: false
@@ -185,7 +197,8 @@ class IvrCardModel extends RectNodeModel {
 
 const selectedDefinition = computed(() => getIvrNodeDefinition(selectedNode.value?.type || 'START'));
 const dtmfDigitOptions = Array.from({ length: 10 }, (_, index) => String(index));
-const edgeLabel = (condition?: string) => (condition === 'FAILURE' ? '失败处理' : condition || '');
+const edgeLabels: Record<string, string> = { FAILURE: '失败处理', CALLER_MATCHED: '号码命中', CALLER_UNMATCHED: '号码未命中' };
+const edgeLabel = (condition?: string) => (condition ? edgeLabels[condition] || condition : '');
 const sourceDefinition = computed(() => {
   const source = props.modelValue.nodes.find((node) => node.id === selectedEdge.value?.source);
   return getIvrNodeDefinition(source?.type || 'START');
@@ -235,7 +248,7 @@ const readGraph = (): IvrGraph => {
 };
 
 const syncGraph = () => emit('update:modelValue', readGraph());
-const isDtmfConditionUsed = (condition: string) =>
+const isBranchUsed = (condition: string) =>
   readGraph().edges.some((edge) => edge.id !== selectedEdge.value?.id && edge.source === selectedEdge.value?.source && edge.condition === condition);
 const toIvrEdge = (data: any): IvrEdge | undefined => {
   if (!data?.id) return undefined;

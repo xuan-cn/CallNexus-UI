@@ -224,6 +224,9 @@ export interface AiAgentVO {
   guidedHandoffGuidance?: string;
   guidedBusinessPrompt?: string;
   guidedConfirmationPhrases?: string;
+  guidedTicketCreationMode?: 'DRAFT_REVIEW' | 'AUTO_SIMPLE' | 'AUTO_FORMAL_SIMPLE';
+  guidedConsultationAutoCreate?: boolean;
+  guidedConsultationTemplateId?: Id;
   guidedSystemInstructions?: string;
   guidedDefaultBusinessPrompt?: string;
   bargeInEnabled: boolean;

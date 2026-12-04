@@ -22,6 +22,7 @@
               >{{ ticket.urgencyName }}</span>
               <span v-if="ticket?.callSource" class="chip chip--muted">{{ callSourceLabel(ticket.callSource) }}</span>
               <span v-if="ticket?.assignDeptName" class="chip chip--muted">{{ ticket.assignDeptName }}</span>
+              <span v-else-if="isFormal && ticket?.suggestedDeptName" class="chip chip--muted">建议部门：{{ ticket.suggestedDeptName }}</span>
               <span v-if="ticket?.callerNumber" class="chip chip--muted">{{ ticket.callerNumber }}</span>
               <span v-if="ticket?.accountNo" class="chip chip--muted">户号 {{ ticket.accountNo }}</span>
             </div>

@@ -35,13 +35,14 @@
             </el-form-item>
             <el-form-item label="片区（留空不限）"><el-input v-model="departmentForm.region" /></el-form-item>
             <el-form-item label="判定说明（本期供人工查看，不参与模型推理）">
-              <el-input v-model="departmentForm.guidance" type="textarea" :rows="3" />
+              <el-input v-model="departmentForm.guidance" type="textarea" :rows="3" placeholder="例如：关键词：主管道、路边冒水" />
+              <p class="routing-help">以「关键词：」开头，多个词用逗号分隔。命中时给有审核样本的部门适度加权；其他说明仅供人工参考。</p>
             </el-form-item>
             <el-button type="primary" :loading="saving" :disabled="!departmentForm.systemDeptId" @click="saveDepartment">保存规则</el-button>
           </el-form>
         </el-tab-pane>
         <el-tab-pane label="推荐范围">
-          <el-alert type="info" :closable="false" title="仅为报修、投诉或信息反馈模板启用。当前只给建议，不会提交派单。" />
+          <el-alert type="info" :closable="false" title="默认只给建议。仅在真实接口已联测、服务端已启用自动派单时，为明确允许的正式工单类别开启自动派单。" />
           <el-form label-position="top" class="mt-3">
             <el-form-item label="工单模板">
               <el-select :model-value="policyForm.templateId" filterable @change="selectPolicy">
@@ -50,6 +51,10 @@
             </el-form-item>
             <template v-if="policyForm.templateId">
               <el-form-item label="启用规则推荐"><el-switch v-model="policyForm.enabled" /></el-form-item>
+              <el-form-item label="自动派单">
+                <el-switch v-model="policyForm.autoDispatchEnabled" :disabled="!policyForm.enabled" />
+                <p class="routing-help">只处理开启后新建的正式工单；样本相似度至少 90%，与其他候选至少相差 5 个百分点。手动重算不会派单。</p>
+              </el-form-item>
               <el-form-item label="工单类别字段">
                 <el-select
                   v-model="policyForm.categoryField"
@@ -102,6 +107,15 @@
             </el-tag>
           </div>
           <p class="routing-overview__reason">{{ result.reason || '暂无分析记录' }}</p>
+          <p v-if="result.searchInputs" class="routing-help">
+            本次重算：类别 {{ result.searchInputs.category || '未填写' }} ·
+            子主题 {{ result.searchInputs.topic || '未填写' }} ·
+            片区 {{ result.searchInputs.region || '未填写' }}
+            <template v-if="result.searchInputs.regionValue && result.searchInputs.regionValue !== result.searchInputs.region">
+              （原值 {{ result.searchInputs.regionValue }}）
+            </template>
+          </p>
+          <p v-if="result.autoDispatchState" class="routing-help">{{ autoDispatchLabels[result.autoDispatchState] }}</p>
           <div v-if="result.confirmedName || recommendedCandidate?.sampleSourceKey" class="routing-overview__meta">
             <span v-if="result.confirmedName"><strong>人工修改后</strong> {{ result.confirmedName }}</span>
             <span v-if="recommendedCandidate?.sampleSourceKey"><strong>参考样本</strong> {{ recommendedCandidate.sampleSourceKey }}</span>
@@ -150,6 +164,14 @@
             </el-select>
           </el-form-item>
           <p class="routing-help">仅保存部门修改，不会提交工单或启动派单。</p>
+          <el-button
+            v-if="result.canTestSample && canTestRoutingSample"
+            link
+            type="warning"
+            :disabled="!selectedDepartment || saving || refreshing"
+            :loading="testingSample"
+            @click="submitSampleTest"
+          >测试样本回流</el-button>
         </div>
         <div class="routing-actions__buttons">
           <el-button @click="visible = false">关闭</el-button>
@@ -176,7 +198,8 @@
 </template>
 
 <script setup lang="ts">
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { checkPermi } from '@/utils/permission';
 import type { FormTemplate } from '@/api/callcenter/form-template/types';
 import TicketRoutingTrial from './TicketRoutingTrial.vue';
 import {
@@ -188,6 +211,7 @@ import {
   listRoutingSystemDepartments,
   saveRoutingDepartment,
   saveRoutingPolicy,
+  testRoutingSample,
   type RoutingDepartment,
   type RoutingPolicy,
   type RoutingResult,
@@ -210,6 +234,14 @@ const policyForm = ref<RoutingPolicy>({ templateId: '', enabled: false, topicFie
 const result = ref<RoutingResult>();
 const ticketId = ref<string | number>();
 const selectedDepartment = ref('');
+const autoDispatchLabels = {
+  SENDING: '自动派单正在发送或等待确认，请先核对第三方状态，不要重复推送。',
+  SENT: '已自动派单，第三方已接收。',
+  VERIFY_REQUIRED: '自动派单回执不明确，请先核对第三方状态，系统不会自动重试。',
+  REJECTED: '第三方明确拒绝自动派单，请人工核对后处理。'
+};
+const testingSample = ref(false);
+const canTestRoutingSample = computed(() => checkPermi(['callcenter:ticket:create']) && checkPermi(['callcenter:ticket-sample:manage']));
 const routingStateLabels = {
   RECOMMENDED: '已生成推荐',
   PENDING: '等待推荐计算',
@@ -330,13 +362,33 @@ const refreshRecommendation = async () => {
     if (selectedDepartment.value === previousDefault || !result.value.departments.some((item) => item.code === selectedDepartment.value)) {
       selectedDepartment.value = preferredDepartment();
     }
-    if (result.value.state === 'SEARCH_FAILED') {
-      ElMessage.warning('样本检索失败，请稍后重试');
+    if (!result.value.recommendedCode) {
+      const reason = result.value.reason || '没有找到符合条件的部门样本';
+      ElMessage.warning(`本次未推荐部门：${reason}`);
     } else {
       ElMessage.success('推荐结果已更新，未提交派单');
     }
   } finally {
     refreshing.value = false;
+  }
+};
+const submitSampleTest = async () => {
+  const id = ticketId.value;
+  const code = selectedDepartment.value;
+  const name = result.value?.departments.find((item) => item.code === code)?.name;
+  if (id === undefined || !name || testingSample.value || saving.value || refreshing.value) return;
+  testingSample.value = true;
+  try {
+    const confirmed = await ElMessageBox.confirm(
+      `以「${name}」生成待审测试样本，不会派单或改动工单。重复测试不会覆盖上一次的样本。`,
+      '测试样本回流',
+      { type: 'warning', confirmButtonText: '生成测试样本', cancelButtonText: '取消' }
+    ).then(() => true, () => false);
+    if (!confirmed || !visible.value || ticketId.value !== id || selectedDepartment.value !== code) return;
+    const { data } = await testRoutingSample(id, code);
+    ElMessage.success(`请在工单样本库查询 ${data}`);
+  } finally {
+    testingSample.value = false;
   }
 };
 const confirmDepartment = async () => {

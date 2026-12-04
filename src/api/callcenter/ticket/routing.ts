@@ -27,6 +27,7 @@ export interface RoutingPolicy {
   regionField: string;
   categoryField?: string;
   categoryValues?: string[];
+  autoDispatchEnabled?: boolean;
 }
 
 export type RoutingState = 'RECOMMENDED' | 'PENDING' | 'MANUAL_REQUIRED' | 'NOT_ELIGIBLE' | 'NO_MATCH' | 'SEARCH_FAILED' | 'INDEX_NOT_READY' | 'NO_CONTENT';
@@ -40,6 +41,9 @@ export interface RoutingResult {
   confirmedName?: string;
   canConfirm: boolean;
   canRefresh: boolean;
+  canTestSample?: boolean;
+  searchInputs?: { templateId: string; category: string; topic: string; region: string; regionValue?: string };
+  autoDispatchState?: 'SENDING' | 'SENT' | 'VERIFY_REQUIRED' | 'REJECTED';
   departments: { code: string; name: string }[];
   samplePreviews?: Record<string, { content: string; currentVersionOnly: boolean }>;
 }
@@ -93,3 +97,5 @@ export const getRoutingResult = (id: string | number) => request<RoutingResult |
 export const refreshRoutingResult = (id: string | number) => request<RoutingResult>({ url: base + '/tickets/' + id + '/refresh', method: 'post' });
 export const confirmRoutingDepartment = (id: string | number, departmentCode: string) =>
   request({ url: base + '/tickets/' + id + '/confirmation', method: 'put', data: { departmentCode } });
+export const testRoutingSample = (id: string | number, departmentCode: string) =>
+  request<string>({ url: base + '/tickets/' + id + '/sample-test', method: 'post', data: { departmentCode } });

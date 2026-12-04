@@ -7,10 +7,11 @@ export type IvrPropertyEditorType =
   | 'EXTENSION_INPUT'
   | 'QUEUE_SELECT'
   | 'BUSINESS_HOURS_SELECT'
+  | 'CALLER_NUMBER_LIST_SELECT'
   | 'VOICEMAIL_SELECT'
   | 'AI_AGENT_SELECT'
   | 'EXTERNAL_NUMBER_GROUP';
-export type IvrEdgeEditorType = 'DTMF_DIGIT' | 'BUSINESS_HOURS_BRANCH';
+export type IvrEdgeEditorType = 'DTMF_DIGIT' | 'BUSINESS_HOURS_BRANCH' | 'CALLER_NUMBER_BRANCH';
 
 export interface IvrPropertyDefinition {
   key: string;
@@ -148,6 +149,14 @@ const definitions: IvrNodeDefinition[] = [
     description: '根据工作时间方案选择时间内或时间外分支',
     propertySchema: [{ key: 'planId', label: '工作时间方案', component: 'BUSINESS_HOURS_SELECT', required: true }],
     edgeSchema: { label: '分支', component: 'BUSINESS_HOURS_BRANCH', required: true }
+  },
+  {
+    type: 'CALLER_NUMBER_LIST',
+    label: '来电号码库判断',
+    color: '#0369a1',
+    description: '按原始来电号码精确匹配，分为命中与未命中',
+    propertySchema: [{ key: 'callerListId', label: '来电号码库', component: 'CALLER_NUMBER_LIST_SELECT', required: true }],
+    edgeSchema: { label: '号码匹配结果', component: 'CALLER_NUMBER_BRANCH', required: true }
   },
   {
     type: 'VOICEMAIL',

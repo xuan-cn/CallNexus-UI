@@ -335,7 +335,25 @@
               <el-form-item label="办事提示词">
                 <el-button @click="openPromptEditor('business')">维护提示词与确认词</el-button>
               </el-form-item>
-              <p class="app-hint">需要通话内登记时，在「智能体总结」启用自动工单并选择模板。本模式只保存草稿，正式工单必须人工审核。</p>
+              <el-form-item label="确认后建单方式">
+                <el-select v-model="form.guidedTicketCreationMode">
+                  <el-option label="全部人工审核" value="DRAFT_REVIEW" />
+                  <el-option label="仅简易工单自动创建" value="AUTO_SIMPLE" />
+                  <el-option label="正式和简易工单均自动创建" value="AUTO_FORMAL_SIMPLE" />
+                </el-select>
+              </el-form-item>
+              <p class="app-hint">先在「智能体总结」启用自动工单并选择模板。这里仅决定客户确认后是否自动创建本地工单，缺字段、类型不明或疑似重复时保留草稿；不会开启第三方派单。</p>
+              <el-form-item label="普通咨询自动留简易工单">
+                <el-switch v-model="form.guidedConsultationAutoCreate" />
+                <p class="app-hint">普通咨询答复完成后，在通话结束时留单，不追问、不要求确认、不派单。后续转为报修、投诉或人工时不额外留简易单。</p>
+              </el-form-item>
+              <el-form-item v-if="form.guidedConsultationAutoCreate" label="简易工单模板">
+                <el-select v-model="form.guidedConsultationTemplateId" filterable>
+                  <el-option label="使用自动工单策略模板" :value="0" />
+                  <el-option v-for="item in ticketTemplates" :key="item.id" :label="item.templateName" :value="item.id!" />
+                </el-select>
+                <p class="app-hint">建议选择不强制填写联系人、联系电话或详细地址的咨询模板。模板仍缺必填字段时，只留待审核草稿。</p>
+              </el-form-item>
             </template>
           </el-tab-pane>
           <el-tab-pane label="智能体总结" name="assist">
@@ -587,7 +605,7 @@
             placeholder="例如：重大水质问题立即转人工；只催查询不转接。" />
         </el-tab-pane>
         <el-tab-pane label="确认词" name="confirmation">
-          <p class="app-hint mb-2">常用确认词每行一句，整句匹配。助手刚复述并等待确认时，未命中的明确同意表达可由模型辅助判断；可在「办事与采集」补充判断口径。否定、疑问或更正不能确认。确认只保存待审草稿。</p>
+          <p class="app-hint mb-2">常用确认词每行一句，整句匹配。助手刚复述并等待确认时，未命中的明确同意表达可由模型辅助判断。否定、疑问或更正不能确认。确认后按「确认后建单方式」处理。</p>
           <el-input v-model="promptEditor.guidedConfirmationPhrases" type="textarea" :rows="8" maxlength="1000" show-word-limit
             placeholder="例如：好的\n可以按这个登记" />
         </el-tab-pane>
@@ -781,6 +799,9 @@ const defaults = (): AiAgentForm => ({
   voiceTransport: 'HTTP',
   voiceTransportWsUrl: '',
   guidedServiceEnabled: false,
+  guidedTicketCreationMode: 'DRAFT_REVIEW',
+  guidedConsultationAutoCreate: false,
+  guidedConsultationTemplateId: 0,
   guidedHandoffQueueCode: '',
   guidedHandoffPhrases: '',
   guidedHandoffGuidance: '',
@@ -838,6 +859,7 @@ const edit = async (row?: AiAgentVO) => {
         bargeInControlText: row.bargeInControlText || '您先别急，请让我把这段内容说明完，很快就好。',
         bargeInControlMaxCount: numericValue(row.bargeInControlMaxCount, 2),
         bargeInControlCooldownMs: numericValue(row.bargeInControlCooldownMs, 5000),
+        guidedConsultationTemplateId: row.guidedConsultationTemplateId ?? 0,
         knowledgeBaseIds: [...row.knowledgeBaseIds]
       }
     : defaults();

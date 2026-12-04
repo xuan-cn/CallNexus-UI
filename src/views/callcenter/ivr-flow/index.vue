@@ -3,6 +3,7 @@
     <el-card shadow="hover">
       <template #header>
         <el-button v-hasPermi="['callcenter:ivr-flow:create']" type="primary" plain icon="Plus" @click="handleAdd">新增 IVR 流程</el-button>
+        <IvrCallerListManager @changed="loadCallerNumberOptions" />
       </template>
       <el-table v-loading="loading" :data="flows">
 
@@ -93,7 +94,7 @@
           >
         </div>
       </div>
-      <IvrFlowDesigner ref="designerRef" v-model="graph" :media-options="mediaOptions" :queue-options="availableQueueOptions" :business-hours-options="businessHoursOptions" :voicemail-options="voicemailOptions" :ai-agent-options="aiAgentOptions" />
+      <IvrFlowDesigner ref="designerRef" v-model="graph" :media-options="mediaOptions" :queue-options="availableQueueOptions" :business-hours-options="businessHoursOptions" :caller-number-options="callerNumberOptions" :voicemail-options="voicemailOptions" :ai-agent-options="aiAgentOptions" />
     </el-dialog>
 
     <el-drawer v-model="versionDrawerVisible" title="IVR 发布版本历史" size="960px" append-to-body>
@@ -134,7 +135,7 @@
     </el-drawer>
 
     <el-dialog v-model="previewVisible" :title="`IVR 版本预览：v${previewVersionNo}`" fullscreen append-to-body destroy-on-close>
-      <IvrFlowDesigner v-model="previewGraph" :media-options="mediaOptions" :queue-options="queueOptions" :business-hours-options="businessHoursOptions" :voicemail-options="voicemailOptions" :ai-agent-options="aiAgentOptions" readonly />
+      <IvrFlowDesigner v-model="previewGraph" :media-options="mediaOptions" :queue-options="queueOptions" :business-hours-options="businessHoursOptions" :caller-number-options="callerNumberOptions" :voicemail-options="voicemailOptions" :ai-agent-options="aiAgentOptions" readonly />
     </el-dialog>
   </div>
 </template>
@@ -147,6 +148,7 @@ import {
   deleteIvrFlow,
   getIvrFlow,
   getIvrFlowVersion,
+  listIvrCallerNumberOptions,
   listIvrFlowVersions,
   pageIvrFlows,
   publishIvrFlow,
@@ -154,7 +156,7 @@ import {
   unpublishIvrFlow,
   updateIvrFlow
 } from '@/api/callcenter/ivr-flow';
-import { IvrFlowForm, IvrFlowVersionVO, IvrFlowVO, IvrGraph, IvrNodeType } from '@/api/callcenter/ivr-flow/types';
+import { IvrCallerNumberList, IvrFlowForm, IvrFlowVersionVO, IvrFlowVO, IvrGraph, IvrNodeType } from '@/api/callcenter/ivr-flow/types';
 import { listNodeGroups } from '@/api/callcenter/freeswitch-node-group';
 import { NodeGroupVO } from '@/api/callcenter/freeswitch-node-group/types';
 import { listMediaAssets } from '@/api/callcenter/media-asset';
@@ -168,6 +170,7 @@ import type { VoiceMailBoxVO } from '@/api/callcenter/voicemail/types';
 import { listAiAgents } from '@/api/callcenter/ai-knowledge';
 import type { AiAgentVO } from '@/api/callcenter/ai-knowledge/types';
 import IvrFlowDesigner from '@/components/callcenter/IvrFlowDesigner/index.vue';
+import IvrCallerListManager from './IvrCallerListManager.vue';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const loading = ref(false);
@@ -188,6 +191,7 @@ const groups = ref<NodeGroupVO[]>([]);
 const mediaOptions = ref<MediaAssetVO[]>([]);
 const queueOptions = ref<CallQueueVO[]>([]);
 const businessHoursOptions = ref<BusinessHoursPlan[]>([]);
+const callerNumberOptions = ref<IvrCallerNumberList[]>([]);
 const voicemailOptions = ref<VoiceMailBoxVO[]>([]);
 const aiAgentOptions = ref<AiAgentVO[]>([]);
 const editing = reactive<Partial<IvrFlowVO>>({});
@@ -198,12 +202,15 @@ const versionFlow = reactive<Partial<IvrFlowVO>>({});
 const nodeTypeLabels: Record<IvrNodeType, string> = {
   START: '开始',
   PLAYBACK: '播放',
+  TTS_PLAYBACK: '播放文字',
   DTMF: '按键',
   EXTENSION: '分机',
   QUEUE: '队列',
   BUSINESS_HOURS: '工作时间',
+  CALLER_NUMBER_LIST: '来电号码库',
   VOICEMAIL: '语音留言',
   AI_AGENT: '智能体语音助手',
+  EXTERNAL_NUMBER: '转外线号码组',
   HANGUP: '挂断'
 };
 const availableQueueOptions = computed(() => {
@@ -240,6 +247,10 @@ const loadFlows = async () => {
     loading.value = false;
   }
 };
+const loadCallerNumberOptions = async () => {
+  callerNumberOptions.value = (await listIvrCallerNumberOptions()).data || [];
+};
+
 const load = async () => {
   loading.value = true;
   try {
@@ -249,7 +260,8 @@ const load = async () => {
       listCallQueues(),
       listBusinessHoursPlans(),
       listVoiceMailBoxes({ pageNum: 1, pageSize: 1000, enabled: true }),
-      listAiAgents()
+      listAiAgents(),
+      loadCallerNumberOptions()
     ]);
     groups.value = groupRes.data.filter((item) => item.enabled);
     mediaOptions.value = mediaRes.rows.filter((item) => item.publishStatus === 'PUBLISHED');

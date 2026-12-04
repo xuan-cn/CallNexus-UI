@@ -22,7 +22,7 @@ export interface CallQueueVO {
   busyTransferMobile: boolean;
   busyTransferNumber?: string;
   forceWaitSeconds: number;
-  forceWaitMediaId?: string | number;
+  forceWaitMediaId?: string | number | null;
   answerAction: QueueAnswerAction;
   answerMediaId?: string | number;
   hangupKeyAction: QueueHangupKeyAction;

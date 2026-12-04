@@ -36,8 +36,12 @@
       <el-table-column type="selection" width="48" :selectable="canSelectSample" />
       <el-table-column prop="sourceKey" label="来源编号" min-width="155" show-overflow-tooltip />
       <el-table-column prop="sampleText" label="样本内容" min-width="230" show-overflow-tooltip />
-      <el-table-column prop="originalCategory" label="原始类别" min-width="90" />
-      <el-table-column prop="originalTopic" label="原始主题" min-width="90" />
+      <el-table-column label="原始类别" min-width="90" show-overflow-tooltip>
+        <template #default="{ row }">{{ originalLabels(row).category || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="原始主题" min-width="90" show-overflow-tooltip>
+        <template #default="{ row }">{{ originalLabels(row).topic || '-' }}</template>
+      </el-table-column>
       <el-table-column prop="originalDepartment" label="原办理部门" min-width="110" show-overflow-tooltip />
       <el-table-column label="审核状态" min-width="160">
         <template #default="{ row }">
@@ -166,7 +170,7 @@
   <el-dialog v-model="reviewVisible" title="审核工单样本" width="min(740px, 96vw)" append-to-body>
     <el-form v-if="current" label-position="top">
       <p class="app-hint mb-3">
-        历史标签：{{ current.originalCategory }} / {{ current.originalTopic }} /
+        历史标签：{{ originalLabels(current).category || '-' }} / {{ originalLabels(current).topic || '-' }} /
         {{ current.originalDepartment || '无' }}。修改内容或分类后，已通过的审核需重新确认。
       </p>
       <el-form-item label="脱敏样本内容">
@@ -204,6 +208,7 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus';
 import { listFormTemplates } from '@/api/callcenter/form-template';
+import { sampleOriginalLabels } from './sampleOriginalLabels';
 import type { FormTemplate } from '@/api/callcenter/form-template/types';
 import {
   batchReviewSamples,
@@ -282,6 +287,7 @@ const selection = reactive({ templateId: '', categoryField: '', topicField: '' }
 const preview = ref<SampleImportResult>();
 const file = shallowRef<File>();
 const fields = (id?: string) => templates.value.find((item) => String(item.id) === id)?.fields || [];
+const originalLabels = (sample: TicketSample) => sampleOriginalLabels(sample, fields(sample.templateId));
 const importFields = computed(() => fields(selection.templateId).filter((item) => item.fieldType === 'SELECT' && item.enabled !== false));
 const importTopics = computed(() => importFields.value.filter((item) => item.parentFieldCode === selection.categoryField));
 const importReady = computed(() => !!(file.value && selection.templateId && selection.categoryField && selection.topicField));

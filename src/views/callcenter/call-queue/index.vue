@@ -161,7 +161,7 @@
                 </el-col>
                 <el-col :span="12">
                   <el-form-item label="入队前提示音">
-                    <el-select v-model="form.forceWaitMediaId" clearable placeholder="请选择入队前提示音" style="width: 100%">
+                    <el-select v-model="form.forceWaitMediaId" clearable :value-on-clear="null" placeholder="请选择入队前提示音" style="width: 100%">
                       <el-option v-for="item in mediaOptions" :key="item.id" :label="item.assetName" :value="item.id" />
                     </el-select>
                   </el-form-item>

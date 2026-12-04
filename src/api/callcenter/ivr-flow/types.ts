@@ -6,6 +6,7 @@ export type IvrNodeType =
   | 'EXTENSION'
   | 'QUEUE'
   | 'BUSINESS_HOURS'
+  | 'CALLER_NUMBER_LIST'
   | 'VOICEMAIL'
   | 'AI_AGENT'
   | 'EXTERNAL_NUMBER'
@@ -105,3 +106,9 @@ export interface IvrFlowVersionVO {
   nodeTypeCounts: Partial<Record<IvrNodeType, number>>;
   currentVersion: boolean;
 }
+export type IvrCallerNumberList = {
+  id?: string | number;
+  name: string;
+  callerNumbers?: string;
+  enabled: boolean;
+};

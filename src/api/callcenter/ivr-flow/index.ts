@@ -1,6 +1,14 @@
 import request from '@/utils/request';
 import { AxiosPromise } from 'axios';
-import { IvrFlowForm, IvrFlowVersionVO, IvrFlowVO } from './types';
+import { IvrCallerNumberList, IvrFlowForm, IvrFlowVersionVO, IvrFlowVO } from './types';
+
+const callerListsUrl = '/api/v1/ivr-caller-number-lists';
+export const listIvrCallerNumberOptions = (): AxiosPromise<IvrCallerNumberList[]> =>
+  request({ url: `${callerListsUrl}/options`, method: 'get' });
+export const listIvrCallerNumbers = (): AxiosPromise<IvrCallerNumberList[]> =>
+  request({ url: callerListsUrl, method: 'get' });
+export const saveIvrCallerNumbers = ({ id, ...data }: IvrCallerNumberList) =>
+  request({ url: id == null ? callerListsUrl : `${callerListsUrl}/${id}`, method: id == null ? 'post' : 'put', data });
 
 export const listIvrFlows = (): AxiosPromise<IvrFlowVO[]> =>
   request({ url: '/api/v1/ivr-flows', method: 'get' });
