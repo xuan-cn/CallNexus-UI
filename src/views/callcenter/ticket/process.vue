@@ -64,7 +64,7 @@
           <template v-if="isFormal">
             <span v-if="dispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</span>
             <span v-else-if="dispatchStatus === '未推送'" class="flow-note">
-              未推送 · 请点右上角「推送第三方」，推送后从「待签收」开始
+              未推送 · 先点右上角「推送第三方」
             </span>
             <ol v-else class="flow-strip" aria-label="办理环节">
               <li
@@ -89,94 +89,102 @@
           <span class="ops-label">操作</span>
           <span class="ops-btns">
             <el-button size="small" :disabled="opsDisabled" @click="runProcess('FOLLOW')">跟进</el-button>
-            <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
-              <span class="ops-btn-wrap">
-                <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('URGE')">催办</el-button>
-              </span>
-            </el-tooltip>
-            <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
-              <span class="ops-btn-wrap">
-                <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('RESEND')">重发</el-button>
-              </span>
-            </el-tooltip>
-            <el-tooltip :disabled="canTerminate" :content="secondaryOpsHint || '当前不可终止'" placement="top">
-              <span class="ops-btn-wrap">
-                <el-button size="small" type="danger" plain :disabled="!canTerminate" @click="runProcess('TERMINATE')">终止</el-button>
-              </span>
-            </el-tooltip>
+            <template v-if="!isNotPushed">
+              <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
+                <span class="ops-btn-wrap">
+                  <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('URGE')">催办</el-button>
+                </span>
+              </el-tooltip>
+              <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
+                <span class="ops-btn-wrap">
+                  <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('RESEND')">重发</el-button>
+                </span>
+              </el-tooltip>
+              <el-tooltip :disabled="canTerminate" :content="secondaryOpsHint || '当前不可终止'" placement="top">
+                <span class="ops-btn-wrap">
+                  <el-button size="small" type="danger" plain :disabled="!canTerminate" @click="runProcess('TERMINATE')">终止</el-button>
+                </span>
+              </el-tooltip>
+            </template>
           </span>
-          <span class="ops-divider" aria-hidden="true" />
-          <el-tooltip
-            :disabled="canVisitOrSatisfaction"
-            content="二级报到「上报」后方可回访/登记满意度"
-            placement="top"
-          >
-            <span class="ops-visit">
-              <el-tag v-if="hasVisitPlan" size="small" effect="plain" round type="info">{{ visitPlanShort }}</el-tag>
-              <template v-if="!hasVisitPlan">
-                <el-button
-                  size="small"
-                  type="primary"
-                  plain
-                  :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                  :loading="visitBusy === 'MANUAL'"
-                  @click="startVisit('MANUAL')"
-                >人工回访</el-button>
-                <el-button
-                  size="small"
-                  type="primary"
-                  :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                  :loading="visitBusy === 'AI'"
-                  @click="startVisit('AI')"
-                >智能体回访</el-button>
-              </template>
-              <template v-else-if="visitFailed">
-                <el-button size="small" link type="primary" @click="openVisitRecords">查看回访</el-button>
-                <el-button
-                  v-if="isManualVisit"
-                  size="small"
-                  type="primary"
-                  :disabled="!canVisitOrSatisfaction"
-                  @click="openSatisfaction(true)"
-                >登记结果</el-button>
-                <el-button
-                  v-else
-                  size="small"
-                  type="primary"
-                  :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                  @click="continueAiVisit"
-                >继续回访</el-button>
-                <el-button
-                  v-if="isManualVisit"
-                  size="small"
-                  link
-                  type="primary"
-                  :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                  @click="startVisit('AI')"
-                >改智能体</el-button>
-                <el-button
-                  v-else
-                  size="small"
-                  link
-                  type="primary"
-                  :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                  @click="startVisit('MANUAL')"
-                >改人工</el-button>
-              </template>
-              <template v-else-if="visitDone">
-                <el-button size="small" link type="primary" @click="openVisitRecords">查看回访</el-button>
-                <el-button size="small" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">补结果</el-button>
-              </template>
-              <template v-else-if="isManualVisit">
-                <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">登记结果</el-button>
-                <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('AI')">改智能体</el-button>
-              </template>
-              <template v-else>
-                <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="continueAiVisit">继续回访</el-button>
-                <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('MANUAL')">改人工</el-button>
-              </template>
-            </span>
-          </el-tooltip>
+          <template v-if="isNotPushed">
+            <span class="ops-divider" aria-hidden="true" />
+            <span class="ops-locked">推送后可用催办 / 重发 / 终止 / 回访</span>
+          </template>
+          <template v-else>
+            <span class="ops-divider" aria-hidden="true" />
+            <el-tooltip
+              :disabled="canVisitOrSatisfaction"
+              content="二级报到「上报」后方可回访/登记满意度"
+              placement="top"
+            >
+              <span class="ops-visit">
+                <el-tag v-if="hasVisitPlan" size="small" effect="plain" round type="info">{{ visitPlanShort }}</el-tag>
+                <template v-if="!hasVisitPlan">
+                  <el-button
+                    size="small"
+                    type="primary"
+                    plain
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    :loading="visitBusy === 'MANUAL'"
+                    @click="startVisit('MANUAL')"
+                  >人工回访</el-button>
+                  <el-button
+                    size="small"
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    :loading="visitBusy === 'AI'"
+                    @click="startVisit('AI')"
+                  >智能体回访</el-button>
+                </template>
+                <template v-else-if="visitFailed">
+                  <el-button size="small" link type="primary" @click="openVisitRecords">查看回访</el-button>
+                  <el-button
+                    v-if="isManualVisit"
+                    size="small"
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction"
+                    @click="openSatisfaction(true)"
+                  >登记结果</el-button>
+                  <el-button
+                    v-else
+                    size="small"
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    @click="continueAiVisit"
+                  >继续回访</el-button>
+                  <el-button
+                    v-if="isManualVisit"
+                    size="small"
+                    link
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    @click="startVisit('AI')"
+                  >改智能体</el-button>
+                  <el-button
+                    v-else
+                    size="small"
+                    link
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    @click="startVisit('MANUAL')"
+                  >改人工</el-button>
+                </template>
+                <template v-else-if="visitDone">
+                  <el-button size="small" link type="primary" @click="openVisitRecords">查看回访</el-button>
+                  <el-button size="small" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">补结果</el-button>
+                </template>
+                <template v-else-if="isManualVisit">
+                  <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">登记结果</el-button>
+                  <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('AI')">改智能体</el-button>
+                </template>
+                <template v-else>
+                  <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="continueAiVisit">继续回访</el-button>
+                  <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('MANUAL')">改人工</el-button>
+                </template>
+              </span>
+            </el-tooltip>
+          </template>
           <el-button class="ops-refresh" link type="primary" :loading="waterStatusLoading" @click="refreshDispatch">刷新</el-button>
         </div>
       </div>
@@ -413,6 +421,7 @@ const canSecondarySync = computed(() => {
 });
 const canUrgeOrResend = computed(() => canSecondarySync.value);
 const canTerminate = computed(() => (isFormal.value ? canSecondarySync.value : isTicketActive.value));
+const isNotPushed = computed(() => isFormal.value && dispatchStatus.value === '未推送');
 const secondaryOpsHint = computed(() => {
   if (dispatchStatus.value === '未推送') return '尚未推送二级，无法催办/重发/终止';
   if (!canSecondarySync.value) return '当前节点不可催办/重发/终止';
@@ -1004,6 +1013,15 @@ watch(ticketId, () => {
   height: 22px;
   background: #b7dbe6;
   flex: 0 0 auto;
+}
+
+.ops-locked {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: #7a93a3;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .ops-refresh {

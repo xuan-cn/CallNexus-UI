@@ -162,12 +162,15 @@
           </el-descriptions-item>
         </el-descriptions>
 
-        <div v-if="businessType === 'TICKET' && isFormalTicket" class="water-dispatch-panel">
+        <div v-if="businessType === 'TICKET' && isFormalTicket" class="water-dispatch-panel" :class="{ 'is-empty': !waterDispatch && !waterStatusLoading }">
           <div class="section-title row-between">
             <span>二级办理详情</span>
             <span v-if="waterDispatch?.updatedAt" class="dispatch-updated">更新 {{ waterDispatch.updatedAt }}</span>
           </div>
-          <el-empty v-if="!waterDispatch && !waterStatusLoading" description="尚未推送或暂无回调数据" :image-size="52" />
+          <div v-if="!waterDispatch && !waterStatusLoading" class="dispatch-empty">
+            <span class="dispatch-empty__dot" aria-hidden="true" />
+            <p>尚未推送二级，暂无签收 / 派工 / 上报回写</p>
+          </div>
           <el-descriptions v-else-if="waterDispatch" class="detail-summary" :column="2" border>
             <el-descriptions-item label="外部工单号">{{ waterDispatch.externalTicketNo || '-' }}</el-descriptions-item>
             <el-descriptions-item label="处置状态">
@@ -502,7 +505,7 @@
                     </el-card>
                   </el-timeline-item>
                 </el-timeline>
-                <el-empty v-else description="暂无过程/跟进记录" :image-size="70" />
+                <el-empty v-else description="暂无过程/跟进记录" :image-size="48" />
               </div>
             </el-tab-pane>
             <el-tab-pane label="通话记录" name="calls">
@@ -1879,6 +1882,37 @@ defineExpose({
 .water-dispatch-panel {
   margin-top: 14px;
   padding-top: 8px;
+
+  &.is-empty {
+    padding-bottom: 2px;
+  }
+}
+
+.dispatch-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed #c5dde6;
+  background: linear-gradient(180deg, #f7fbfd 0%, #ffffff 100%);
+  color: #7a93a3;
+  font-size: 13px;
+  line-height: 1.45;
+
+  p {
+    margin: 0;
+  }
+}
+
+.dispatch-empty__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9ec9d6;
+  flex: 0 0 auto;
 }
 
 .dispatch-updated {

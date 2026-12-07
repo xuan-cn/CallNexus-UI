@@ -124,6 +124,8 @@ export type TicketKind = 'formal' | 'simple' | 'feedback' | 'ALL';
 export interface TicketQuery extends PageQuery {
   ticketNo?: string;
   callerNumber?: string;
+  /** 来源业务通话号：一通通话可对应多张工单 */
+  sourceCallId?: string;
   ticketStatus?: TicketStatus;
   deadlineStatus?: TicketDeadlineStatus;
   urgencyCode?: string;
