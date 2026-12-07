@@ -138,6 +138,11 @@ export interface TicketQuery extends PageQuery {
   createTimeBegin?: string;
   /** 创建时间止（含）yyyy-MM-dd HH:mm:ss */
   createTimeEnd?: string;
+  /**
+   * 二级当前节点：未推送|待签收|…|上报|办结|终止；
+   * READY_CLOSE_VISIT=上报及以后（可办结/回访）
+   */
+  dispatchStatus?: string;
   dynamicFilters?: DynamicFieldFilter[];
 }
 

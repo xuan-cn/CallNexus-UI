@@ -1372,7 +1372,10 @@ const loadProcessEvents = async () => {
     processEventsLoading.value = false;
   }
 };
-const openProcessDialog = (action: TicketProcessAction, options?: { edit?: boolean }) => {
+const openProcessDialog = (
+  action: TicketProcessAction,
+  options?: { edit?: boolean; satisfaction?: string; customerOpinion?: string; visitStatus?: string }
+) => {
   processDialogAction.value = action;
   processForm.content = '';
   processForm.visitMode =
@@ -1382,8 +1385,9 @@ const openProcessDialog = (action: TicketProcessAction, options?: { edit?: boole
       urgencyCode: ticketDetail.value?.urgencyCode,
       urgencyName: ticketDetail.value?.urgencyName
     });
-  processForm.satisfaction = ticketDetail.value?.aiSatisfaction || '';
-  processForm.customerOpinion = ticketDetail.value?.aiCustomerOpinion || '';
+  // 优先用调用方传入的已加载工单数据，避免详情异步未完成时弹窗空白
+  processForm.satisfaction = options?.satisfaction || ticketDetail.value?.aiSatisfaction || '';
+  processForm.customerOpinion = options?.customerOpinion || ticketDetail.value?.aiCustomerOpinion || '';
   processForm.callerNumber = ticketDetail.value?.callerNumber || '';
   processForm.bizCategory = ticketDetail.value?.bizCategory || '';
   processForm.bizTopic = ticketDetail.value?.bizTopic || '';
@@ -1392,8 +1396,10 @@ const openProcessDialog = (action: TicketProcessAction, options?: { edit?: boole
   processForm.suggestedDeptName = ticketDetail.value?.assignDeptName || '';
   processForm.suggestedDeptCode = ticketDetail.value?.assignDeptCode || '';
   if (action === 'SATISFACTION') {
-    const status = String(ticketDetail.value?.visitStatus || '').trim().toUpperCase();
-    const hasResult = Boolean(ticketDetail.value?.aiSatisfaction || ticketDetail.value?.aiCustomerOpinion);
+    const status = String(options?.visitStatus || ticketDetail.value?.visitStatus || '')
+      .trim()
+      .toUpperCase();
+    const hasResult = Boolean(processForm.satisfaction || processForm.customerOpinion);
     if (options?.edit === false) {
       satisfactionReadonly.value = true;
     } else if (options?.edit === true) {

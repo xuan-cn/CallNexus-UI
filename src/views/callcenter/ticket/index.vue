@@ -60,6 +60,14 @@
             <el-option v-for="level in urgencyLevels" :key="String(level.id)" :label="level.levelName" :value="level.levelCode" />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="showDispatchNode" label="当前节点">
+          <el-select v-model="query.dispatchStatus" clearable placeholder="全部">
+            <el-option label="可办结/回访（已上报）" value="READY_CLOSE_VISIT" />
+            <el-option label="未推送" value="未推送" />
+            <el-option v-for="step in WATER_DISPATCH_STEPS" :key="step" :label="step" :value="step" />
+            <el-option label="终止" value="终止" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="创建时间">
           <el-date-picker
             v-model="createTimeRange"
@@ -73,7 +81,8 @@
             class="query-date-range"
           />
         </el-form-item>
-        <el-form-item label="字段模板">
+        <!-- 仅多模板时露出；单模板（如西宁供水）后台静默用，避免座席再选一次 -->
+        <el-form-item v-if="showTemplateFilter" label="字段模板">
           <el-select v-model="query.templateId" clearable filterable placeholder="可选" @change="handleTemplateChange">
             <el-option v-for="template in ticketTemplates" :key="template.id" :label="template.templateName" :value="template.id" />
           </el-select>
@@ -277,8 +286,16 @@ const bindTableWrapObserver = () => {
 const ticketTemplates = ref<FormTemplate[]>([]);
 const querySchemaFields = ref<FormQueryField[]>([]);
 const dynamicQueryValues = ref<Record<string, unknown>>({});
+/** 只有 1 个工单模板时不展示「字段模板」下拉 */
+const showTemplateFilter = computed(() => ticketTemplates.value.length > 1);
+const activeListTemplate = computed(() => {
+  if (query.templateId) {
+    return ticketTemplates.value.find((template) => String(template.id) === String(query.templateId));
+  }
+  return ticketTemplates.value.length === 1 ? ticketTemplates.value[0] : undefined;
+});
 const listVisibleTicketFields = computed(() =>
-  (ticketTemplates.value.find((template) => String(template.id) === String(query.templateId))?.fields || [])
+  (activeListTemplate.value?.fields || [])
     .filter((field) => field.enabled !== false && field.listVisible)
     .sort((first, second) => (first.sortOrder || 0) - (second.sortOrder || 0))
 );
@@ -318,6 +335,7 @@ const listCacheKey = () =>
     query.callerNumber || '',
     query.ticketStatus || '',
     query.urgencyCode || '',
+    query.dispatchStatus || '',
     query.createTimeBegin || '',
     query.createTimeEnd || '',
     query.templateId || '',
@@ -345,6 +363,9 @@ const handleMainTabChange = (name: string | number) => {
   }
   query.ticketKind = tab === 'ALL' ? 'ALL' : tab;
   query.pageNum = 1;
+  if (tab !== 'formal' && tab !== 'ALL') {
+    query.dispatchStatus = undefined;
+  }
   query.dynamicFilters = buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value);
   const key = listCacheKey();
   // 有缓存先秒切，后台静默刷新，避免表格空白/整表 loading
@@ -404,6 +425,7 @@ const resetQuery = () => {
   query.callerNumber = '';
   query.ticketStatus = undefined;
   query.urgencyCode = undefined;
+  query.dispatchStatus = undefined;
   // 保留字段模板与动态筛选项，只清空已填值，避免重置后条件行变少
   query.createTimeBegin = undefined;
   query.createTimeEnd = undefined;
@@ -466,7 +488,8 @@ const nodeTitleOf = (row: TicketVO) => {
   if (status === '未推送') return '尚未进入二级流程';
   if (status === '终止') return '已终止';
   if (status === '—' || !status) return '';
-  if (status === '办结') return `已完成 · ${WATER_DISPATCH_STEPS.length}/${WATER_DISPATCH_STEPS.length}`;
+  if (status === '办结') return `已完成 · ${WATER_DISPATCH_STEPS.length}/${WATER_DISPATCH_STEPS.length} · 可回访`;
+  if (status.includes('上报')) return `第 ${WATER_DISPATCH_STEPS.indexOf('上报') + 1} 步 / 共 ${WATER_DISPATCH_STEPS.length} 步 · 可办结/回访`;
   const index = WATER_DISPATCH_STEPS.indexOf(status as (typeof WATER_DISPATCH_STEPS)[number]);
   return index < 0 ? status : `第 ${index + 1} 步 / 共 ${WATER_DISPATCH_STEPS.length} 步`;
 };
@@ -484,9 +507,9 @@ onMounted(async () => {
   window.addEventListener('resize', updateTableHeight);
   const [templates] = await Promise.all([listFormTemplates('TICKET'), loadUrgencyLevels(), load()]);
   ticketTemplates.value = (templates.data || []).filter((template) => template.enabled);
-  // 仅预载唯一模板的动态查询字段，不自动写入 query.templateId，
-  // 避免把 template_id 为空的工单全部滤掉（列表会「闪一下又没了」）
-  if (ticketTemplates.value.length === 1 && !query.templateId) {
+  // 单模板：不展示下拉、不把 templateId 带进列表查询（避免滤掉旧单），只预载动态筛选项
+  if (ticketTemplates.value.length === 1) {
+    query.templateId = undefined;
     try {
       querySchemaFields.value = (await getFormQuerySchema(ticketTemplates.value[0].id)).data?.fields || [];
     } catch {

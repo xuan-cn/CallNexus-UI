@@ -540,19 +540,26 @@ const visitPlanShort = computed(() => {
 });
 const ticketResolved = computed(() => ['RESOLVED', 'CLOSED'].includes(String(ticket.value?.ticketStatus || '')));
 
-const openVisitRecords = () => {
+const openVisitRecords = async () => {
   if (!ticket.value?.id) return;
   if (isManualVisit.value) {
-    openSatisfaction(false);
+    await openSatisfaction(false);
     return;
   }
   detailRef.value?.openCallbackDrawer?.(ticket.value.id, ticketResolved.value);
 };
 
-const openSatisfaction = (edit = true) => {
+const openSatisfaction = async (edit = true) => {
   if (!ticket.value?.id) return;
   if (edit && !canVisitOrSatisfaction.value && !visitDone.value && !visitFailed.value) return;
-  detailRef.value?.openProcessDialog?.('SATISFACTION', { edit });
+  await detailRef.value?.reload?.();
+  await nextTick();
+  detailRef.value?.openProcessDialog?.('SATISFACTION', {
+    edit,
+    satisfaction: ticket.value?.aiSatisfaction,
+    customerOpinion: ticket.value?.aiCustomerOpinion,
+    visitStatus: ticket.value?.visitStatus
+  });
 };
 
 const continueAiVisit = () => {
@@ -569,14 +576,14 @@ const consumeVisitAction = async () => {
   if (!action || !ticket.value?.id) return;
   await nextTick();
   if (action === 'view') {
-    openVisitRecords();
+    await openVisitRecords();
   } else if (action === 'continue') {
-    if (isManualVisit.value) openSatisfaction(true);
+    if (isManualVisit.value) await openSatisfaction(true);
     else continueAiVisit();
   } else if (action === 'register') {
-    openSatisfaction(true);
+    await openSatisfaction(true);
   } else if (action === 'open' && isManualVisit.value) {
-    openSatisfaction(true);
+    await openSatisfaction(true);
   }
   const nextQuery = { ...route.query };
   delete nextQuery.visitAction;
