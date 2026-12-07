@@ -1550,8 +1550,15 @@ const refreshWaterStatus = async () => {
   waterStatusLoading.value = true;
   try {
     const cached = await getWaterDispatchStatus(ticket.ticketNo);
+    const ext = cached?.externalTicketNo || ticket.externalTicketNo;
+    // 未推送：只读本地，不调远端 status（MOCK 会伪造待签收并落库）
+    if (!cached && !ext) {
+      waterDispatch.value = undefined;
+      emit('dispatch-changed', undefined);
+      return;
+    }
     if (cached) waterDispatch.value = cached;
-    waterDispatch.value = await queryWaterTicketStatus(ticket.ticketNo, cached?.externalTicketNo || ticket.externalTicketNo);
+    waterDispatch.value = await queryWaterTicketStatus(ticket.ticketNo, ext);
     emit('dispatch-changed', waterDispatch.value?.status || ticket.dispatchStatus);
   } catch (error: any) {
     if (!waterDispatch.value) ElMessage.warning(error?.message || '暂无法查询二级工单状态');

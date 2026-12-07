@@ -443,7 +443,8 @@ const loadTicketMeta = async () => {
 };
 
 const onDispatchChanged = (status?: string) => {
-  if (status) liveDispatchStatus.value = status;
+  // 允许清空（未推送刷新后勿残留「待签收」）
+  liveDispatchStatus.value = status;
 };
 
 const reload = async () => {
