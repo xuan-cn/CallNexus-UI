@@ -13,6 +13,12 @@
         <div class="panel-title">模拟上下文</div>
         <p class="panel-description">测试使用当前草稿，不会发起电话或修改真实业务数据。</p>
         <el-form label-position="top">
+          <template v-if="businessSubflow">
+            <el-form-item v-for="field in subflowFields" :key="String(field.key)" :label="String(field.label || field.key)">
+              <el-input v-model="subflowInputs[String(field.key)]" />
+            </el-form-item>
+          </template>
+          <template v-else>
           <el-form-item label="智能体">
             <el-select v-model="form.agentId" filterable clearable placeholder="智能体辅助理解或意图判断需选择助手" style="width: 100%">
               <el-option v-for="item in agents" :key="item.id" :label="item.agentName" :value="item.id" />
@@ -27,6 +33,7 @@
           <el-form-item label="客户手机号"><el-input v-model="context.customerPhone" /></el-form-item>
           <el-form-item label="企业名称"><el-input v-model="context.companyName" /></el-form-item>
           <el-form-item label="产品名称"><el-input v-model="context.productName" /></el-form-item>
+          </template>
         </el-form>
         <el-button type="primary" :loading="starting" :disabled="sending || stopping" style="width: 100%" @click="startTest">开始新测试</el-button>
       </aside>
@@ -52,11 +59,13 @@
             v-model="inputText"
             type="textarea"
             :rows="2"
-            :disabled="!['WAITING_INPUT', 'WAITING_TTS', 'WAITING_DTMF'].includes(execution?.status || '')"
-            :placeholder="execution?.status === 'WAITING_DTMF' ? '输入完整数字串，保留前导零' : '工作流等待输入时，在这里模拟客户回答'"
+            :disabled="!['WAITING_INPUT', 'WAITING_TTS', 'WAITING_DTMF', 'WAITING_SUBFLOW_INPUT'].includes(execution?.status || '')"
+            :placeholder="inputPlaceholder"
             @keydown.ctrl.enter.prevent="operations.send && sendInput()"
           />
-          <el-button type="primary" :loading="sending" :disabled="!operations.send" @click="sendInput"> 发送输入 </el-button>
+          <el-button type="primary" :loading="sending" :disabled="!operations.send" @click="sendInput">
+            {{ execution?.status === 'WAITING_SUBFLOW_INPUT' ? '补参并继续' : '发送输入' }}
+          </el-button>
         </div>
         <section class="simulation-panel" aria-label="模拟操作">
           <div class="simulation-heading"><strong>模拟操作</strong><small>仅用于测试，不影响真实通话</small></div>
@@ -73,6 +82,13 @@
       </main>
 
       <aside class="trace-panel">
+        <el-alert
+          v-if="businessSubflow && subflowResult"
+          :title="'子流程返回：' + String(subflowResult.status)"
+          :description="[subflowResult.details, missingSubflowFields.length ? '缺少：' + missingSubflowFields.join('、') : ''].filter(Boolean).join('；')"
+          type="info"
+          :closable="false"
+        />
         <el-alert v-for="item in disclosures" :key="item.id" :title="item.name + '：' + item.status" type="info" :closable="false" />
         <el-alert
           v-if="execution?.variables?.['workflow.lastRule']"
@@ -283,9 +299,23 @@ const publicRuleReason = (reason?: string) =>
   })[reason || ''] || matchReasonText(reason);
 import { testOperationState } from './testOperationState';
 
-const props = defineProps<{ modelValue: boolean; workflowId?: Id; workflowName?: string; agents: AiAgentVO[] }>();
+const props = defineProps<{
+  modelValue: boolean; workflowId?: Id; workflowName?: string; agents: AiAgentVO[];
+  businessSubflow?: boolean; subflowFields?: Array<Record<string, any>>;
+}>();
 const emit = defineEmits<{ (event: 'update:modelValue', value: boolean): void }>();
 const execution = ref<AiWorkflowTestExecutionVO>();
+const subflowInputs = reactive<Record<string, string>>({});
+const subflowResult = computed(() => execution.value?.variables?.['workflow.subflowResult'] as
+  { status: string; details: string; missingFields: string[] } | undefined);
+const missingSubflowFields = computed(() => (subflowResult.value?.missingFields || []).map(
+  (key) => props.subflowFields?.find((field) => field.key === key)?.label || key
+));
+const inputPlaceholder = computed(() => {
+  if (execution.value?.status === 'WAITING_DTMF') return '输入完整数字串，保留前导零';
+  if (execution.value?.status === 'WAITING_SUBFLOW_INPUT') return '请输入：' + missingSubflowFields.value.join('、');
+  return '工作流等待输入时，在这里模拟客户回答';
+});
 const previewTrace = ref<AiWorkflowNodeTraceVO>();
 const emptyTicketValue = (value: unknown) =>
   value == null || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && value.length === 0);
@@ -308,6 +338,7 @@ const statusLabel = computed(
   () =>
     ({
       WAITING_INPUT: '等待客户输入',
+      WAITING_SUBFLOW_INPUT: '等待补参',
       WAITING_DTMF: '等待客户按键',
       WAITING_TTS: '等待模拟播报完成',
       WAITING_ASYNC: '等待异步结果',
@@ -372,7 +403,9 @@ const startTest = async () => {
   try {
     messages.value = [];
     outputCount.value = 0;
-    const variables = {
+    const variables = props.businessSubflow
+      ? Object.fromEntries((props.subflowFields || []).map((field) => [String(field.key), subflowInputs[String(field.key)] || '']))
+      : {
       'customer.name': context.customerName,
       'customer.gender': context.customerGender,
       'customer.phone': context.customerPhone,
@@ -387,20 +420,19 @@ const startTest = async () => {
 const sendInput = async () => {
   if (!execution.value || !(operations.value.send || operations.value.interrupt)) return;
   const text = inputText.value.trim();
-  messages.value.push({ role: 'USER', content: text });
-  inputText.value = '';
   sending.value = true;
   try {
     const inputId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
-    await appendOutputs(
-      (
-        await sendAiWorkflowTestInput(execution.value.executionId, {
-          inputId,
-          text,
-          ...(execution.value.status === 'WAITING_TTS' ? { signal: 'INTERRUPT' } : {})
-        })
-      ).data
-    );
+    const { executionId, status, waitingToken } = execution.value;
+    const { data } = await sendAiWorkflowTestInput(executionId, {
+      inputId,
+      text,
+      ...(status === 'WAITING_TTS' ? { signal: 'INTERRUPT' } : {}),
+      ...(status === 'WAITING_SUBFLOW_INPUT' ? { waitingToken } : {})
+    });
+    messages.value.push({ role: 'USER', content: text });
+    if (inputText.value.trim() === text) inputText.value = '';
+    await appendOutputs(data);
   } finally {
     sending.value = false;
   }
@@ -434,12 +466,14 @@ const traceStatus = (status: string) =>
     SPEAK: '播报',
     SPEAK_RETRY: '播报并等待回答',
     WAIT_INPUT: '等待输入',
+    WAITING_SUBFLOW_INPUT: '等待补参',
     WAIT_ASYNC: '等待异步',
     COMPLETED: '完成',
     TRANSFERRED: '转接',
     FAILED: '失败'
   })[status] || status;
-const traceType = (status: string) => (status === 'FAILED' ? 'danger' : ['WAIT_INPUT', 'WAIT_ASYNC'].includes(status) ? 'warning' : 'primary');
+const traceType = (status: string) =>
+  status === 'FAILED' ? 'danger' : ['WAIT_INPUT', 'WAIT_ASYNC', 'WAITING_SUBFLOW_INPUT'].includes(status) ? 'warning' : 'primary';
 const branchText = (value: string) =>
   ({ TRUE: '条件成立', FALSE: '条件不成立', FALLBACK: '未命中意图', COMPLETE: '确认完成', DECLINED: '明确拒绝', LIMIT: '澄清上限' })[value] || value;
 const decisionText = (value: string) =>

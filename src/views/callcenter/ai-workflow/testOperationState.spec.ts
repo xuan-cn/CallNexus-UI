@@ -17,6 +17,16 @@ describe('test operation availability', () => {
       stop: true
     });
   });
+  it('allows entering a missing parameter but not playback or silence events', () => {
+    expect(testOperationState('WAITING_SUBFLOW_INPUT', true, false)).toEqual({
+      send: true,
+      interrupt: false,
+      playbackCompleted: false,
+      silence: false,
+      stop: true
+    });
+    expect(testOperationState('WAITING_SUBFLOW_INPUT', false, false).send).toBe(false);
+  });
   it('requires text to interrupt and disables operations while busy', () => {
     expect(testOperationState('WAITING_TTS', false, false).interrupt).toBe(false);
     expect(Object.values(testOperationState('WAITING_INPUT', true, true)).every((value) => !value)).toBe(true);

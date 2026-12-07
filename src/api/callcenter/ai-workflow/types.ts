@@ -1,5 +1,5 @@
 export type Id = string | number;
-export type AiWorkflowScene = 'VOICE_INBOUND' | 'VOICE_OUTBOUND' | 'ONLINE_CHAT' | 'COMMON';
+export type AiWorkflowScene = 'VOICE_INBOUND' | 'VOICE_OUTBOUND' | 'ONLINE_CHAT' | 'COMMON' | 'BUSINESS_SUBFLOW';
 export type AiWorkflowVersionStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
 export interface AiWorkflowVO {
@@ -120,7 +120,7 @@ export interface AiAgentWorkflowBindingVO {
   id: Id;
   aiAgentId: Id;
   agentName?: string;
-  sceneType: Exclude<AiWorkflowScene, 'COMMON'>;
+  sceneType: Exclude<AiWorkflowScene, 'COMMON' | 'BUSINESS_SUBFLOW'>;
   workflowId: Id;
   workflowName: string;
   workflowVersionId: Id;
@@ -130,7 +130,7 @@ export interface AiAgentWorkflowBindingVO {
 }
 
 export interface AiAgentWorkflowBindingForm {
-  sceneType: Exclude<AiWorkflowScene, 'COMMON'>;
+  sceneType: Exclude<AiWorkflowScene, 'COMMON' | 'BUSINESS_SUBFLOW'>;
   workflowVersionId: Id;
   fallbackAction: 'DEFAULT_CONVERSATION' | 'TRANSFER_AGENT' | 'END_CONVERSATION';
   enabled: boolean;

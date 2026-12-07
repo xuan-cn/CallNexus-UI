@@ -4,7 +4,9 @@
       <div class="page-header">
         <div>
           <div class="page-title">表单模板</div>
-          <div class="page-description">配置业务表单字段，并决定客户或工单列表中的可查询字段和自定义列。</div>
+          <div class="page-description">
+            配置业务表单字段，并决定客户或工单列表中的可查询字段和自定义列。工单加字段：设计器保存后详情自动展示；若需列表筛选/转派/供水，再到「工单转派配置」勾选投影 fieldCode，无需改代码。
+          </div>
         </div>
         <div class="header-actions">
           <el-button type="primary" @click="openCreate">

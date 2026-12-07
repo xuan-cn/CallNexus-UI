@@ -54,13 +54,15 @@ export function logout() {
   if (import.meta.env.VITE_APP_SSE === 'true') {
     request({
       url: '/resource/sse/close',
-      method: 'get'
-    });
+      method: 'get',
+      skipErrorNotify: true
+    } as any);
   }
   return request({
     url: '/auth/logout',
-    method: 'post'
-  });
+    method: 'post',
+    skipErrorNotify: true
+  } as any);
 }
 
 /**

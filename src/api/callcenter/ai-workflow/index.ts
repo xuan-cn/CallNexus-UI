@@ -47,8 +47,47 @@ export const startAiWorkflowTest = (id: Id, data: AiWorkflowTestStartForm): Axio
   request({ url: `${root}/${id}/test-executions`, method: 'post', data });
 export const sendAiWorkflowTestInput = (
   executionId: string,
-  data: { inputId: string; text?: string; signal?: string }
+  data: { inputId: string; text?: string; signal?: string; waitingToken?: string }
 ): AxiosPromise<AiWorkflowTestExecutionVO> => request({ url: `${root}/test-executions/${executionId}/inputs`, method: 'post', data });
 export const getAiWorkflowTestExecution = (executionId: string): AxiosPromise<AiWorkflowTestExecutionVO> =>
   request({ url: `${root}/test-executions/${executionId}`, method: 'get' });
+export type AiBusinessCapabilityForm = {
+  workflowVersionId: Id;
+  capabilityName: string;
+  triggerGuidance: string;
+  inputGuidance?: string;
+  fallbackAction: 'RETURN_TO_DIALOGUE' | 'HANDOFF_REQUIRED';
+  enabled: boolean;
+};
+export type AiBusinessCapabilityVO = AiBusinessCapabilityForm & { id: Id; workflowId: Id; workflowVersionNo?: number; workflowName?: string };
+const capabilitiesUrl = (agentId: Id) => `/api/v1/ai/agents/${agentId}/business-capabilities`;
+export const listAiBusinessCapabilities = (agentId: Id): AxiosPromise<AiBusinessCapabilityVO[]> =>
+  request({ url: capabilitiesUrl(agentId), method: 'get' });
+export const saveAiBusinessCapability = (agentId: Id, data: AiBusinessCapabilityForm, id?: Id): AxiosPromise<AiBusinessCapabilityVO> =>
+  request({ url: id == null ? capabilitiesUrl(agentId) : `${capabilitiesUrl(agentId)}/${id}`, method: id == null ? 'post' : 'put', data });
+export const deleteAiBusinessCapability = (agentId: Id, id: Id) =>
+  request({ url: `${capabilitiesUrl(agentId)}/${id}`, method: 'delete' });
+
+type BusinessPreviewInput = {
+  message: string;
+  inputId: string;
+  executionId?: string;
+  waitingToken?: string;
+  history?: Array<{ input: string; reply: string }>;
+};
+type BusinessPreviewResult = {
+  action: string;
+  reply: string;
+  replySource?: string;
+  capabilityName?: string;
+  passedFields?: Record<string, string> | null;
+  execution?: AiWorkflowTestExecutionVO;
+};
+export const previewAiAgentSubflow = (
+  agentId: Id,
+  data: BusinessPreviewInput & { workflowId: Id; capabilityName: string; triggerGuidance: string }
+): AxiosPromise<BusinessPreviewResult> =>
+  request({ url: `/api/v1/ai/agents/${agentId}/business-subflow-preview`, method: 'post', data, timeout: 60000 });
+export const previewBoundAiAgentSubflow = (agentId: Id, data: BusinessPreviewInput): AxiosPromise<BusinessPreviewResult> =>
+  request({ url: `/api/v1/ai/agents/${agentId}/business-capability/preview`, method: 'post', data, timeout: 60000 });
 export const terminateAiWorkflowTest = (executionId: string) => request({ url: `${root}/test-executions/${executionId}`, method: 'delete' });

@@ -125,6 +125,10 @@ service.interceptors.response.use(
     const code = res.data.code || HttpStatus.SUCCESS;
     // 获取错误信息
     const msg = userFacingMessage(errorCode[code] || res.data.msg || errorCode['default']);
+    const skipErrorNotify =
+      (res.config as any)?.skipErrorNotify === true ||
+      res.config?.headers?.skipErrorNotify === true ||
+      res.config?.headers?.skipErrorNotify === 'true';
     // 二进制数据则直接返回
     if (res.request.responseType === 'blob' || res.request.responseType === 'arraybuffer') {
       return res.data;
@@ -153,13 +157,13 @@ service.interceptors.response.use(
       }
       return Promise.reject('无效的会话，或者会话已过期，请重新登录。');
     } else if (code === HttpStatus.SERVER_ERROR) {
-      ElMessage({ message: msg, type: 'error' });
+      if (!skipErrorNotify) ElMessage({ message: msg, type: 'error' });
       return Promise.reject(new Error(msg));
     } else if (code === HttpStatus.WARN) {
-      ElMessage({ message: msg, type: 'warning' });
+      if (!skipErrorNotify) ElMessage({ message: msg, type: 'warning' });
       return Promise.reject(new Error(msg));
     } else if (code !== HttpStatus.SUCCESS) {
-      ElNotification.error({ title: msg });
+      if (!skipErrorNotify) ElNotification.error({ title: msg });
       return Promise.reject('error');
     } else {
       return Promise.resolve(res.data);

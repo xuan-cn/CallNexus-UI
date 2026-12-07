@@ -355,6 +355,8 @@
                 <p class="app-hint">建议选择不强制填写联系人、联系电话或详细地址的咨询模板。模板仍缺必填字段时，只留待审核草稿。</p>
               </el-form-item>
             </template>
+            <AiAgentBusinessCapability v-if="form.id && activeTab === 'guided'" :key="String(form.id)" :agent-id="form.id" :workflows="workflowOptions" />
+            <p v-else-if="!form.id" class="app-hint">先保存助手，再配置业务能力和子流程版本绑定。</p>
           </el-tab-pane>
           <el-tab-pane label="智能体总结" name="assist">
             <el-alert v-if="!form.id" type="info" :closable="false" title="请先保存智能体，再配置客户通话总结、自动工单和业务提示词。" />
@@ -665,6 +667,7 @@ import type { CallQueueVO } from '@/api/callcenter/call-queue/types';
 import { deleteAiAgentWorkflowBinding, listAiAgentWorkflowBindings, listAiWorkflows, saveAiAgentWorkflowBinding } from '@/api/callcenter/ai-workflow';
 import type { AiAgentWorkflowBindingForm, AiWorkflowScene, AiWorkflowVO } from '@/api/callcenter/ai-workflow/types';
 import AiAgentTestDialog from './AiAgentTestDialog.vue';
+import AiAgentBusinessCapability from './AiAgentBusinessCapability.vue';
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const agents = ref<AiAgentVO[]>([]),
   chatModels = ref<AiModelVO[]>([]),
@@ -694,7 +697,7 @@ const promptVersionName = ref('');
 const promptVersions = ref<AiTicketPromptVersionVO[]>([]);
 const promptPreviewVisible = ref(false);
 const promptPreview = ref('');
-type BindingScene = Exclude<AiWorkflowScene, 'COMMON'>;
+type BindingScene = Exclude<AiWorkflowScene, 'COMMON' | 'BUSINESS_SUBFLOW'>;
 const workflowOptions = ref<AiWorkflowVO[]>([]);
 const workflowBindingSaving = ref<BindingScene>();
 const workflowScenes: Array<{ label: string; value: BindingScene; description: string }> = [

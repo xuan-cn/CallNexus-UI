@@ -116,6 +116,9 @@
             ><el-button link type="primary" @click="showDetail(row)">{{ row.ticketNo }}</el-button></template
           >
         </el-table-column>
+        <el-table-column label="工单标题" min-width="180" show-overflow-tooltip fixed="left">
+          <template #default="{ row }">{{ row.title || '-' }}</template>
+        </el-table-column>
         <el-table-column label="当前节点" width="100" align="center" fixed="left">
           <template #default="{ row }">
             <el-tag

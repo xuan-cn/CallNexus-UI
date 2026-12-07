@@ -78,7 +78,8 @@ export const updateFaqCandidate = (id: T.Id, data: T.FaqCandidateForm) => reques
 export const confirmFaqCandidates = (id: T.Id, candidateIds: T.Id[]) =>
   request({ url: `${root}/faq-candidate-batches/${id}/confirm`, method: 'post', data: { candidateIds } });
 
-export const listAiAgents = (): AxiosPromise<T.AiAgentVO[]> => request({ url: `${root}/agents`, method: 'get' });
+export const listAiAgents = (options?: { silent?: boolean }): AxiosPromise<T.AiAgentVO[]> =>
+  request({ url: `${root}/agents`, method: 'get', skipErrorNotify: options?.silent } as any);
 export const createAiAgent = (data: T.AiAgentForm) => request({ url: `${root}/agents`, method: 'post', data });
 export const updateAiAgent = (id: T.Id, data: T.AiAgentForm) => request({ url: `${root}/agents/${id}`, method: 'put', data });
 export const deleteAiAgent = (id: T.Id) => request({ url: `${root}/agents/${id}`, method: 'delete' });

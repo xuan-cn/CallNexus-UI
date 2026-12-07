@@ -89,7 +89,8 @@ const scenes = [
   { value: 'VOICE_INBOUND', label: '呼入语音' },
   { value: 'VOICE_OUTBOUND', label: '外呼语音' },
   { value: 'ONLINE_CHAT', label: '在线客服' },
-  { value: 'COMMON', label: '通用' }
+  { value: 'COMMON', label: '通用' },
+  { value: 'BUSINESS_SUBFLOW', label: '业务子流程' }
 ];
 const sceneName = (value: string) => scenes.find((item) => item.value === value)?.label || value;
 const visibleWorkflows = computed(() => filterWorkflows(props.workflows, keyword.value, scene.value, status.value));

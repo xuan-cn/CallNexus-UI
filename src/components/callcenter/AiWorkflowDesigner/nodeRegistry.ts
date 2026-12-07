@@ -15,7 +15,9 @@ export type AiWorkflowPropertyType =
   | 'QUEUE_SELECT'
   | 'MEDIA_SELECT'
   | 'RESULT_SELECT'
-  | 'OPTIONS_SELECT';
+  | 'OPTIONS_SELECT'
+  | 'RESUME_NODE_SELECT'
+  | 'ALTERNATIVE_FIELDS';
 
 export interface AiWorkflowPropertyDefinition {
   key: string;
@@ -339,7 +341,33 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
     properties: [{ key: 'ivrFlowId', label: 'IVR 流程', type: 'IVR_SELECT', placeholder: '请选择已发布的 IVR 流程' }]
   },
   { type: 'HANGUP', label: '挂断', color: '#dc2626', description: '结束当前通话', terminal: true, properties: [] },
-  { type: 'END', label: '结束', color: '#64748b', description: '正常结束当前编排', terminal: true, properties: [] }
+  { type: 'END', label: '结束', color: '#64748b', description: '正常结束当前编排', terminal: true, properties: [] },
+  {
+    type: 'SUBFLOW_RETURN',
+    label: '返回主对话',
+    color: '#0f766e',
+    description: '返回结构化业务结果；当前仅支持模拟预览',
+    terminal: true,
+    properties: [
+      {
+        key: 'returnStatus',
+        label: '返回状态',
+        type: 'OPTIONS_SELECT',
+        defaultValue: 'SUCCESS',
+        options: [
+          { label: '成功', value: 'SUCCESS' },
+          { label: '缺参数', value: 'NEEDS_INPUT' },
+          { label: '未查到', value: 'NOT_FOUND' },
+          { label: '失败', value: 'TEMP_FAILURE' },
+          { label: '需转人工', value: 'HANDOFF_REQUIRED' }
+        ]
+      },
+      { key: 'missingField', label: '缺失的文本字段', type: 'CUSTOM_VARIABLE_SELECT' },
+      { key: 'alternativeFields', label: '也可提供（任一即可）', type: 'ALTERNATIVE_FIELDS', defaultValue: [] },
+      { key: 'resumeNodeId', label: '补参后从这里继续', type: 'RESUME_NODE_SELECT' },
+      { key: 'returnText', label: '结果说明', type: 'TEMPLATE', placeholder: '填写模拟结果、未匹配说明或补参提示' }
+    ]
+  }
 ];
 
 for (const definition of aiWorkflowNodeDefinitions) {

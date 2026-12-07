@@ -74,6 +74,7 @@
         ref="designerRef"
         v-if="designerReady"
         v-model="graph"
+        :business-subflow="currentWorkflow?.sceneType === 'BUSINESS_SUBFLOW'"
         :intent-options="intentOptions"
         :queue-options="queueOptions"
         :customer-templates="customerTemplates"
@@ -303,6 +304,8 @@
       v-model="testVisible"
       :workflow-id="currentWorkflow?.id"
       :workflow-name="currentWorkflow?.workflowName"
+      :business-subflow="currentWorkflow?.sceneType === 'BUSINESS_SUBFLOW'"
+      :subflow-fields="graph.variables"
       :agents="agentOptions"
     />
   </div>
@@ -416,7 +419,8 @@ const sceneOptions: Array<{ label: string; value: AiWorkflowScene }> = [
   { label: '呼入语音', value: 'VOICE_INBOUND' },
   { label: '外呼语音', value: 'VOICE_OUTBOUND' },
   { label: '在线客服', value: 'ONLINE_CHAT' },
-  { label: '通用', value: 'COMMON' }
+  { label: '通用', value: 'COMMON' },
+  { label: '业务子流程（模拟）', value: 'BUSINESS_SUBFLOW' }
 ];
 const emptyForm = (): AiWorkflowForm => ({ workflowCode: '', workflowName: '', sceneType: 'VOICE_OUTBOUND', description: '', enabled: true });
 const form = ref<AiWorkflowForm>(emptyForm());

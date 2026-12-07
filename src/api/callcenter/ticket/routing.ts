@@ -28,6 +28,12 @@ export interface RoutingPolicy {
   categoryField?: string;
   categoryValues?: string[];
   autoDispatchEnabled?: boolean;
+  /** 问题描述/来电原因 → call_reason */
+  reasonField?: string;
+  /** 户号 → account_no */
+  accountField?: string;
+  /** 联系电话 → caller_number */
+  phoneField?: string;
 }
 
 export type RoutingState = 'RECOMMENDED' | 'PENDING' | 'MANUAL_REQUIRED' | 'NOT_ELIGIBLE' | 'NO_MATCH' | 'SEARCH_FAILED' | 'INDEX_NOT_READY' | 'NO_CONTENT';

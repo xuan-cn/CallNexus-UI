@@ -131,7 +131,8 @@
           </div>
           <el-tag v-if="customerDetail.customerType" effect="plain" round>{{ customerDetail.customerType }}</el-tag>
         </div>
-        <el-descriptions v-if="detail" class="detail-summary" :column="2" border>
+        <!-- 系统元数据 + 模板自定义字段同一张表，避免上下两截 -->
+        <el-descriptions v-if="detail" class="detail-summary detail-unified" :column="2" border>
           <template v-if="businessType === 'CUSTOMER'">
             <el-descriptions-item label="主号码">{{ customerDetail?.primaryPhone }}</el-descriptions-item>
             <el-descriptions-item label="客户姓名">{{ customerDetail?.customerName || '未提供' }}</el-descriptions-item>
@@ -139,16 +140,12 @@
           <template v-else>
             <el-descriptions-item label="工单编号">{{ ticketDetail?.ticketNo }}</el-descriptions-item>
             <el-descriptions-item label="工单状态">{{ ticketStatusLabel(ticketDetail?.ticketStatus) }}</el-descriptions-item>
+            <el-descriptions-item label="工单标题" :span="2">{{ ticketDetail?.title || '-' }}</el-descriptions-item>
             <el-descriptions-item label="工单类型">{{ ticketKindLabel(ticketDetail?.ticketKind) }}</el-descriptions-item>
-            <el-descriptions-item label="来电来源">{{ callSourceLabel(ticketDetail?.callSource) }}</el-descriptions-item>
-            <el-descriptions-item label="问题描述" :span="2">{{ ticketDetail?.callReason || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="业务类别">{{ ticketDetail?.bizCategoryLabel || ticketDetail?.bizCategory || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="业务主题">{{ ticketDetail?.bizTopicLabel || ticketDetail?.bizTopic || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="转办部门">{{ ticketDetail?.assignDeptName || ticketDetail?.suggestedDeptName || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="户号">{{ ticketDetail?.accountNo || '-' }}</el-descriptions-item>
             <el-descriptions-item label="紧急程度">
               <el-tag v-if="ticketDetail" effect="plain" size="small" :style="urgencyTagStyle(ticketDetail)">{{ ticketDetail.urgencyName || '普通' }}</el-tag>
             </el-descriptions-item>
+            <el-descriptions-item label="转办部门">{{ ticketDetail?.assignDeptName || ticketDetail?.suggestedDeptName || '-' }}</el-descriptions-item>
             <el-descriptions-item label="来电号码">{{ ticketDetail?.callerNumber || '-' }}</el-descriptions-item>
           </template>
           <el-descriptions-item label="来源通话">{{ detail.sourceCallId || '-' }}</el-descriptions-item>
@@ -157,10 +154,10 @@
             v-for="field in customFields"
             :key="field.code"
             :label="field.label"
-            :span="field.layoutSpan >= 24 ? 2 : 1"
+            :span="field.wide ? 2 : 1"
           >
             <file-upload v-if="field.fieldType === 'FILE' && field.rawValue" :model-value="field.rawValue" :is-show-tip="false" disabled />
-            <span v-else class="desc-multiline">{{ field.value }}</span>
+            <span v-else class="desc-multiline" :class="{ 'desc-multiline--block': field.wide }">{{ field.value }}</span>
           </el-descriptions-item>
         </el-descriptions>
 
@@ -1169,74 +1166,77 @@ const displayValue = (value: unknown, field?: FormField) => {
   const displayItem = (item: unknown) => field?.options.find((option) => String(option.value) === String(item))?.label || String(item);
   return Array.isArray(value) ? value.map(displayItem).join('、') : displayItem(value);
 };
-/** 已投影到工单系统列的模板字段别名（与后端 applyWaterFields 对齐），详情自定义区去重 */
-const PROJECTED_CUSTOM_FIELD_KEYS = new Set(
-  [
-    'ticketKind',
-    'kind',
-    '工单类型',
-    'bizCategory',
-    'level1',
-    '业务类别',
-    '一级类型',
-    '工单类别',
-    'bizTopic',
-    'level2',
-    '业务主题',
-    '二级主题',
-    '工单主题',
-    'district',
-    'region',
-    '片区',
-    '所属区域',
-    'accountNo',
-    '户号',
-    '缴费档案号',
-    'assignDeptCode',
-    'suggestedDeptCode',
-    '转办部门编码',
-    'assignDeptName',
-    'suggestedDeptName',
-    '转办部门',
-    'callerNumber',
-    'contactPhone',
-    'phone',
-    '联系电话',
-    'callSource',
-    '来电来源',
-    'sourceChannel',
-    '工单来源',
-    'sourceRefNo',
-    '来源单号',
-    '12345单号',
-    'callReason',
-    '来电原因',
-    'issueDescription',
-    '问题描述',
-    'visitMode',
-    '回访方式',
-    'outageHit',
-    'hasOutage',
-    '命中停水'
-  ].map((key) => key.toLowerCase())
-);
-const isProjectedCustomField = (field: FormField) => {
-  const code = String(field.fieldCode || '').trim().toLowerCase();
-  const name = String(field.fieldName || '').trim().toLowerCase();
-  return PROJECTED_CUSTOM_FIELD_KEYS.has(code) || PROJECTED_CUSTOM_FIELD_KEYS.has(name);
+/** 表单无值时按转派策略 fieldCode 用工单投影列兜底（禁止中文名猜字段） */
+const ticketFormFallbackValue = (field: FormField) => {
+  const ticket = ticketDetail.value;
+  if (!ticket) return undefined;
+  const code = String(field.fieldCode || '').trim();
+  if (!code) return undefined;
+  const mapping = ticket.fieldMapping || {};
+  if (mapping.accountField === code || code === 'accountNo') return ticket.accountNo;
+  if (mapping.regionField === code || code === 'district' || code === 'region') return ticket.district;
+  if (mapping.reasonField === code || code === 'callReason' || code === 'issueDescription') return ticket.callReason;
+  if (mapping.categoryField === code || code === 'bizCategory' || code === 'level1') {
+    return ticket.bizCategoryLabel || ticket.bizCategory;
+  }
+  if (mapping.topicField === code || code === 'bizTopic' || code === 'level2') {
+    return ticket.bizTopicLabel || ticket.bizTopic;
+  }
+  if (mapping.phoneField === code || code === 'callerNumber' || code === 'contactPhone' || code === 'phone') {
+    return ticket.callerNumber;
+  }
+  if (code === 'callSource' || code === 'sourceChannel') return callSourceLabel(ticket.callSource);
+  return undefined;
+};
+const WIDE_FIELD_CODES = new Set([
+  'callReason',
+  'issueDescription',
+  'description',
+  'remark',
+  'problemDesc',
+  'problemDescription'
+]);
+const isWideCustomField = (field: FormField, text: string) => {
+  const code = String(field.fieldCode || '').trim();
+  const name = String(field.fieldName || '');
+  return (
+    field.fieldType === 'TEXTAREA' ||
+    field.fieldType === 'FILE' ||
+    (field.layoutSpan || 12) >= 24 ||
+    WIDE_FIELD_CODES.has(code) ||
+    /描述|备注|说明|意见|内容|详情/.test(name) ||
+    text.length > 36
+  );
 };
 const customFields = computed(() => {
   const formData = detail.value?.formData || {};
-  return (template.value?.fields || [])
-    .filter((field) => !isProjectedCustomField(field))
-    .map((field) => ({
-      code: field.fieldCode,
-      label: field.fieldName,
-      value: displayValue(formData[field.fieldCode], field),
-      rawValue: formData[field.fieldCode],
-      fieldType: field.fieldType,
-      layoutSpan: field.layoutSpan || 12
-    }));
+  const items = (template.value?.fields || [])
+    .filter((field) => field.enabled !== false)
+    .map((field) => {
+      const raw = formData[field.fieldCode];
+      const empty = raw === null || raw === undefined || raw === '' || (Array.isArray(raw) && !raw.length);
+      const fallback = props.businessType === 'TICKET' && empty ? ticketFormFallbackValue(field) : undefined;
+      const valueSource = empty && fallback !== undefined && fallback !== '' ? fallback : raw;
+      const text =
+        valueSource === null || valueSource === undefined
+          ? ''
+          : Array.isArray(valueSource)
+            ? valueSource.join('、')
+            : String(valueSource);
+      const wide = isWideCustomField(field, text);
+      return {
+        code: field.fieldCode,
+        label: field.fieldName,
+        value: displayValue(valueSource, field),
+        rawValue: raw,
+        fieldType: field.fieldType,
+        wide
+      };
+    });
+  // 短字段先排两列；长文本整行放最后，避免和「小区名称」并排撑高空白
+  const compact = items.filter((item) => !item.wide);
+  const wide = items.filter((item) => item.wide);
+  return [...compact, ...wide];
 });
 const phoneTypeLabel = (type?: string) => ({ MOBILE: '手机', HOME: '家庭', WORK: '工作', OTHER: '其他' })[type || 'OTHER'] || '其他';
 
@@ -1865,6 +1865,10 @@ defineExpose({
   line-height: 1.55;
 }
 
+.desc-multiline--block {
+  max-width: 100%;
+}
+
 .desc-multiline--clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -2338,33 +2342,48 @@ defineExpose({
   width: 100%;
   overflow: hidden;
   border-radius: 12px;
+  border: 1px solid #e2ebf5;
+  background: #fff;
 
   :deep(.el-descriptions__table) {
     table-layout: fixed;
     width: 100%;
   }
+
+  :deep(.el-descriptions__body .el-descriptions__table) {
+    border-collapse: collapse;
+  }
+}
+
+.detail-unified {
+  margin-bottom: 4px;
 }
 
 .detail-summary :deep(.el-descriptions__label),
 .detail-summary :deep(.el-descriptions__cell.is-bordered-label) {
-  width: 96px;
-  min-width: 96px;
+  width: 100px;
+  min-width: 100px;
+  max-width: 100px;
+  padding: 10px 12px;
   white-space: nowrap;
   word-break: keep-all;
   color: #5b6b82;
   font-weight: 600;
   background: #f5f8fc;
+  vertical-align: top;
 }
 
 .detail-summary :deep(.el-descriptions__content),
 .detail-summary :deep(.el-descriptions__cell.is-bordered-content) {
   min-width: 120px;
+  padding: 10px 14px;
   color: #24324c;
   font-weight: 500;
   word-break: break-word;
   overflow-wrap: anywhere;
   white-space: normal;
   writing-mode: horizontal-tb;
+  vertical-align: top;
 }
 
 .section-title {

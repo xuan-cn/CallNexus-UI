@@ -113,7 +113,7 @@
             <el-form-item label="节点类型"
               ><el-select v-model="treeAdd.type" filterable
                 ><el-option
-                  v-for="item in aiWorkflowNodeDefinitions.filter((item) => item.type !== 'START')"
+                  v-for="item in paletteDefinitions"
                   :key="item.type"
                   :label="item.label"
                   :value="item.type" /></el-select
@@ -365,6 +365,38 @@
                 </el-dropdown>
               </div>
             </template>
+            <el-select
+              v-else-if="property.type === 'ALTERNATIVE_FIELDS'"
+              :model-value="selectedNode.config[property.key] || []"
+              multiple
+              filterable
+              :multiple-limit="4"
+              placeholder="可选；若指定，联调时可提供任一字段"
+              style="width: 100%"
+              @update:model-value="updateNodeProperty(property.key, $event)"
+            >
+              <el-option
+                v-for="field in customOptionsFor('missingField').filter((item) => item.value !== selectedNode.config.missingField)"
+                :key="field.value"
+                :value="field.value"
+                :label="field.label"
+              />
+            </el-select>
+            <el-select
+              v-else-if="property.type === 'RESUME_NODE_SELECT'"
+              :model-value="selectedNode.config[property.key]"
+              clearable
+              placeholder="不选则仅预览缺参结果"
+              style="width: 100%"
+              @update:model-value="updateNodeProperty(property.key, $event)"
+            >
+              <el-option
+                v-for="node in modelValue.nodes.filter((item) => ['CONDITION', 'SET_VARIABLE'].includes(item.type))"
+                :key="node.id"
+                :label="`${node.name} · ${node.id.slice(-8)}`"
+                :value="node.id"
+              />
+            </el-select>
             <el-select
               v-else-if="property.type === 'OPTIONS_SELECT'"
               :model-value="
@@ -659,7 +691,7 @@ import type { IvrFlowVO } from '@/api/callcenter/ivr-flow/types';
 import type { AiWorkflowMediaOptionVO } from '@/api/callcenter/ai-workflow/types';
 import type { AiWorkflowDefinition, AiWorkflowEdge, AiWorkflowNode } from '@/api/callcenter/ai-workflow/types';
 import { createLayeredFlowLayout } from '@/utils/logicflowLayout';
-import { aiWorkflowNodeDefinitions, aiWorkflowPaletteDefinitions, getAiWorkflowNodeDefinition, type AiWorkflowNodeDefinition } from './nodeRegistry';
+import { aiWorkflowPaletteDefinitions, getAiWorkflowNodeDefinition, type AiWorkflowNodeDefinition } from './nodeRegistry';
 import { withGraphContent } from './graphContent';
 import ConversationRulesForm from './ConversationRulesForm.vue';
 import { propertySection, propertySections } from './propertySections';
@@ -673,6 +705,7 @@ const props = withDefaults(
   defineProps<{
     modelValue: AiWorkflowDefinition;
     readOnly?: boolean;
+    businessSubflow?: boolean;
     intentOptions?: AiIntentVO[];
     queueOptions?: CallQueueVO[];
     customerTemplates?: FormTemplate[];
@@ -1057,8 +1090,11 @@ const mediaOptionExtra = (item: AiWorkflowMediaOptionVO) => {
   return `${duration} / ${item.publishStatus === 'PARTIAL' ? '部分节点已同步' : '已发布'}`;
 };
 const advancedNodeTypes = ['SET_VARIABLE', 'CUSTOMER_QUERY', 'SLOT_EXTRACT', 'CUSTOMER_UPDATE'];
-const commonPaletteDefinitions = aiWorkflowPaletteDefinitions.filter((item) => !advancedNodeTypes.includes(item.type));
-const advancedPaletteDefinitions = aiWorkflowPaletteDefinitions.filter((item) => advancedNodeTypes.includes(item.type));
+const paletteDefinitions = computed(() => aiWorkflowPaletteDefinitions.filter((item) => props.businessSubflow
+  ? ['CONDITION', 'SET_VARIABLE', 'SUBFLOW_RETURN'].includes(item.type)
+  : item.type !== 'SUBFLOW_RETURN'));
+const commonPaletteDefinitions = computed(() => paletteDefinitions.value.filter((item) => !advancedNodeTypes.includes(item.type)));
+const advancedPaletteDefinitions = computed(() => paletteDefinitions.value.filter((item) => advancedNodeTypes.includes(item.type)));
 const customVariableOptions = computed(() =>
   (props.modelValue.variables || [])
     .filter((item) => item.key)
@@ -1185,7 +1221,9 @@ const updateStructuredFields = (key: string, values: string[], options: Structur
   );
 };
 const customOptionsFor = (key: string) =>
-  key === 'outputVariable' ? customVariableOptions.value.filter((item) => item.type === 'STRING') : customVariableOptions.value;
+  ['outputVariable', 'missingField'].includes(key)
+    ? customVariableOptions.value.filter((item) => item.type === 'STRING')
+    : customVariableOptions.value;
 const fieldOptions = (key: string) =>
   key === 'collectedFields'
     ? customVariableOptions.value.filter((item) => item.value.startsWith('workflow.custom_') && item.type === 'STRING')
@@ -1397,6 +1435,9 @@ const normalizeIntentFallbackEdge = () => {
   syncGraph();
 };
 const isPropertyVisible = (key: string) => {
+  if (['missingField', 'alternativeFields', 'resumeNodeId'].includes(key)) {
+    return selectedNode.value?.config.returnStatus === 'NEEDS_INPUT';
+  }
   if (selectedNode.value?.type === 'DIALOGUE_STEP') {
     for (const prefix of ['accepted', 'declined']) {
       if (!key.startsWith(prefix)) continue;

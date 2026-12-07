@@ -52,6 +52,8 @@ export type TicketDeadlineStatus = 'NORMAL' | 'DUE_SOON' | 'OVERDUE' | 'COMPLETE
 export interface TicketVO {
   id: string | number;
   ticketNo: string;
+  /** 工单标题（可来自 AI 草稿标题） */
+  title?: string;
   ticketStatus: TicketStatus;
   urgencyLevelId?: string | number;
   urgencyCode?: string;
@@ -106,6 +108,15 @@ export interface TicketVO {
   remainingSeconds?: number;
   createTime: string;
   formData?: Record<string, unknown>;
+  /** 模板 fieldCode → 系统投影列（转派策略） */
+  fieldMapping?: {
+    categoryField?: string;
+    topicField?: string;
+    regionField?: string;
+    reasonField?: string;
+    accountField?: string;
+    phoneField?: string;
+  };
 }
 
 export type TicketKind = 'formal' | 'simple' | 'feedback' | 'ALL';

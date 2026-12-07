@@ -94,7 +94,12 @@
             <small>实时验证回答效果与知识来源</small>
           </div>
         </div>
-        <AiConversationPanel :key="chatKey" :agent-id="agent.id" :agent-name="agent.agentName" />
+        <el-radio-group v-model="testMode" size="small">
+          <el-radio-button value="chat">普通对话</el-radio-button>
+          <el-radio-button v-hasPermi="['callcenter:ai-workflow:test']" value="subflow">业务子流程联调</el-radio-button>
+        </el-radio-group>
+        <AiConversationPanel v-if="testMode === 'chat'" :key="chatKey" :agent-id="agent.id" :agent-name="agent.agentName" />
+        <AiAgentSubflowPreview v-else :key="String(agent.id)" :agent-id="agent.id" />
       </main>
     </div>
   </el-drawer>
@@ -104,6 +109,7 @@
 import { listAiAgents, updateAiAgent } from '@/api/callcenter/ai-knowledge';
 import type { AiAgentForm, AiAgentVO } from '@/api/callcenter/ai-knowledge/types';
 import AiConversationPanel from '@/components/callcenter/AiConversationPanel.vue';
+import AiAgentSubflowPreview from './AiAgentSubflowPreview.vue';
 
 const props = defineProps<{ modelValue: boolean; agent?: AiAgentVO }>();
 const emit = defineEmits<{ (event: 'update:modelValue', value: boolean): void; (event: 'saved', value: AiAgentVO): void }>();
@@ -111,6 +117,7 @@ const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const form = ref<AiAgentForm>({} as AiAgentForm);
 const saving = ref(false);
 const chatKey = ref(0);
+const testMode = ref<'chat' | 'subflow'>('chat');
 
 const numericValue = (value: unknown, fallback: number) => {
   const parsed = Number(value);
