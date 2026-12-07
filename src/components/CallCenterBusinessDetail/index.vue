@@ -36,12 +36,13 @@
         <div v-else-if="isFormalTicket && currentDispatchStatus === '未推送'" class="flow-note">
           尚未推送，推送后从「待签收」开始
           <el-button
-            v-if="ticketDetail?.ticketNo"
+            v-if="ticketDetail?.ticketNo && ticketDetail?.ticketStatus === 'OPEN'"
+            v-hasPermi="['callcenter:ticket:create']"
             link
             type="primary"
-            :loading="repushBusy"
-            @click="repushSecondary"
-          >重新推送二级</el-button>
+            :loading="pushBusy"
+            @click="pushToThirdParty"
+          >推送第三方</el-button>
         </div>
         <ol v-else-if="isFormalTicket" class="flow-strip" aria-label="办理环节">
           <li
@@ -735,8 +736,8 @@ import {
 import {
   getWaterDispatchStatus,
   getWaterRuntimeMode,
+  pushWaterSecondaryTicket,
   queryWaterTicketStatus,
-  repushWaterSecondaryTicket,
   WATER_DISPATCH_STEPS,
   type WaterTicketDispatchStatus
 } from '@/api/callcenter/water-integration';
@@ -790,7 +791,7 @@ const loading = ref(false);
 const waterDispatch = ref<WaterTicketDispatchStatus>();
 const waterStatusLoading = ref(false);
 const waterConfigMode = ref<'MOCK' | 'REAL'>('REAL');
-const repushBusy = ref(false);
+const pushBusy = ref(false);
 
 type DispatchAttachmentItem = { url: string; name: string; isImage: boolean };
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i;
@@ -1567,28 +1568,43 @@ const refreshWaterStatus = async () => {
   }
 };
 
-const repushSecondary = async () => {
+/** 抽屉模式：未推送正式单首次推送（与处理页「推送第三方」一致，需核对内容） */
+const pushToThirdParty = async () => {
   const ticket = ticketDetail.value;
-  if (!ticket?.ticketNo || repushBusy.value) return;
-  try {
-    await ElMessageBox.confirm(
-      `确认将工单 ${ticket.ticketNo} 重新推送至二级办理系统？`,
-      '重新推送二级',
-      { type: 'warning', confirmButtonText: '推送', cancelButtonText: '取消' }
-    );
-  } catch {
+  if (!ticket?.ticketNo || pushBusy.value) return;
+  if (ticket.ticketStatus !== 'OPEN') {
+    ElMessage.warning('仅待处理正式工单可推送');
     return;
   }
-  repushBusy.value = true;
+  pushBusy.value = true;
   try {
-    const result = await repushWaterSecondaryTicket(ticket.ticketNo);
-    ElMessage.success(`已推送二级：${result.externalTicketNo || '成功'}`);
+    const answer = await ElMessageBox.prompt('核对工单内容。系统会按已修改的部门或当前建议取第三方编码。', '推送已登记工单', {
+      inputType: 'textarea',
+      inputValue: ticket.callReason || '',
+      inputValidator: (text) => !!text?.trim() || '请填写工单内容',
+      confirmButtonText: '确认推送',
+      cancelButtonText: '取消'
+    }).catch(() => null);
+    if (!answer) return;
+    const result = await pushWaterSecondaryTicket({
+      ticketNo: ticket.ticketNo,
+      callerNumber: ticket.callerNumber || '',
+      accountNo: ticket.accountNo,
+      issueDescription: answer.value.trim(),
+      urgency: ticket.urgencyName || '普通',
+      pushedAt: ''
+    });
+    if (!result.accepted || !result.externalTicketNo) {
+      ElMessage.warning(result.message || '未收到第三方成功回执，请核对后再操作');
+      return;
+    }
+    ElMessage.success('已收到第三方回执');
     await Promise.all([loadDetail(), refreshWaterStatus()]);
     emit('dispatch-changed', waterDispatch.value?.status || '待签收');
   } catch (error: any) {
     ElMessage.error(error?.message || '推送失败');
   } finally {
-    repushBusy.value = false;
+    pushBusy.value = false;
   }
 };
 
@@ -1666,7 +1682,7 @@ defineExpose({
   openCallbackDrawer,
   applyVisitMode,
   refreshWaterStatus,
-  repushSecondary,
+  pushToThirdParty,
   processBusy,
   canProcessTicket,
   waterStatusLoading,

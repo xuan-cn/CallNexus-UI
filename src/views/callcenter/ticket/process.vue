@@ -64,14 +64,7 @@
           <template v-if="isFormal">
             <span v-if="dispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</span>
             <span v-else-if="dispatchStatus === '未推送'" class="flow-note">
-              未推送
-              <el-button
-                v-if="ticket?.ticketNo"
-                link
-                type="primary"
-                :loading="repushBusy"
-                @click="repushSecondary"
-              >重新推送二级</el-button>
+              未推送 · 请点右上角「推送第三方」，推送后从「待签收」开始
             </span>
             <ol v-else class="flow-strip" aria-label="办理环节">
               <li
@@ -96,9 +89,21 @@
           <span class="ops-label">操作</span>
           <span class="ops-btns">
             <el-button size="small" :disabled="opsDisabled" @click="runProcess('FOLLOW')">跟进</el-button>
-            <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('URGE')">催办</el-button>
-            <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('RESEND')">重发</el-button>
-            <el-button size="small" type="danger" plain :disabled="!canTerminate" @click="runProcess('TERMINATE')">终止</el-button>
+            <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
+              <span class="ops-btn-wrap">
+                <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('URGE')">催办</el-button>
+              </span>
+            </el-tooltip>
+            <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
+              <span class="ops-btn-wrap">
+                <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('RESEND')">重发</el-button>
+              </span>
+            </el-tooltip>
+            <el-tooltip :disabled="canTerminate" :content="secondaryOpsHint || '当前不可终止'" placement="top">
+              <span class="ops-btn-wrap">
+                <el-button size="small" type="danger" plain :disabled="!canTerminate" @click="runProcess('TERMINATE')">终止</el-button>
+              </span>
+            </el-tooltip>
           </span>
           <span class="ops-divider" aria-hidden="true" />
           <el-tooltip
@@ -331,7 +336,7 @@ import {
   type TicketVO
 } from '@/api/callcenter/ticket';
 import CallCenterBusinessDetail from '@/components/CallCenterBusinessDetail/index.vue';
-import { pushWaterSecondaryTicket, repushWaterSecondaryTicket, WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
+import { pushWaterSecondaryTicket, WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
 import { getWaterVisitPolicy } from '@/api/callcenter/water-visit-policy';
 import { callSourceLabel, ticketKindLabel, ticketStatusLabel, visitModeLabel, visitStatusLabel } from '@/utils/callcenter/ticketLabels';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -399,7 +404,6 @@ const bannerAccentStyle = computed(() => {
 });
 const waterStatusLoading = ref(false);
 const visitBusy = ref<'MANUAL' | 'AI' | false>(false);
-const repushBusy = ref(false);
 const opsDisabled = computed(() => !isTicketActive.value);
 const canSecondarySync = computed(() => {
   if (!isTicketActive.value || !isFormal.value) return false;
@@ -409,6 +413,11 @@ const canSecondarySync = computed(() => {
 });
 const canUrgeOrResend = computed(() => canSecondarySync.value);
 const canTerminate = computed(() => (isFormal.value ? canSecondarySync.value : isTicketActive.value));
+const secondaryOpsHint = computed(() => {
+  if (dispatchStatus.value === '未推送') return '尚未推送二级，无法催办/重发/终止';
+  if (!canSecondarySync.value) return '当前节点不可催办/重发/终止';
+  return '';
+});
 
 const ticketStatusTone = (status?: string) => {
   if (status === 'OPEN') return 'warn';
@@ -646,30 +655,6 @@ const refreshDispatch = async () => {
     await detailRef.value?.refreshWaterStatus();
   } finally {
     waterStatusLoading.value = false;
-  }
-};
-
-const repushSecondary = async () => {
-  if (!ticket.value?.ticketNo || repushBusy.value) return;
-  try {
-    await ElMessageBox.confirm(
-      `确认将工单 ${ticket.value.ticketNo} 重新推送至二级办理系统？`,
-      '重新推送二级',
-      { type: 'warning', confirmButtonText: '推送', cancelButtonText: '取消' }
-    );
-  } catch {
-    return;
-  }
-  repushBusy.value = true;
-  try {
-    const result = await repushWaterSecondaryTicket(ticket.value.ticketNo);
-    ElMessage.success(`已推送二级：${result.externalTicketNo || '成功'}`);
-    liveDispatchStatus.value = '待签收';
-    await reload();
-  } catch (error: any) {
-    ElMessage.error(error?.message || '推送失败');
-  } finally {
-    repushBusy.value = false;
   }
 };
 
@@ -1000,6 +985,10 @@ watch(ticketId, () => {
   align-items: center;
   gap: 8px;
   white-space: nowrap;
+}
+
+.ops-btn-wrap {
+  display: inline-flex;
 }
 
 .ops-visit {
