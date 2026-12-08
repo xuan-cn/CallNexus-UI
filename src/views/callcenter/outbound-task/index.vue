@@ -1,5 +1,5 @@
 <template>
-  <div class="click-dial-page p-2">
+  <div class="app-container click-dial-page">
     <div class="summary-grid">
       <button
         v-for="item in summaryItems"

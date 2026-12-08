@@ -233,7 +233,7 @@ const emptyAgentSummary = () => ({
   total: 0,
   items: [
     { label: '空闲', value: 0, color: '#34d399' },
-    { label: '通话中', value: 0, color: '#38bdf8' },
+    { label: '通话中', value: 0, color: 'var(--el-color-primary-light-3)' },
     { label: '话后处理', value: 0, color: '#818cf8' },
     { label: '离线', value: 0, color: '#fbbf24' }
   ]
@@ -310,7 +310,7 @@ const agentBars = computed(() => {
   const away = Number(items[3]?.value || 0);
   return [
     { label: text.agentIdle, value: idle, color: '#34d399' },
-    { label: text.agentBusy, value: talking + wrap, color: '#38bdf8' },
+    { label: text.agentBusy, value: talking + wrap, color: 'var(--el-color-primary-light-3)' },
     { label: text.agentOffline, value: away, color: '#fbbf24' }
   ];
 });

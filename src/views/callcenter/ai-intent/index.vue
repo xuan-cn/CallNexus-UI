@@ -1,5 +1,5 @@
 <template>
-  <div class="p-3 intent-page">
+  <div class="app-container">
     <div class="page-header">
       <div>
         <h2>意图管理</h2>
@@ -807,7 +807,7 @@ onMounted(async () => {
   cursor: pointer;
 }
 .group-item:hover {
-  background: #f4f7fb;
+  background: #f5f7fa;
 }
 .group-item.active {
   color: #145ca5;
@@ -979,7 +979,7 @@ onMounted(async () => {
   padding: 16px;
   border: 1px solid #dfe5ec;
   border-radius: 10px;
-  background: #f8fafc;
+  background: #f5f7fa;
 }
 .diagnosis.matched {
   border-color: #b9e6cf;

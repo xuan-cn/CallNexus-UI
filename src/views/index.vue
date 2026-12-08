@@ -98,28 +98,28 @@
           <div class="overview-legend">
             <div class="legend-row is-static">
               <span class="legend-label">
-                <i class="stat-dot" style="background: #64748b" />
+                <i class="stat-dot" style="background: #909399" />
                 客户总量
               </span>
               <strong>{{ overview?.customerTotal || 0 }}</strong>
             </div>
             <div class="legend-row is-static">
               <span class="legend-label">
-                <i class="stat-dot" style="background: #3b82f6" />
+                <i class="stat-dot" style="background: var(--el-color-primary)" />
                 {{ periodPrefix }}新增
               </span>
               <strong>{{ overview?.customerPeriodNew || 0 }}</strong>
             </div>
             <button type="button" class="legend-row is-warn" @click="openUnassignedCustomer">
               <span class="legend-label">
-                <i class="stat-dot" style="background: #f59e0b" />
+                <i class="stat-dot" style="background: #e6a23c" />
                 未分配
               </span>
               <strong>{{ overview?.customerUnassigned || 0 }}</strong>
             </button>
             <div class="legend-row is-static">
               <span class="legend-label">
-                <i class="stat-dot" style="background: #10b981" />
+                <i class="stat-dot" style="background: #67c23a" />
                 已分配
               </span>
               <strong>{{ customerAssigned }}</strong>
@@ -359,7 +359,7 @@ const metrics = computed(() => [
     change: `总量 ${overview.value?.customerTotal || 0}`,
     positive: (overview.value?.customerUnassigned || 0) === 0,
     alert: (overview.value?.customerUnassigned || 0) > 0,
-    tone: 'purple',
+    tone: 'orange',
     icon: UserFilled,
     onClick: openUnassignedCustomer
   },
@@ -381,17 +381,17 @@ const metrics = computed(() => [
     change: `呼入 ${overview.value?.inboundCount || 0} · 呼出 ${overview.value?.outboundCount || 0}`,
     positive: (overview.value?.answerRate || 0) >= 80,
     alert: false,
-    tone: 'cyan',
+    tone: 'green',
     icon: Phone,
     onClick: openCallRecord
   }
 ]);
 
 const ticketBars = computed(() => [
-  { label: '待处理', value: Number(overview.value?.ticketOpen || 0), color: '#f59e0b' },
-  { label: '处理中', value: Number(overview.value?.ticketProcessing || 0), color: '#3b82f6' },
-  { label: '已解决', value: Number(overview.value?.ticketResolved || 0), color: '#10b981' },
-  { label: '已关闭', value: Number(overview.value?.ticketClosed || 0), color: '#94a3b8' }
+  { label: '待处理', value: Number(overview.value?.ticketOpen || 0), color: '#e6a23c' },
+  { label: '处理中', value: Number(overview.value?.ticketProcessing || 0), color: 'var(--el-color-primary)' },
+  { label: '已解决', value: Number(overview.value?.ticketResolved || 0), color: '#67c23a' },
+  { label: '已关闭', value: Number(overview.value?.ticketClosed || 0), color: '#909399' }
 ]);
 
 const ticketChartRef = ref<HTMLDivElement>();
@@ -416,13 +416,13 @@ const doughnutOption = (data: Array<{ name: string; value: number; color: string
       left: 'center',
       top: '36%',
       textStyle: {
-        color: '#0f172a',
+        color: '#303133',
         fontSize: 24,
         fontWeight: 700,
         lineHeight: 28,
         letterSpacing: '-0.03em'
       },
-      subtextStyle: { color: '#94a3b8', fontSize: 12, lineHeight: 18 }
+      subtextStyle: { color: '#909399', fontSize: 12, lineHeight: 18 }
     },
     series: [
       {
@@ -435,7 +435,7 @@ const doughnutOption = (data: Array<{ name: string; value: number; color: string
         labelLine: { show: false },
         data: total
           ? data
-          : [{ name: emptyText, value: 1, itemStyle: { color: '#e2e8f0' }, tooltip: { show: false } }]
+          : [{ name: emptyText, value: 1, itemStyle: { color: '#ebeef5' }, tooltip: { show: false } }]
       }
     ]
   };
@@ -459,8 +459,8 @@ const renderCustomerChart = () => {
   customerChart.setOption(
     doughnutOption(
       [
-        { name: '未分配', value: Number(overview.value?.customerUnassigned || 0), color: '#f59e0b' },
-        { name: '已分配', value: customerAssigned.value, color: '#10b981' }
+        { name: '未分配', value: Number(overview.value?.customerUnassigned || 0), color: '#e6a23c' },
+        { name: '已分配', value: customerAssigned.value, color: '#67c23a' }
       ],
       '客户'
     ),
@@ -557,7 +557,7 @@ const todos = computed<TodoItem[]>(() => [
     title: '未分配客户',
     description: (overview.value?.customerUnassigned || 0) > 0 ? '客户资料待分配跟进' : '客户均已分配',
     count: `${overview.value?.customerUnassigned || 0} 位`,
-    tone: 'purple',
+    tone: 'orange',
     tagType: (overview.value?.customerUnassigned || 0) > 0 ? 'warning' : 'info',
     icon: UserFilled,
     urgent: (overview.value?.customerUnassigned || 0) > 0,
@@ -577,7 +577,7 @@ const todos = computed<TodoItem[]>(() => [
     title: `${periodPrefix.value}呼入 / 呼出`,
     description: `接通率 ${overview.value?.answerRate || 0}%`,
     count: `${overview.value?.inboundCount || 0} / ${overview.value?.outboundCount || 0}`,
-    tone: 'cyan',
+    tone: 'blue',
     tagType: 'info',
     icon: Phone,
     urgent: false,
@@ -645,10 +645,10 @@ const dashboardRouteTargets: Record<DashboardLinkKey, DashboardRouteTarget> = {
 const quickActions: QuickAction[] = [
   { label: '客户管理', desc: '客户资料与跟进', tone: 'blue', icon: User, routeKey: 'customer' },
   { label: '工单管理', desc: '服务闭环处理', tone: 'orange', icon: Tickets, routeKey: 'ticket' },
-  { label: '通话记录', desc: '呼入呼出明细', tone: 'cyan', icon: Document, routeKey: 'callRecord' },
+  { label: '通话记录', desc: '呼入呼出明细', tone: 'blue', icon: Document, routeKey: 'callRecord' },
   { label: '外呼任务', desc: '任务进度跟踪', tone: 'green', icon: Phone, routeKey: 'outboundTask' },
-  { label: '首页大屏', desc: '现场实时监控', tone: 'purple', icon: DataAnalysis, routeKey: 'screenHome' },
-  { label: '未分配客户', desc: '待分配线索', tone: 'red', icon: UserFilled, routeKey: 'customer' }
+  { label: '首页大屏', desc: '现场实时监控', tone: 'green', icon: DataAnalysis, routeKey: 'screenHome' },
+  { label: '未分配客户', desc: '待分配线索', tone: 'orange', icon: UserFilled, routeKey: 'customer' }
 ];
 
 const EXCLUDED_DASHBOARD_ROUTE_NAMES = new Set(['TicketWorkflowForm', 'CustomerDetailWorkspace']);
@@ -790,15 +790,18 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .dashboard {
-  --ink: #0f172a;
-  --muted: #64748b;
-  --line: #e7ecf3;
-  --soft: #f7f8fa;
+  /* 主色蓝 + 预警橙 + 成功绿 + 中性灰，统一一套 */
+  --ink: #303133;
+  --muted: #909399;
+  --line: #ebeef5;
+  --soft: #fafafa;
   --cell: #ffffff;
-  --cell-line: #e9eef5;
+  --cell-line: #ebeef5;
   --card: #ffffff;
-  --accent: #2563eb;
-  --hover: #f5f8fc;
+  --accent: var(--el-color-primary);
+  --hover: #f5f7fa;
+  --warn: #e6a23c;
+  --ok: #67c23a;
   --section-gap: 12px;
   display: flex;
   flex-direction: column;
@@ -806,10 +809,7 @@ onBeforeUnmount(() => {
   min-height: calc(100vh - 84px);
   padding: 16px 18px 22px;
   color: var(--ink);
-  background:
-    radial-gradient(ellipse 90% 48% at 12% -8%, rgba(191, 219, 254, 0.42), transparent 55%),
-    radial-gradient(ellipse 70% 40% at 92% 8%, rgba(224, 242, 254, 0.35), transparent 50%),
-    linear-gradient(180deg, #f3f6fb 0%, #f7f8fa 42%, #f5f6f8 100%);
+  background: #ffffff;
   transition: opacity 0.22s ease;
 
   &.is-loading > :not(.page-head) {
@@ -830,9 +830,9 @@ onBeforeUnmount(() => {
 
 .panel {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 6px;
   background: var(--card);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 4px 12px rgba(15, 23, 42, 0.035);
+  box-shadow: none;
 }
 
 .page-head {
@@ -845,12 +845,10 @@ onBeforeUnmount(() => {
   margin-bottom: 0;
   overflow: hidden;
   color: #fff;
-  border: 1px solid rgba(147, 197, 253, 0.45);
-  border-radius: 14px;
-  background:
-    radial-gradient(circle at 92% -28%, rgba(186, 230, 253, 0.28), transparent 42%),
-    linear-gradient(118deg, #3b82f6 0%, #4f8ef8 58%, #5b9cf0 100%);
-  box-shadow: 0 6px 16px rgba(59, 130, 246, 0.12);
+  border: 1px solid var(--el-color-primary-light-5);
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--el-color-primary) 0%, var(--el-color-primary-light-3) 100%);
+  box-shadow: none;
 }
 
 .page-head-glow {
@@ -904,7 +902,7 @@ onBeforeUnmount(() => {
 
   :deep(.el-button--primary) {
     height: 30px;
-    border-radius: 10px;
+    border-radius: 4px;
     border: 1px solid rgba(255, 255, 255, 0.28);
     color: #fff;
     background: rgba(255, 255, 255, 0.14);
@@ -916,37 +914,37 @@ onBeforeUnmount(() => {
 }
 
 .date-chip {
-  padding: 5px 10px;
+  padding: 4px 10px;
   color: rgba(255, 255, 255, 0.95);
   font-size: 12px;
   white-space: nowrap;
   border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #9ff0de;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .live-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #5eead4;
-  box-shadow: 0 0 0 0 rgba(94, 234, 212, 0.45);
+  background: #fff;
+  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.45);
   animation: live-pulse 1.8s ease-out infinite;
 }
 
 @keyframes live-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(94, 234, 212, 0.4); }
-  70% { box-shadow: 0 0 0 6px rgba(94, 234, 212, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.4); }
+  70% { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0); }
 }
 
 .period-filter {
@@ -957,7 +955,7 @@ onBeforeUnmount(() => {
   gap: 12px;
 
   :deep(.el-radio-group) {
-    --el-border-radius-base: 999px;
+    --el-border-radius-base: 4px;
   }
 
   :deep(.el-radio-button__inner) {
@@ -977,7 +975,7 @@ onBeforeUnmount(() => {
   }
 
   :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
-    color: #1d4ed8;
+    color: var(--el-color-primary);
     background: #fff;
     border-color: #fff;
     box-shadow: none;
@@ -1026,14 +1024,14 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
-  padding: 14px 16px 14px 16px;
+  padding: 14px 16px;
   overflow: hidden;
   cursor: pointer;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 14px rgba(15, 23, 42, 0.03);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: none;
+  transition: border-color 0.15s ease;
 
   &::before {
     position: absolute;
@@ -1043,33 +1041,33 @@ onBeforeUnmount(() => {
     width: 3px;
     content: '';
     border-radius: 0 3px 3px 0;
-    background: #3b82f6;
+    background: var(--el-color-primary);
   }
 
-  &.tone-orange::before { background: #f59e0b; }
-  &.tone-purple::before { background: #8b5cf6; }
-  &.tone-blue::before { background: #3b82f6; }
-  &.tone-cyan::before { background: #06b6d4; }
+  &.tone-orange::before { background: var(--warn); }
+  &.tone-blue::before { background: var(--el-color-primary); }
+  &.tone-green::before { background: var(--ok); }
+  &.tone-red::before { background: #f56c6c; }
+  &.tone-purple::before,
+  &.tone-cyan::before { background: var(--el-color-primary); }
 
   &.is-alert {
-    border-color: #fde68a;
+    border-color: #f5dab1;
   }
 
   &:hover {
-    border-color: #d5e4f7;
-    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.06);
-    transform: translateY(-1px);
+    border-color: var(--el-color-primary-light-5);
   }
 
   small {
-    color: #94a3b8;
+    color: var(--muted);
     font-size: 12px;
     line-height: 1.3;
   }
 
   small.positive,
   small.warn {
-    color: #64748b;
+    color: var(--muted);
   }
 }
 
@@ -1092,15 +1090,17 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  color: #2563eb;
-  background: #eff6ff;
+  border-radius: 6px;
+  color: var(--el-color-primary);
+  background: #ecf5ff;
   font-size: 16px;
 
-  &.orange { color: #d97706; background: #fffbeb; }
-  &.purple { color: #7c3aed; background: #f5f3ff; }
-  &.blue { color: #2563eb; background: #eff6ff; }
-  &.cyan { color: #0891b2; background: #ecfeff; }
+  &.orange { color: #b88230; background: #fdf6ec; }
+  &.blue,
+  &.purple,
+  &.cyan { color: var(--el-color-primary); background: #ecf5ff; }
+  &.green { color: #529b2e; background: #f0f9eb; }
+  &.red { color: #c45656; background: #fef0f0; }
 }
 
 .metric-value {
@@ -1126,12 +1126,12 @@ onBeforeUnmount(() => {
   }
 }
 
-.blue { color: #2563eb; background: #eff6ff; }
-.cyan { color: #0891b2; background: #ecfeff; }
-.green { color: #059669; background: #ecfdf5; }
-.orange { color: #d97706; background: #fffbeb; }
-.purple { color: #7c3aed; background: #f5f3ff; }
-.red { color: #dc2626; background: #fef2f2; }
+.blue,
+.cyan,
+.purple { color: var(--el-color-primary); background: #ecf5ff; }
+.green { color: #529b2e; background: #f0f9eb; }
+.orange { color: #b88230; background: #fdf6ec; }
+.red { color: #c45656; background: #fef0f0; }
 
 .main-grid,
 .bottom-grid {
@@ -1169,7 +1169,7 @@ onBeforeUnmount(() => {
 }
 
 .panel-meta {
-  color: #94a3b8;
+  color: #909399;
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
@@ -1184,13 +1184,13 @@ onBeforeUnmount(() => {
     width: 3px;
     height: 14px;
     content: '';
-    border-radius: 99px;
-    background: linear-gradient(180deg, #38bdf8, #2563eb);
+    border-radius: 2px;
+    background: var(--el-color-primary);
   }
 
   h2 {
     margin: 0;
-    color: #1e3a5f;
+    color: var(--ink);
     font-size: 15px;
     font-weight: 700;
   }
@@ -1231,13 +1231,13 @@ onBeforeUnmount(() => {
   min-height: 40px;
   padding: 10px 14px;
   border: 1px solid transparent;
-  border-radius: 10px;
-  background: #f8fafc;
+  border-radius: 6px;
+  background: var(--soft);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 
   strong {
     color: var(--ink);
@@ -1248,9 +1248,8 @@ onBeforeUnmount(() => {
   }
 
   &:hover {
-    border-color: #e2e8f0;
+    border-color: var(--line);
     background: #fff;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   }
 
   &.is-static {
@@ -1258,21 +1257,20 @@ onBeforeUnmount(() => {
 
     &:hover {
       border-color: transparent;
-      background: #f8fafc;
-      box-shadow: none;
+      background: var(--soft);
     }
   }
 
   &.is-warn {
-    background: linear-gradient(90deg, rgba(245, 158, 11, 0.08), #f8fafc 48%);
+    background: #fdf6ec;
 
     strong {
-      color: #d97706;
+      color: #b88230;
     }
 
     &:hover {
-      border-color: #fde68a;
-      background: linear-gradient(90deg, rgba(245, 158, 11, 0.1), #fff 52%);
+      border-color: #f5dab1;
+      background: #fdf6ec;
     }
   }
 }
@@ -1315,24 +1313,23 @@ onBeforeUnmount(() => {
   padding: 10px 12px;
   overflow: hidden;
   border: 1px solid var(--cell-line);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
+  border-radius: 6px;
+  background: #fff;
   box-sizing: border-box;
-  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 
   &.is-click {
     cursor: pointer;
   }
 
   &:hover {
-    border-color: #d4e0f0;
+    border-color: var(--el-color-primary-light-5);
     background: #fff;
-    transform: translateY(-1px);
   }
 
   &.is-warn {
-    border-color: #fde68a;
-    background: linear-gradient(90deg, rgba(245, 158, 11, 0.06), #fff 42%);
+    border-color: #f5dab1;
+    background: #fdf6ec;
 
     &::before {
       position: absolute;
@@ -1342,11 +1339,11 @@ onBeforeUnmount(() => {
       width: 3px;
       content: '';
       border-radius: 0 3px 3px 0;
-      background: #f59e0b;
+      background: var(--warn);
     }
 
     .traffic-value strong {
-      color: #d97706;
+      color: #b88230;
     }
   }
 }
@@ -1355,13 +1352,13 @@ onBeforeUnmount(() => {
   height: 4px;
   overflow: hidden;
   border-radius: 999px;
-  background: #e2e8f0;
+  background: #ebeef5;
 
   span {
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, #60a5fa, #2563eb);
+    background: linear-gradient(90deg, var(--el-color-primary-light-3), var(--el-color-primary));
     transition: width 0.35s ease;
   }
 }
@@ -1384,9 +1381,9 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: 7px;
-  color: #2563eb;
-  background: #eff6ff;
+  border-radius: 6px;
+  color: var(--el-color-primary);
+  background: #ecf5ff;
   font-size: 13px;
 }
 
@@ -1427,9 +1424,9 @@ onBeforeUnmount(() => {
   min-height: 48px;
   padding: 8px 10px 8px 14px;
   overflow: hidden;
-  border: 1px solid #eef2f7;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fff 0%, #fbfcfe 100%);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
 
   &::before {
     position: absolute;
@@ -1439,30 +1436,31 @@ onBeforeUnmount(() => {
     width: 3px;
     content: '';
     border-radius: 0 3px 3px 0;
-    background: #cbd5e1;
+    background: #c0c4cc;
   }
 
-  &.tone-orange::before { background: #f59e0b; }
-  &.tone-purple::before { background: #8b5cf6; }
-  &.tone-red::before { background: #f87171; }
-  &.tone-cyan::before { background: #22d3ee; }
+  &.tone-orange::before { background: var(--warn); }
+  &.tone-blue::before { background: var(--el-color-primary); }
+  &.tone-green::before { background: var(--ok); }
+  &.tone-red::before { background: #f56c6c; }
+  &.tone-purple::before,
+  &.tone-cyan::before { background: var(--el-color-primary); }
 
   &.is-urgent {
-    border-color: #fde68a;
-    background: linear-gradient(90deg, rgba(245, 158, 11, 0.07), #fff 50%);
+    border-color: #f5dab1;
+    background: #fdf6ec;
   }
 
   &.is-action {
     cursor: pointer;
-    transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+    transition: background 0.15s ease, border-color 0.15s ease;
   }
 
   &.is-action:hover {
-    border-color: #dbe4f0;
-    transform: translateX(2px);
+    border-color: var(--el-color-primary-light-5);
 
     .todo-arrow {
-      color: #64748b;
+      color: #909399;
       transform: translateX(2px);
     }
   }
@@ -1479,7 +1477,7 @@ onBeforeUnmount(() => {
     }
 
     small {
-      color: #94a3b8;
+      color: #909399;
       font-size: 11px;
     }
   }
@@ -1490,7 +1488,7 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 14px;
 }
 
@@ -1522,39 +1520,23 @@ onBeforeUnmount(() => {
     font: inherit;
     text-align: left;
     cursor: pointer;
-    border: 1px solid #eef2f7;
-    border-radius: 12px;
-    background: linear-gradient(180deg, #fff 0%, #fbfcfe 100%);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
     box-sizing: border-box;
-    transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    transition: border-color 0.15s ease, background 0.15s ease;
 
     &::after {
-      position: absolute;
-      inset: auto -24px -28px auto;
-      width: 72px;
-      height: 72px;
-      content: '';
-      border-radius: 50%;
-      opacity: 0.45;
-      pointer-events: none;
+      display: none;
     }
-
-    &.tone-blue::after { background: radial-gradient(circle, rgba(59, 130, 246, 0.14), transparent 68%); }
-    &.tone-orange::after { background: radial-gradient(circle, rgba(245, 158, 11, 0.14), transparent 68%); }
-    &.tone-cyan::after { background: radial-gradient(circle, rgba(6, 182, 212, 0.14), transparent 68%); }
-    &.tone-green::after { background: radial-gradient(circle, rgba(16, 185, 129, 0.14), transparent 68%); }
-    &.tone-purple::after { background: radial-gradient(circle, rgba(139, 92, 246, 0.14), transparent 68%); }
-    &.tone-red::after { background: radial-gradient(circle, rgba(248, 113, 113, 0.14), transparent 68%); }
   }
 
   button:hover {
-    border-color: #dbe4f0;
+    border-color: var(--el-color-primary-light-5);
     background: #fff;
-    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.05);
-    transform: translateY(-1px);
 
     .quick-arrow {
-      color: #64748b;
+      color: #909399;
       transform: translateX(3px);
     }
   }
@@ -1566,7 +1548,7 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: 6px;
   font-size: 16px;
 }
 
@@ -1585,7 +1567,7 @@ onBeforeUnmount(() => {
   }
 
   small {
-    color: #94a3b8;
+    color: #909399;
     font-size: 11px;
   }
 }

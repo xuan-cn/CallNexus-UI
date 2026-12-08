@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <template #header>
         <el-button v-hasPermi="['callcenter:freeswitch-node-group:create']" type="primary" plain icon="Plus" @click="handleAdd">新增节点组</el-button>
       </template>

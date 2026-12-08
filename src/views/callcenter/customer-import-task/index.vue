@@ -1,5 +1,5 @@
 <template>
-  <div class="p-2 import-task-page">
+  <div class="app-container">
     <div class="workspace">
       <el-card class="task-panel" shadow="never">
         <template #header>

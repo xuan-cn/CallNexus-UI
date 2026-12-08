@@ -227,24 +227,24 @@ const renderCharts = () => {
   if (hasData.value && trendChartRef.value) {
     trendChart ||= echarts.init(trendChartRef.value);
     trendChart.setOption({
-      color: ['#2563eb', '#0ea5e9', '#14b8a6'],
+      color: ['#409EFF', '#0ea5e9', '#14b8a6'],
       tooltip: {
         trigger: 'axis',
         backgroundColor: 'rgba(15, 23, 42, 0.92)',
         borderWidth: 0,
         textStyle: { color: '#fff', fontSize: 12 }
       },
-      legend: { top: 2, icon: 'circle', itemWidth: 8, itemHeight: 8, data: ['平均分', '满意率', '参与率'], textStyle: { color: '#64748b' } },
+      legend: { top: 2, icon: 'circle', itemWidth: 8, itemHeight: 8, data: ['平均分', '满意率', '参与率'], textStyle: { color: '#909399' } },
       grid: { left: 42, right: 48, top: 42, bottom: 28 },
       xAxis: {
         type: 'category',
         data: trendRows.value.map((item) => item.bucket.slice(5)),
         axisLine: { lineStyle: { color: '#e2e8f0' } },
-        axisLabel: { color: '#94a3b8' }
+        axisLabel: { color: '#909399' }
       },
       yAxis: [
-        { type: 'value', min: 0, max: 5, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#edf1f6', type: 'dashed' } } },
-        { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%', color: '#94a3b8' }, splitLine: { show: false } }
+        { type: 'value', min: 0, max: 5, axisLabel: { color: '#909399' }, splitLine: { lineStyle: { color: '#ebeef5', type: 'dashed' } } },
+        { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%', color: '#909399' }, splitLine: { show: false } }
       ],
       series: [
         { name: '平均分', type: 'line', smooth: true, showSymbol: false, lineStyle: { width: 2.5 }, data: trendRows.value.map((item) => item.averageScore) },
@@ -269,13 +269,13 @@ const renderCharts = () => {
         type: 'category',
         data: ['1分', '2分', '3分', '4分', '5分'],
         axisLine: { lineStyle: { color: '#e2e8f0' } },
-        axisLabel: { color: '#94a3b8' }
+        axisLabel: { color: '#909399' }
       },
       yAxis: {
         type: 'value',
         minInterval: 1,
-        axisLabel: { color: '#94a3b8' },
-        splitLine: { lineStyle: { color: '#edf1f6', type: 'dashed' } }
+        axisLabel: { color: '#909399' },
+        splitLine: { lineStyle: { color: '#ebeef5', type: 'dashed' } }
       },
       series: [
         {
@@ -285,8 +285,8 @@ const renderCharts = () => {
           itemStyle: {
             borderRadius: [6, 6, 0, 0],
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: '#60a5fa' },
-              { offset: 1, color: '#2563eb' }
+              { offset: 0, color: 'var(--el-color-primary-light-3)' },
+              { offset: 1, color: '#409EFF' }
             ])
           }
         }

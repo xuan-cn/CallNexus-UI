@@ -138,7 +138,7 @@ defineExpose({ seekTo });
   padding: 18px;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
-  background: #f8fafc;
+  background: #f5f7fa;
 }
 .play-button {
   width: 42px;
@@ -152,7 +152,7 @@ defineExpose({ seekTo });
 }
 .play-button:disabled {
   cursor: not-allowed;
-  background: #94a3b8;
+  background: #909399;
   box-shadow: none;
 }
 .waveform-content {
@@ -168,7 +168,7 @@ defineExpose({ seekTo });
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #64748b;
+  color: #909399;
   font-size: 13px;
   pointer-events: none;
 }

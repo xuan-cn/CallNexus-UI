@@ -1,5 +1,5 @@
 <template>
-  <div class="p-2 assignment-page">
+  <div class="app-container assignment-page">
     <div class="workspace">
       <el-card class="task-panel" shadow="never">
         <template #header>
@@ -54,103 +54,96 @@
 
         <el-empty v-if="!selectedTask" description="请选择导入任务" :image-size="80" />
         <template v-else>
-          <el-form :model="query" class="filter-panel" label-position="top">
+          <el-form :model="query" :inline="true" label-width="68px">
             <el-form-item label="分配状态">
-              <el-select v-model="query.assignmentState" placeholder="全部状态" @change="search">
+              <el-select v-model="query.assignmentState" placeholder="全部状态" style="width: 140px" @change="search">
                 <el-option v-for="option in stateOptions" :key="option.value" :label="option.label" :value="option.value" />
               </el-select>
             </el-form-item>
             <el-form-item label="客户电话">
-              <el-input v-model="query.primaryPhone" clearable placeholder="手机号或电话" @keyup.enter="search" />
+              <el-input v-model="query.primaryPhone" clearable placeholder="手机号或电话" style="width: 160px" @keyup.enter="search" />
             </el-form-item>
             <el-form-item label="客户姓名">
-              <el-input v-model="query.customerName" clearable placeholder="客户姓名" @keyup.enter="search" />
+              <el-input v-model="query.customerName" clearable placeholder="客户姓名" style="width: 140px" @keyup.enter="search" />
             </el-form-item>
             <el-form-item label="导入批次">
-              <el-select v-model="query.importBatchId" clearable filterable placeholder="全部批次">
+              <el-select v-model="query.importBatchId" clearable filterable placeholder="全部批次" style="width: 180px">
                 <el-option v-for="batch in batches" :key="batch.batchId" :label="batch.fileName || '未命名批次'" :value="batch.batchId!" />
               </el-select>
             </el-form-item>
             <el-form-item label="客户类型">
-              <el-input v-model="query.customerType" clearable placeholder="客户类型" @keyup.enter="search" />
+              <el-input v-model="query.customerType" clearable placeholder="客户类型" style="width: 140px" @keyup.enter="search" />
             </el-form-item>
             <el-form-item label="标签">
-              <el-input v-model="query.tags" clearable placeholder="标签关键字" @keyup.enter="search" />
+              <el-input v-model="query.tags" clearable placeholder="标签关键字" style="width: 140px" @keyup.enter="search" />
             </el-form-item>
-            <el-form-item class="filter-actions">
-              <el-button type="primary" @click="search">查询</el-button>
-              <el-button @click="resetQuery">重置</el-button>
+            <el-form-item>
+              <el-button type="primary" icon="Search" @click="search">查询</el-button>
+              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
             </el-form-item>
           </el-form>
 
-          <div class="table-toolbar">
-            <div class="selection-summary">
-              <span class="stat-pill"
-                >共 <b>{{ total }}</b> 条</span
-              >
-              <span v-if="selectedRows.length" class="stat-pill is-active"
-                >已选 <b>{{ selectedRows.length }}</b></span
-              >
-            </div>
-            <div class="toolbar-actions">
-              <el-button v-hasPermi="['callcenter:customer-assignment:assign']" type="primary" :disabled="!selectedRows.length" @click="openAssign()">
+          <el-row :gutter="10" class="mb8">
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['callcenter:customer-assignment:assign']" type="primary" plain :disabled="!selectedRows.length" @click="openAssign()">
                 分配选中{{ selectedRows.length ? `（${selectedRows.length}）` : '' }}
               </el-button>
+            </el-col>
+            <el-col :span="1.5">
               <el-button v-hasPermi="['callcenter:customer-assignment:assign']" plain :disabled="!total" @click="openAssignAll">
                 平均分配筛选结果（{{ total }}）
               </el-button>
-              <el-button circle :icon="Refresh" title="刷新列表" @click="loadCustomers" />
-            </div>
-          </div>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button icon="Refresh" @click="loadCustomers">刷新</el-button>
+            </el-col>
+          </el-row>
 
-          <el-table v-loading="loading" :data="rows" class="assignment-table" row-key="id" stripe @selection-change="selectedRows = $event">
+          <el-table v-loading="loading" :data="rows" class="assignment-table" row-key="id" @selection-change="selectedRows = $event">
             <el-table-column type="selection" width="46" />
-            <el-table-column label="客户" min-width="140">
+            <el-table-column label="客户" min-width="140" show-overflow-tooltip>
               <template #default="{ row }">
-                <span class="customer-name">{{ row.customerName || '未命名客户' }}</span>
+                <span>{{ row.customerName || '未命名客户' }}</span>
               </template>
             </el-table-column>
             <el-table-column label="主号码" min-width="140">
               <template #default="{ row }">
-                <span v-if="row.primaryPhone" class="phone-text">{{ row.primaryPhone }}</span>
-                <span v-else class="empty-chip">暂无号码</span>
+                <span>{{ row.primaryPhone || '-' }}</span>
               </template>
             </el-table-column>
             <el-table-column label="客户类型" min-width="110">
               <template #default="{ row }">
-                <el-tag v-if="row.customerType" effect="plain" round size="small">{{ row.customerType }}</el-tag>
-                <span v-else class="empty-chip">未设置</span>
+                <el-tag v-if="row.customerType" size="small">{{ row.customerType }}</el-tag>
+                <span v-else>-</span>
               </template>
             </el-table-column>
-            <el-table-column label="来源渠道" min-width="110">
+            <el-table-column label="来源渠道" min-width="110" show-overflow-tooltip>
               <template #default="{ row }">
-                <span v-if="row.sourceChannel">{{ row.sourceChannel }}</span>
-                <span v-else class="empty-chip">未设置</span>
+                <span>{{ row.sourceChannel || '-' }}</span>
               </template>
             </el-table-column>
             <el-table-column label="标签" min-width="140" show-overflow-tooltip>
               <template #default="{ row }">
-                <span v-if="row.tags">{{ row.tags }}</span>
-                <span v-else class="empty-chip">无标签</span>
+                <span>{{ row.tags || '-' }}</span>
               </template>
             </el-table-column>
             <el-table-column label="归属技能组" min-width="130">
               <template #default="{ row }">
-                <el-tag v-if="row.skillGroupId" type="success" effect="plain" round size="small">
+                <el-tag v-if="row.skillGroupId" type="success" size="small">
                   {{ groupName(row.skillGroupId) }}
                 </el-tag>
-                <span v-else class="empty-chip">未分配</span>
+                <span v-else>-</span>
               </template>
             </el-table-column>
             <el-table-column label="归属坐席" min-width="140">
               <template #default="{ row }">
-                <el-tag v-if="row.agentId" effect="plain" round size="small">{{ agentName(row.agentId) }}</el-tag>
-                <span v-else class="empty-chip">未分配</span>
+                <el-tag v-if="row.agentId" size="small">{{ agentName(row.agentId) }}</el-tag>
+                <span v-else>-</span>
               </template>
             </el-table-column>
-            <el-table-column label="创建时间" width="160">
+            <el-table-column label="创建时间" width="160" prop="createTime">
               <template #default="{ row }">
-                <span class="time-text">{{ row.createTime || '-' }}</span>
+                <span>{{ row.createTime || '-' }}</span>
               </template>
             </el-table-column>
             <el-table-column label="操作" width="88" fixed="right" align="center">
@@ -245,7 +238,7 @@
 </template>
 
 <script setup name="CustomerAssignment" lang="ts">
-import { Refresh, Search } from '@element-plus/icons-vue';
+import { Search } from '@element-plus/icons-vue';
 import TaskListItem from '../customer-import-task/components/TaskListItem.vue';
 import TaskDateFilter from '../customer-import-task/components/TaskDateFilter.vue';
 import { ElMessage } from 'element-plus';
@@ -517,14 +510,14 @@ onMounted(async () => {
 }
 
 .panel-title {
-  color: #15233d;
+  color: #303133;
   font-size: 16px;
   font-weight: 600;
   line-height: 1.3;
 }
 
 .panel-desc {
-  color: #7b8798;
+  color: #909399;
   font-size: 12px;
   line-height: 1.45;
 }
@@ -555,137 +548,8 @@ onMounted(async () => {
   padding: 8px 0 0;
 }
 
-.filter-panel {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(140px, 1fr));
-  gap: 10px 12px;
-  margin-bottom: 12px;
-  padding: 12px 14px;
-  border: 1px solid #e8eef6;
-  border-radius: 12px;
-  background: #f7faff;
-}
-
-.filter-panel :deep(.el-form-item) {
-  margin: 0;
-}
-
-.filter-panel :deep(.el-form-item__label) {
-  height: auto;
-  padding: 0 0 6px;
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-}
-
-.filter-panel :deep(.el-input),
-.filter-panel :deep(.el-select) {
-  width: 100%;
-}
-
-.filter-actions {
-  align-self: end;
-}
-
-.filter-actions :deep(.el-form-item__content) {
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.table-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  border: 1px solid #e8eef6;
-  border-radius: 12px;
-  background: #f7faff;
-}
-
-.selection-summary,
-.toolbar-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.stat-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid #e4ecf6;
-  border-radius: 999px;
-  background: #fff;
-  color: #64748b;
-  font-size: 12px;
-}
-
-.stat-pill b {
-  margin: 0 2px;
-  color: #153b60;
-  font-weight: 600;
-}
-
-.stat-pill.is-active {
-  border-color: rgba(37, 99, 235, 0.28);
-  background: rgba(37, 99, 235, 0.08);
-  color: #1d4ed8;
-}
-
-.stat-pill.is-active b {
-  color: #1d4ed8;
-}
-
 .assignment-table {
   width: 100%;
-}
-
-.assignment-table :deep(.el-table__header th) {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.assignment-table :deep(.el-table__row) {
-  height: 48px;
-}
-
-.customer-name {
-  color: #17324d;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.phone-text {
-  color: #35507a;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.time-text {
-  color: #64748b;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.empty-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 0 8px;
-  border: 1px solid #e8eef6;
-  border-radius: 999px;
-  background: #f8fafc;
-  color: #94a3b8;
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
 }
 
 .customer-pagination {
@@ -706,7 +570,7 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 8px;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
 }
 
@@ -726,24 +590,9 @@ onMounted(async () => {
   width: 100%;
 }
 
-@media (max-width: 1400px) {
-  .filter-panel {
-    grid-template-columns: repeat(3, minmax(150px, 1fr));
-  }
-}
-
 @media (max-width: 1200px) {
   .workspace {
     grid-template-columns: 240px minmax(0, 1fr);
-  }
-
-  .filter-panel {
-    grid-template-columns: repeat(2, minmax(160px, 1fr));
-  }
-
-  .table-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
   }
 }
 @media (max-width: 800px) {

@@ -82,15 +82,11 @@ export const constantRoutes: RouteRecordRaw[] = [
   },
   {
     path: '/',
-    redirect: '/index',
-    hidden: true
-  },
-  {
-    path: '/index',
     component: Layout,
+    redirect: '/index',
     children: [
       {
-        path: '',
+        path: 'index',
         component: () => import('@/views/index.vue'),
         name: 'Index',
         meta: { title: '首页', icon: 'dashboard', affix: true }
@@ -260,10 +256,16 @@ export const constantRoutes: RouteRecordRaw[] = [
     ]
   },
   {
-    // 独立「供水对接」已并入业务配置 Tab；旧地址兜底跳转
     path: '/callcenter/water-integration',
-    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
-    hidden: true
+    component: Layout,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/callcenter/water-integration/index.vue'),
+        name: 'WaterIntegration',
+        meta: { title: '供水对接', icon: 'guide' }
+      }
+    ]
   },
   {
     path: '/callcenter/water-business-config',
@@ -273,14 +275,26 @@ export const constantRoutes: RouteRecordRaw[] = [
         path: '',
         component: () => import('@/views/callcenter/water-business-config/index.vue'),
         name: 'WaterBusinessConfig',
-        meta: { title: '供水业务配置', icon: 'edit' }
+        meta: { title: '回访分流', icon: 'edit' }
       }
     ]
   },
-  // 兼容误点到供水热线下的错误路径
+  {
+    path: '/callcenter/water-outage',
+    component: Layout,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/callcenter/water-outage/index.vue'),
+        name: 'WaterOutage',
+        meta: { title: '停水管理', icon: 'warning' }
+      }
+    ]
+  },
+  // 兼容旧路径
   {
     path: '/water-hotline/water-integration',
-    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
+    redirect: '/callcenter/water-integration',
     hidden: true
   },
   {
@@ -294,18 +308,28 @@ export const constantRoutes: RouteRecordRaw[] = [
     hidden: true
   },
   {
+    path: '/water-hotline/water-outage',
+    redirect: '/callcenter/water-outage',
+    hidden: true
+  },
+  {
     path: '/water-business-config',
     redirect: '/callcenter/water-business-config',
     hidden: true
   },
   {
     path: '/water-integration',
-    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
+    redirect: '/callcenter/water-integration',
+    hidden: true
+  },
+  {
+    path: '/water-outage',
+    redirect: '/callcenter/water-outage',
     hidden: true
   },
   {
     path: '/water-integration/config',
-    redirect: { path: '/callcenter/water-business-config', query: { tab: 'integration' } },
+    redirect: '/callcenter/water-integration',
     hidden: true
   },
   {

@@ -350,7 +350,7 @@ onMounted(loadOutboundPolicies);
 
 .normalize-box {
   padding: 8px 0 2px;
-  background: #fafcff;
+  background: #ffffff;
 }
 
 .switch-row {

@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <template #header>
         <el-button v-hasPermi="['callcenter:ivr-flow:create']" type="primary" plain icon="Plus" @click="handleAdd">新增 IVR 流程</el-button>
         <IvrCallerListManager @changed="loadCallerNumberOptions" />

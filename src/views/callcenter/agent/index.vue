@@ -1,6 +1,6 @@
 ﻿<template>
-  <div class="p-2">
-    <el-card class="mb-2" shadow="hover">
+  <div class="app-container">
+    <el-card class="mb-2" shadow="never">
       <el-form ref="queryFormRef" :model="queryParams" :inline="true">
 
         <el-form-item label="坐席名称" prop="agentName">
@@ -19,7 +19,7 @@
       </el-form>
     </el-card>
 
-    <el-card shadow="hover">
+    <el-card shadow="never">
       <template #header>
         <el-space wrap>
           <el-button v-hasPermi="['callcenter:agent:create']" type="primary" plain icon="Plus" @click="handleAdd">新增坐席</el-button>

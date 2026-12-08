@@ -1,228 +1,450 @@
 <template>
-  <div v-loading="loading" class="biz-config-page">
-    <header class="page-banner">
-      <div class="page-banner__copy">
-        <span class="eyebrow">供水热线</span>
-        <h2>业务配置</h2>
-        <p>回访分流、咨询/简易自动回访、模板外呼；有权限时可直接维护对接配置。</p>
+  <div v-loading="loading" class="app-container biz-config-page">
+    <div class="biz-shell">
+      <div class="biz-shell__header">
+        <div class="page-heading">
+          <h3>回访分流</h3>
+          <p>正式单上报后分流 · 简易单办结后回访 · 模板绑定外呼任务</p>
+        </div>
+        <div class="page-actions">
+          <el-button @click="reloadAll">刷新</el-button>
+          <el-button type="primary" :loading="saving" @click="saveVisitTab">保存配置</el-button>
+        </div>
       </div>
-      <div class="page-banner__actions">
-        <el-button @click="reloadAll">刷新</el-button>
-        <el-button
-          v-if="activeTab !== 'integration'"
-          type="primary"
-          class="save-btn"
-          :loading="saving"
-          @click="saveVisitTab"
-        >保存配置</el-button>
-      </div>
-    </header>
 
-    <div class="status-strip">
-      <span class="status-chip" :data-on="policy.aiEnabled">
-        智能体回访 · {{ policy.aiEnabled ? '开' : '关' }}
-      </span>
-      <span class="status-chip" :data-on="policy.simpleDefaultCallback">
-        简易自动回访 · {{ policy.simpleDefaultCallback ? '开' : '关' }}
-      </span>
-      <span class="status-chip">
-        分流时机 · {{ policy.triggerStage === 'RESOLVED' ? '办结后' : '上报后' }}
-      </span>
-      <span class="status-chip muted">
-        条件 {{ policy.conditions.length }} 条
-      </span>
+      <div class="status-strip">
+        <el-tag size="small" effect="plain" :type="policy.aiEnabled ? 'primary' : 'info'">
+          智能体回访 · {{ policy.aiEnabled ? '开' : '关' }}
+        </el-tag>
+        <el-tag size="small" effect="plain" :type="policy.simpleDefaultCallback ? 'primary' : 'info'">
+          简易自动回访 · {{ policy.simpleDefaultCallback ? '开' : '关' }}
+        </el-tag>
+        <el-tag size="small" effect="plain" type="info">
+          AI条件 {{ policy.conditions.length }} 条
+        </el-tag>
+      </div>
+
+      <div class="visit-layout">
+        <!-- 正式工单 -->
+        <section class="lane">
+          <div class="lane-head">
+            <span class="lane-mark">正式</span>
+            <div>
+              <h4>正式工单分流</h4>
+              <p>推二级后按节点自动判智能体 / 人工，先回访再办结</p>
+            </div>
+          </div>
+
+          <div class="formal-stack">
+            <div class="panel panel--switches">
+              <div class="switch-grid switch-grid--inline">
+                <div class="switch-row" :class="{ on: policy.aiEnabled }">
+                  <div>
+                    <strong>智能体回访</strong>
+                    <p>{{ policy.aiEnabled ? `按「${judgeFieldsLabel}」对照下方条件` : '关闭则一律人工' }}</p>
+                  </div>
+                  <el-switch v-model="policy.aiEnabled" />
+                </div>
+
+                <div class="switch-row" :class="{ on: policy.requireVisitBeforeClose }">
+                  <div>
+                    <strong>关单前需回访</strong>
+                    <p>未回访不可办结</p>
+                  </div>
+                  <el-switch v-model="policy.requireVisitBeforeClose" />
+                </div>
+              </div>
+
+              <div class="setup-grid">
+                <div v-if="policy.aiEnabled" class="field-block">
+                  <label>判定用智能体</label>
+                  <el-select
+                    v-model="policy.aiAgentId"
+                    class="w-full"
+                    filterable
+                    clearable
+                    placeholder="请选择智能体"
+                  >
+                    <el-option
+                      v-for="agent in enabledAiAgents"
+                      :key="agent.id"
+                      :label="agentOptionLabel(agent)"
+                      :value="agent.id"
+                    />
+                  </el-select>
+                </div>
+
+                <div class="field-block">
+                  <label>分流触发节点</label>
+                  <el-radio-group v-model="policy.triggerStatus" class="stage-radio">
+                    <el-radio-button
+                      v-for="item in triggerStatusOptions"
+                      :key="item"
+                      :value="item"
+                    >{{ item }}</el-radio-button>
+                  </el-radio-group>
+                </div>
+
+                <div class="field-block">
+                  <label>判定依据字段</label>
+                  <el-select
+                    v-model="policy.judgeFields"
+                    class="w-full"
+                    multiple
+                    collapse-tags
+                    collapse-tags-tooltip
+                    placeholder="可多选二级字段"
+                  >
+                    <el-option
+                      v-for="item in judgeFieldOptions"
+                      :key="item.value"
+                      :label="item.label"
+                      :value="item.value"
+                    />
+                  </el-select>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel panel--conditions" :class="{ 'is-empty': !policy.conditions.length }">
+              <div class="cond-hero">
+                <div class="cond-hero__main">
+                  <div class="cond-kicker">核心规则</div>
+                  <h3>分流条件</h3>
+                  <p>
+                    对照二级「{{ judgeFieldsLabel }}」逐条核对；
+                    <b>全部符合</b>走智能体，<b>任一条不符</b>走人工
+                  </p>
+                </div>
+                <div class="cond-hero__meta">
+                  <div class="cond-count">
+                    <strong>{{ policy.conditions.length }}</strong>
+                    <span>条条件</span>
+                  </div>
+                  <div class="cond-flow">
+                    <span class="flow-pill flow-pill--ai">全符合 → 智能体</span>
+                    <span class="flow-pill flow-pill--manual">否则 → 人工</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cond-toolbar">
+                <el-input
+                  v-model="conditionKeyword"
+                  clearable
+                  class="cond-search"
+                  placeholder="搜索条件内容"
+                />
+                <div class="cond-actions">
+                  <el-dropdown v-if="availableSamples.length" trigger="click" @command="appendSample">
+                    <el-button plain>快捷添加</el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item v-for="sample in availableSamples" :key="sample" :command="sample">
+                          {{ sample }}
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                  <el-button plain @click="openBatchImport">批量导入</el-button>
+                  <el-button
+                    v-if="policy.conditions.length"
+                    plain
+                    type="danger"
+                    @click="clearEmptyConditions"
+                  >清除空行</el-button>
+                  <el-button type="primary" @click="addCondition">添加一条</el-button>
+                </div>
+              </div>
+
+              <div v-if="!policy.conditions.length" class="empty-rule empty-rule--hero">
+                <strong>还没有分流条件</strong>
+                <span>客户侧规则通常较多，可先「批量导入」整份清单，再逐条微调</span>
+                <div class="empty-actions">
+                  <el-button type="primary" @click="addCondition">添加第一条</el-button>
+                  <el-button @click="openBatchImport">批量导入</el-button>
+                </div>
+              </div>
+              <div v-else-if="!filteredConditionRows.length" class="empty-rule">无匹配条件</div>
+              <div v-else class="rule-list rule-list--tall">
+                <div
+                  v-for="row in filteredConditionRows"
+                  :key="row.item.id || row.index"
+                  class="rule-row"
+                >
+                  <em>{{ row.index + 1 }}</em>
+                  <el-input
+                    v-model="row.item.text"
+                    maxlength="120"
+                    show-word-limit
+                    placeholder="写一条可判断的规则，例如：非常紧急的先人工"
+                  />
+                  <div class="rule-ops">
+                    <el-button
+                      link
+                      :disabled="row.index === 0"
+                      @click="moveCondition(row.index, -1)"
+                    >上移</el-button>
+                    <el-button
+                      link
+                      :disabled="row.index >= policy.conditions.length - 1"
+                      @click="moveCondition(row.index, 1)"
+                    >下移</el-button>
+                    <el-button link type="danger" @click="removeCondition(row.index)">删除</el-button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 正式 + 简易：同一个已选外呼任务 -->
+        <section class="lane">
+          <div class="lane-head">
+            <span class="lane-mark">共用</span>
+            <div>
+              <h4>正式 / 简易共用外呼任务</h4>
+              <p>只选一个任务：正式智能体回访、简易办结自动回访都走它</p>
+            </div>
+          </div>
+
+          <div class="panel panel--shared">
+            <div class="shared-hero">
+              <div class="shared-flow">
+                <span class="shared-chip">正式 · 智能体</span>
+                <span class="shared-join">+</span>
+                <span class="shared-chip">简易 · 办结自动</span>
+                <span class="shared-join">→</span>
+                <span class="shared-chip shared-chip--task">同一外呼任务</span>
+              </div>
+              <div class="switch-row switch-row--compact" :class="{ on: policy.simpleDefaultCallback }">
+                <div>
+                  <strong>简易办结自动回访</strong>
+                  <p>{{ policy.simpleDefaultCallback ? '开：办结后入队到下方已选任务' : '关：简易单不自动入队（正式仍可用该任务）' }}</p>
+                </div>
+                <el-switch v-model="policy.simpleDefaultCallback" />
+              </div>
+            </div>
+
+            <div v-loading="templateLoading" class="shared-list">
+              <div v-if="!templateBindings.length" class="empty-rule">暂无工单模板</div>
+              <div v-for="row in templateBindings" :key="String(row.template.id)" class="shared-card">
+                <div class="shared-card__name">
+                  <strong>{{ row.template.templateName || '工单模板' }}</strong>
+                  <el-tag size="small" effect="light" :type="row.template.enabled ? 'success' : 'info'">
+                    {{ row.template.enabled ? '启用' : '停用' }}
+                  </el-tag>
+                </div>
+                <div class="shared-card__row">
+                  <div class="shared-card__task" :class="{ 'is-on': !!row.taskLabel, 'is-off': !row.taskLabel }">
+                    <span class="task-label">已选任务</span>
+                    <strong>{{ row.taskLabel || '未选择' }}</strong>
+                    <el-tag v-if="row.modeLabel" size="small" effect="plain" type="info">{{ row.modeLabel }}</el-tag>
+                  </div>
+                  <div class="shared-card__actions">
+                    <el-button
+                      v-if="canEditCallbackPolicy"
+                      type="primary"
+                      plain
+                      @click="openCallbackPolicy(row.template)"
+                    >{{ row.taskLabel ? '更换任务' : '选择任务' }}</el-button>
+                    <span v-else class="no-perm">无权限</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
 
-    <el-tabs v-model="activeTab" class="biz-tabs">
-      <el-tab-pane label="回访分流" name="visit">
-        <div class="tab-grid">
-          <section class="panel">
-            <div class="panel-head">
-              <h3>总开关</h3>
-              <p>控制正式工单是否按条件进入智能体回访。</p>
-            </div>
+    <TicketCallbackPolicyDialog ref="callbackPolicyDialog" @saved="loadTemplates" />
 
-            <div class="switch-row" :class="{ on: policy.aiEnabled }">
-              <div>
-                <strong>智能体回访</strong>
-                <p>{{ policy.aiEnabled ? '符合条件走智能体，否则人工' : '待回访工单都先人工' }}</p>
-              </div>
-              <el-switch v-model="policy.aiEnabled" />
-            </div>
-
-            <div class="field-block">
-              <label>分流时机</label>
-              <el-radio-group v-model="policy.triggerStage" class="stage-radio">
-                <el-radio-button value="REPORT">上报后（推荐）</el-radio-button>
-                <el-radio-button value="RESOLVED">办结后</el-radio-button>
-              </el-radio-group>
-            </div>
-
-            <div class="switch-row" :class="{ on: policy.requireVisitBeforeClose }">
-              <div>
-                <strong>关单前需回访</strong>
-                <p>正式单办结/关闭前须完成回访分流；人工须先登记结果，智能体办结后外呼</p>
-              </div>
-              <el-switch v-model="policy.requireVisitBeforeClose" />
-            </div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-head row">
-              <div>
-                <h3>动态条件</h3>
-                <p>全部符合 → 智能体；任一条不符合 → 人工。</p>
-              </div>
-              <el-button type="primary" plain class="add-btn" @click="addCondition">添加一条</el-button>
-            </div>
-
-            <div v-if="!policy.conditions.length" class="empty-rule">暂无条件，点击「添加一条」填写。</div>
-            <div v-for="(item, index) in policy.conditions" :key="item.id || index" class="rule-row">
-              <em>{{ index + 1 }}</em>
-              <el-input
-                v-model="item.text"
-                maxlength="80"
-                show-word-limit
-                placeholder="例如：非常紧急的先人工"
-              />
-              <el-button link type="danger" @click="policy.conditions.splice(index, 1)">删除</el-button>
-            </div>
-
-            <div v-if="sampleConditions.length" class="chip-row">
-              <button
-                v-for="sample in sampleConditions"
-                :key="sample"
-                type="button"
-                class="sample-chip"
-                @click="appendSample(sample)"
-              >{{ sample }}</button>
-            </div>
-          </section>
-        </div>
-      </el-tab-pane>
-
-      <el-tab-pane label="咨询/简易" name="simple">
-        <section class="panel panel--narrow">
-          <div class="panel-head">
-            <h3>统一开关</h3>
-            <p>全租户生效，坐席弹屏不再单独选择。</p>
-          </div>
-          <div class="switch-row" :class="{ on: policy.simpleDefaultCallback }">
-            <div>
-              <strong>简易办结自动回访</strong>
-              <p>
-                {{
-                  policy.simpleDefaultCallback
-                    ? '开启：咨询/简易办结自动进入智能体回访'
-                    : '关闭：咨询/简易办结一律不回访'
-                }}
-              </p>
-            </div>
-            <el-switch v-model="policy.simpleDefaultCallback" />
-          </div>
-          <ul class="bullet-list">
-            <li>只影响简易办结，不影响正式交办工单</li>
-            <li>开启时需已配置可用的智能体外呼任务</li>
-            <li>改完后点右上角「保存配置」立即生效</li>
-          </ul>
-        </section>
-      </el-tab-pane>
-
-      <el-tab-pane label="模板自动外呼" name="template">
-        <section class="panel">
-          <div class="panel-head">
-            <h3>工单模板回访策略</h3>
-            <p>控制「工单回访」能否入队、是否办结后自动外呼（与上方分流条件互补）。</p>
-          </div>
-          <el-table v-loading="templateLoading" :data="ticketTemplates" empty-text="暂无工单模板" class="tpl-table">
-            <el-table-column prop="templateName" label="模板名称" min-width="200" />
-            <el-table-column prop="enabled" label="状态" width="100">
-              <template #default="{ row }">
-                <el-tag size="small" effect="light" :type="row.enabled ? 'success' : 'info'">
-                  {{ row.enabled ? '启用' : '停用' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="140" fixed="right">
-              <template #default="{ row }">
-                <el-button
-                  v-if="canEditCallbackPolicy"
-                  link
-                  type="primary"
-                  @click="openCallbackPolicy(row)"
-                >配置回访策略</el-button>
-                <span v-else class="no-perm">无权限</span>
-              </template>
-            </el-table-column>
-          </el-table>
-        </section>
-      </el-tab-pane>
-
-      <el-tab-pane v-if="canViewIntegration" label="供水对接" name="integration" lazy>
-        <div class="integration-embed">
-          <WaterIntegrationPage />
-        </div>
-      </el-tab-pane>
-    </el-tabs>
-
-    <TicketCallbackPolicyDialog ref="callbackPolicyDialog" />
+    <el-dialog v-model="batchImportVisible" title="批量导入分流条件" width="520px" destroy-on-close>
+      <p class="batch-hint">每行一条；已存在的内容会自动跳过。适合一次粘贴客户整理好的规则清单。</p>
+      <el-input
+        v-model="batchImportText"
+        type="textarea"
+        :rows="12"
+        maxlength="8000"
+        show-word-limit
+        placeholder="例如：&#10;非常紧急的先人工&#10;12345的单子先人工&#10;媒体来电先人工"
+      />
+      <template #footer>
+        <el-button @click="batchImportVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitBatchImport">导入</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts" name="WaterBusinessConfig">
 import { getWaterVisitPolicy, saveWaterVisitPolicy, type WaterVisitPolicy } from '@/api/callcenter/water-visit-policy';
-import { listFormTemplates } from '@/api/callcenter/form-template';
-import type { FormTemplate } from '@/api/callcenter/form-template/types';
+import { getTicketCallbackPolicy, listFormTemplates } from '@/api/callcenter/form-template';
+import type { FormTemplate, TicketCallbackPolicy } from '@/api/callcenter/form-template/types';
+import { listAiAgents } from '@/api/callcenter/ai-knowledge';
+import type { AiAgentVO } from '@/api/callcenter/ai-knowledge/types';
 import TicketCallbackPolicyDialog from '@/views/callcenter/form-template/TicketCallbackPolicyDialog.vue';
 import { checkPermi } from '@/utils/permission';
 import { ElMessage } from 'element-plus';
 
-const WaterIntegrationPage = defineAsyncComponent(() => import('../water-integration/index.vue'));
+type TemplateBinding = {
+  template: FormTemplate;
+  taskLabel?: string;
+  modeLabel?: string;
+};
 
 const loading = ref(false);
 const saving = ref(false);
 const templateLoading = ref(false);
-const activeTab = ref('visit');
 const ticketTemplates = ref<FormTemplate[]>([]);
+const templateBindings = ref<TemplateBinding[]>([]);
+const aiAgents = ref<AiAgentVO[]>([]);
 const callbackPolicyDialog = ref<InstanceType<typeof TicketCallbackPolicyDialog>>();
-/** 无对接权限则不展示「供水对接」Tab */
-const canViewIntegration = checkPermi(['callcenter:water:view', 'callcenter:water:config:query']);
+const conditionKeyword = ref('');
+const batchImportVisible = ref(false);
+const batchImportText = ref('');
 /** 模板回访策略：自动外呼修改 或 业务配置 任一即可 */
 const canEditCallbackPolicy = checkPermi(['callcenter:auto-outbound-task:update', 'callcenter:water:biz-config']);
 
+const taskStatusLabel = (status?: string) =>
+  ({ RUNNING: '运行中', DRAFT: '草稿', COMPLETED: '已完成' })[String(status || '').toUpperCase()] || status || '';
+
+const bindingFromPolicy = (template: FormTemplate, data?: TicketCallbackPolicy): TemplateBinding => {
+  const mode = String(data?.mode || '').toUpperCase();
+  if (!data || mode === 'OFF' || !data.taskId) {
+    return {
+      template,
+      taskLabel: undefined,
+      modeLabel: mode === 'OFF' ? '已关闭' : '未选择'
+    };
+  }
+  const task = (data.tasks || []).find((item) => String(item.id) === String(data.taskId));
+  const status = taskStatusLabel(task?.status);
+  return {
+    template,
+    taskLabel: task ? `${task.name}${status ? `（${status}）` : ''}` : `任务 #${data.taskId}`,
+    modeLabel: '正式+简易共用'
+  };
+};
+
 const fallbackSamples = ['非常紧急的先人工', '12345的单子先人工', '媒体来电先人工', '联系电话必须是手机号'];
 const sampleConditions = ref<string[]>([...fallbackSamples]);
+const fallbackTriggerOptions = ['处理中', '上报', '办结'];
+const triggerStatusOptions = ref<string[]>([...fallbackTriggerOptions]);
+const fallbackJudgeOptions = [
+  { value: 'handleResult', label: '处理结果' },
+  { value: 'handleMeasure', label: '处置措施' },
+  { value: 'eventCause', label: '事件原因' },
+  { value: 'userOpinion', label: '用户意见' },
+  { value: 'remark', label: '备注' }
+];
+const judgeFieldOptions = ref([...fallbackJudgeOptions]);
+
+const normalizeTriggerStatus = (value?: string, legacyStage?: string) => {
+  const raw = (value || '').trim();
+  if (raw === '办结' || raw === '已办结' || legacyStage === 'RESOLVED') return '办结';
+  if (raw === '处理中') return '处理中';
+  if (raw === '上报' || legacyStage === 'REPORT' || !raw) return '上报';
+  return fallbackTriggerOptions.includes(raw) ? raw : '上报';
+};
+
+const normalizeJudgeFields = (fields?: string[], legacy?: string) => {
+  const allowed = new Set(judgeFieldOptions.value.map((item) => item.value));
+  const next: string[] = [];
+  for (const item of fields || []) {
+    const value = (item || '').trim();
+    if (value && allowed.has(value) && !next.includes(value)) next.push(value);
+  }
+  if (!next.length) {
+    const legacyValue = (legacy || '').trim();
+    if (legacyValue && allowed.has(legacyValue)) next.push(legacyValue);
+  }
+  return next.length ? next : ['handleResult'];
+};
 
 const defaultPolicy = (): WaterVisitPolicy => ({
   aiEnabled: true,
+  aiAgentId: undefined,
   conditions: sampleConditions.value.map((text, index) => ({ id: `c${index + 1}`, text })),
+  triggerStatus: '上报',
   triggerStage: 'REPORT',
+  triggerStatusOptions: [...fallbackTriggerOptions],
+  judgeField: 'handleResult',
+  judgeFields: ['handleResult'],
+  judgeFieldOptions: [...fallbackJudgeOptions],
   simpleDefaultCallback: false,
   requireVisitBeforeClose: false,
   sampleConditions: [...sampleConditions.value]
 });
 
 const policy = reactive<WaterVisitPolicy>(defaultPolicy());
+const availableSamples = computed(() =>
+  sampleConditions.value.filter((sample) => !policy.conditions.some((item) => item.text === sample))
+);
+const filteredConditionRows = computed(() => {
+  const keyword = conditionKeyword.value.trim().toLowerCase();
+  return policy.conditions
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => !keyword || String(item.text || '').toLowerCase().includes(keyword));
+});
+const enabledAiAgents = computed(() => aiAgents.value.filter((agent) => agent.enabled !== false));
+const agentOptionLabel = (agent: AiAgentVO) => agent.agentName || agent.agentCode || String(agent.id);
+const judgeFieldsLabel = computed(() => {
+  const labels = (policy.judgeFields || [])
+    .map((value) => judgeFieldOptions.value.find((item) => item.value === value)?.label || value)
+    .filter(Boolean);
+  return labels.length ? labels.join('、') : '处理结果';
+});
 
 const applyPolicy = (data?: WaterVisitPolicy) => {
   const next = data || defaultPolicy();
   if (next.sampleConditions?.length) {
     sampleConditions.value = [...next.sampleConditions];
   }
+  if (next.triggerStatusOptions?.length) {
+    triggerStatusOptions.value = [...next.triggerStatusOptions];
+  }
+  if (next.judgeFieldOptions?.length) {
+    judgeFieldOptions.value = next.judgeFieldOptions.map((item) => ({
+      value: item.value,
+      label: item.label
+    }));
+  }
   policy.aiEnabled = next.aiEnabled !== false;
+  const agentId = next.aiAgentId;
+  policy.aiAgentId =
+    agentId != null && enabledAiAgents.value.some((agent) => String(agent.id) === String(agentId))
+      ? agentId
+      : undefined;
   policy.conditions = (next.conditions || []).map((item, index) => ({
     id: item.id || `c${index + 1}`,
     text: item.text || ''
   }));
-  policy.triggerStage = next.triggerStage === 'RESOLVED' ? 'RESOLVED' : 'REPORT';
+  policy.triggerStatus = normalizeTriggerStatus(next.triggerStatus, next.triggerStage);
+  policy.triggerStage = policy.triggerStatus === '办结' ? 'RESOLVED' : 'REPORT';
+  policy.triggerStatusOptions = [...triggerStatusOptions.value];
+  policy.judgeFields = normalizeJudgeFields(next.judgeFields, next.judgeField);
+  policy.judgeField = policy.judgeFields[0] || 'handleResult';
+  policy.judgeFieldOptions = [...judgeFieldOptions.value];
   policy.simpleDefaultCallback = next.simpleDefaultCallback === true;
   policy.requireVisitBeforeClose = next.requireVisitBeforeClose === true;
   policy.sampleConditions = [...sampleConditions.value];
 };
 
+const loadAiAgents = async () => {
+  try {
+    const { data } = await listAiAgents({ silent: true });
+    aiAgents.value = data || [];
+  } catch {
+    aiAgents.value = [];
+  }
+};
+
 const reload = async () => {
   loading.value = true;
   try {
+    await loadAiAgents();
     const { data } = await getWaterVisitPolicy();
     applyPolicy(data);
   } catch (error: any) {
@@ -232,30 +454,38 @@ const reload = async () => {
   }
 };
 
-const reloadAll = async () => {
-  await reload();
-  if (activeTab.value === 'template') {
-    await loadTemplates();
-  }
-  if (!canViewIntegration && activeTab.value === 'integration') {
-    activeTab.value = 'visit';
-  }
-};
-
 const loadTemplates = async () => {
   templateLoading.value = true;
   try {
     const { data } = await listFormTemplates('TICKET');
-    ticketTemplates.value = data || [];
+    const list = data || [];
+    ticketTemplates.value = list;
+    const bindings = await Promise.all(
+      list.map(async (template) => {
+        if (template.id == null) return { template } as TemplateBinding;
+        try {
+          const { data: policyData } = await getTicketCallbackPolicy(template.id);
+          return bindingFromPolicy(template, policyData);
+        } catch {
+          return { template, modeLabel: '策略加载失败' } as TemplateBinding;
+        }
+      })
+    );
+    templateBindings.value = bindings;
   } finally {
     templateLoading.value = false;
   }
 };
 
-const newConditionId = () => `c${Date.now().toString(36)}`;
+const reloadAll = async () => {
+  await Promise.all([reload(), loadTemplates()]);
+};
+
+const newConditionId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 const addCondition = () => {
   policy.conditions.push({ id: newConditionId(), text: '' });
+  conditionKeyword.value = '';
 };
 
 const appendSample = (text: string) => {
@@ -263,21 +493,82 @@ const appendSample = (text: string) => {
   policy.conditions.push({ id: newConditionId(), text });
 };
 
+const removeCondition = (index: number) => {
+  policy.conditions.splice(index, 1);
+};
+
+const moveCondition = (index: number, delta: number) => {
+  const target = index + delta;
+  if (target < 0 || target >= policy.conditions.length) return;
+  const list = policy.conditions;
+  const [row] = list.splice(index, 1);
+  list.splice(target, 0, row);
+};
+
+const clearEmptyConditions = () => {
+  const before = policy.conditions.length;
+  policy.conditions = policy.conditions.filter((item) => String(item.text || '').trim());
+  const removed = before - policy.conditions.length;
+  if (removed) ElMessage.success(`已清除 ${removed} 条空行`);
+  else ElMessage.info('没有空行');
+};
+
+const openBatchImport = () => {
+  batchImportText.value = '';
+  batchImportVisible.value = true;
+};
+
+const submitBatchImport = () => {
+  const lines = String(batchImportText.value || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!lines.length) {
+    ElMessage.warning('请先粘贴条件，每行一条');
+    return;
+  }
+  const existing = new Set(policy.conditions.map((item) => String(item.text || '').trim()).filter(Boolean));
+  let added = 0;
+  let skipped = 0;
+  for (const line of lines) {
+    const text = line.slice(0, 120);
+    if (existing.has(text)) {
+      skipped += 1;
+      continue;
+    }
+    existing.add(text);
+    policy.conditions.push({ id: newConditionId(), text });
+    added += 1;
+  }
+  batchImportVisible.value = false;
+  conditionKeyword.value = '';
+  if (added) ElMessage.success(`已导入 ${added} 条${skipped ? `，跳过重复 ${skipped} 条` : ''}`);
+  else ElMessage.info(skipped ? `全部 ${skipped} 条已存在，未新增` : '未导入');
+};
+
 const saveVisitTab = async () => {
+  if (policy.aiEnabled && policy.aiAgentId == null) {
+    ElMessage.warning('开启智能体回访时请选择判定用智能体');
+    return;
+  }
   saving.value = true;
   try {
     const payload: WaterVisitPolicy = {
       aiEnabled: policy.aiEnabled,
+      aiAgentId: policy.aiAgentId,
       conditions: policy.conditions
         .map((item) => ({ id: item.id, text: (item.text || '').trim() }))
         .filter((item) => item.text),
-      triggerStage: policy.triggerStage,
+      triggerStatus: policy.triggerStatus || '上报',
+      triggerStage: (policy.triggerStatus || '上报') === '办结' ? 'RESOLVED' : 'REPORT',
+      judgeFields: normalizeJudgeFields(policy.judgeFields, policy.judgeField),
+      judgeField: (policy.judgeFields && policy.judgeFields[0]) || 'handleResult',
       simpleDefaultCallback: policy.simpleDefaultCallback,
       requireVisitBeforeClose: policy.requireVisitBeforeClose
     };
     const { data } = await saveWaterVisitPolicy(payload);
     applyPolicy(data);
-    ElMessage.success('业务配置已保存');
+    ElMessage.success('回访分流已保存');
   } catch (error: any) {
     ElMessage.error(error?.message || '保存失败');
   } finally {
@@ -289,200 +580,394 @@ const openCallbackPolicy = (row: FormTemplate) => {
   callbackPolicyDialog.value?.open(row.id, row.templateName || '工单模板');
 };
 
-watch(activeTab, (tab) => {
-  if (tab === 'template' && !ticketTemplates.value.length) {
-    loadTemplates();
-  }
-  if (tab === 'integration' && !canViewIntegration) {
-    activeTab.value = 'visit';
-  }
-});
-
-const route = useRoute();
-const applyTabFromRoute = () => {
-  const tab = String(route.query.tab || '');
-  if (tab === 'integration' && canViewIntegration) {
-    activeTab.value = 'integration';
-  } else if (tab === 'template' || tab === 'visit') {
-    activeTab.value = tab;
-  }
-};
-watch(
-  () => route.query.tab,
-  () => applyTabFromRoute()
-);
-
 onMounted(() => {
-  applyTabFromRoute();
   reloadAll();
 });
 </script>
 
 <style scoped lang="scss">
 .biz-config-page {
-  --ink: #0f3a4d;
-  --muted: #4f6b7a;
-  --line: #c9e0ea;
-  --brand: #0e8fad;
-  --brand-soft: #e6f6fa;
-  --brand-deep: #087a96;
-  --panel: #ffffff;
-  box-sizing: border-box;
-  min-height: calc(100vh - 84px);
-  padding: 12px 14px 18px;
-  background:
-    radial-gradient(900px 260px at 0% -20%, rgba(14, 143, 173, 0.16), transparent 55%),
-    radial-gradient(700px 220px at 100% 0%, rgba(26, 154, 92, 0.08), transparent 50%),
-    linear-gradient(180deg, #e8f4f8 0%, #eef3f6 100%);
+  --ink: #303133;
+  --muted: #909399;
+  --line: #ebeef5;
+  --brand: var(--el-color-primary);
+  --brand-soft: var(--el-color-primary-light-9);
+  --brand-deep: var(--el-color-primary-dark-2);
+  background: transparent;
 }
 
-.page-banner {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: flex-start;
-  margin-bottom: 10px;
-  padding: 12px 14px 12px 16px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--brand) 22%, #fff);
-  border-radius: 10px;
-  background: linear-gradient(115deg, rgba(14, 143, 173, 0.12) 0%, rgba(255, 255, 255, 0.95) 42%, #fff 100%);
-  box-shadow: 0 1px 6px rgba(14, 90, 110, 0.05);
+.biz-shell {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  padding: 16px 18px 18px;
+}
 
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 4px;
-    background: linear-gradient(180deg, var(--brand), color-mix(in srgb, var(--brand) 40%, #1a9a5c));
+.biz-shell__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.page-heading {
+  min-width: 0;
+
+  h3 {
+    margin: 0 0 4px;
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.55;
   }
 }
 
-.eyebrow {
-  display: inline-block;
-  margin-bottom: 4px;
-  padding: 1px 8px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--brand) 16%, #fff);
-  color: var(--brand-deep);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.page-banner__copy h2 {
-  margin: 0 0 4px;
-  color: var(--ink);
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.page-banner__copy p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.page-banner__actions {
+.page-actions {
   display: flex;
-  gap: 8px;
   flex-shrink: 0;
-}
-
-.save-btn {
-  background: linear-gradient(180deg, #12a0c0 0%, #0e8fad 100%) !important;
-  border-color: #0e8fad !important;
+  gap: 8px;
+  align-items: center;
 }
 
 .status-strip {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 16px;
+}
+
+.visit-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.lane-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   margin-bottom: 12px;
+
+  h4 {
+    margin: 0 0 2px;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+  }
 }
 
-.status-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.88);
-  color: var(--ink);
+.lane-mark {
+  flex-shrink: 0;
+  min-width: 36px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: var(--brand);
+  color: #fff;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
 
-  &[data-on='true'] {
-    border-color: color-mix(in srgb, var(--brand) 35%, #fff);
-    background: var(--brand-soft);
-    color: var(--brand-deep);
-  }
-
-  &[data-on='false'] {
-    color: #7a93a0;
-  }
-
-  &.muted {
-    color: var(--muted);
-    font-weight: 500;
+  &--soft {
+    background: #606266;
   }
 }
 
-.biz-tabs {
-  :deep(.el-tabs__header) {
-    margin-bottom: 12px;
-  }
-
-  :deep(.el-tabs__item) {
-    color: var(--muted);
-    font-weight: 600;
-  }
-
-  :deep(.el-tabs__item.is-active) {
-    color: var(--brand-deep);
-  }
-
-  :deep(.el-tabs__active-bar) {
-    background: var(--brand);
-  }
-
-  :deep(.el-tabs__nav-wrap::after) {
-    background: var(--line);
-  }
-}
-
-.tab-grid {
-  display: grid;
-  grid-template-columns: minmax(280px, 0.9fr) minmax(320px, 1.1fr);
+.formal-stack {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
 }
 
 .panel {
-  padding: 14px;
-  border: 1px solid color-mix(in srgb, var(--brand) 18%, #d7e8ef);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 1px 4px rgba(14, 90, 110, 0.04);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
 
-  &--narrow {
-    max-width: 560px;
+.panel--shared {
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--el-color-primary-light-5);
+}
+
+.shared-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--el-color-primary-light-7);
+  background: linear-gradient(180deg, var(--el-color-primary-light-9) 0%, #fff 100%);
+}
+
+.shared-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.shared-chip {
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: #fff;
+  border: 1px solid var(--line);
+  color: #606266;
+  font-size: 12px;
+  font-weight: 600;
+
+  &--task {
+    border-color: var(--el-color-primary-light-5);
+    background: var(--brand-soft);
+    color: var(--brand-deep);
   }
 }
 
+.shared-join {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.switch-row--compact {
+  min-height: 56px;
+  margin: 0;
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+
+.shared-list {
+  padding: 12px 18px 16px;
+  min-height: 72px;
+}
+
+.shared-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+
+  & + & {
+    margin-top: 10px;
+  }
+}
+
+.shared-card__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+
+  strong {
+    color: var(--ink);
+    font-size: 14px;
+  }
+}
+
+.shared-card__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shared-card__task {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  border: 1px dashed var(--line);
+  background: #fafafa;
+
+  .task-label {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  strong {
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  &.is-on {
+    border-style: solid;
+    border-color: var(--el-color-primary-light-5);
+    background: var(--brand-soft);
+
+    strong {
+      color: var(--brand-deep);
+    }
+  }
+
+  &.is-off strong {
+    color: var(--muted);
+    font-weight: 600;
+  }
+}
+
+.shared-card__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.panel--conditions {
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--el-color-primary-light-5);
+  box-shadow: 0 1px 0 rgba(64, 158, 255, 0.08);
+
+  &.is-empty {
+    border-style: dashed;
+  }
+}
+
+
+.cond-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid var(--el-color-primary-light-7);
+  background:
+    linear-gradient(180deg, var(--el-color-primary-light-9) 0%, #fff 100%);
+}
+
+.cond-kicker {
+  margin-bottom: 4px;
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.cond-hero__main {
+  min-width: 0;
+
+  h3 {
+    margin: 0 0 6px;
+    color: var(--ink);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  p {
+    margin: 0;
+    max-width: 46em;
+    color: #606266;
+    font-size: 13px;
+    line-height: 1.6;
+
+    b {
+      color: var(--ink);
+      font-weight: 700;
+    }
+  }
+}
+
+.cond-hero__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cond-count {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: #fff;
+  border: 1px solid var(--el-color-primary-light-5);
+
+  strong {
+    color: var(--brand-deep);
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  span {
+    color: var(--muted);
+    font-size: 12px;
+  }
+}
+
+.cond-flow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.flow-pill {
+  padding: 3px 8px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+
+  &--ai {
+    color: var(--brand-deep);
+    background: var(--brand-soft);
+  }
+
+  &--manual {
+    color: #606266;
+    background: #f0f2f5;
+  }
+}
+
+.setup-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
 .panel-head {
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 
   &.row {
     display: flex;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
     align-items: flex-start;
   }
 
   h3 {
-    margin: 0 0 2px;
+    margin: 0 0 4px;
     color: var(--ink);
     font-size: 14px;
     font-weight: 700;
@@ -490,19 +975,22 @@ onMounted(() => {
 
   p {
     margin: 0;
+    max-width: 52em;
     color: var(--muted);
-    font-size: 12px;
-    line-height: 1.45;
+    font-size: 13px;
+    line-height: 1.55;
   }
 }
 
-.add-btn {
-  --el-button-bg-color: var(--brand-soft);
-  --el-button-text-color: var(--brand-deep);
-  --el-button-border-color: color-mix(in srgb, var(--brand) 28%, #fff);
-  --el-button-hover-bg-color: #d7f0f6;
-  --el-button-hover-text-color: var(--brand-deep);
-  --el-button-hover-border-color: var(--brand);
+.switch-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-bottom: 0;
+
+  &--inline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .switch-row {
@@ -510,129 +998,176 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 10px;
-  padding: 10px 12px;
+  min-height: 64px;
+  margin-bottom: 0;
+  padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f7fbfd;
+  border-radius: 4px;
+  background: #fafafa;
 
   &.on {
-    border-color: color-mix(in srgb, var(--brand) 36%, #fff);
-    background: linear-gradient(180deg, #eaf7fb 0%, #f7fcfd 100%);
+    border-color: var(--el-color-primary-light-5);
+    background: var(--el-color-primary-light-9);
   }
 
   strong {
     display: block;
     color: var(--ink);
     font-size: 13px;
+    font-weight: 700;
   }
 
   p {
-    margin: 2px 0 0;
+    margin: 4px 0 0;
     color: var(--muted);
     font-size: 12px;
-    line-height: 1.4;
-  }
-
-  :deep(.el-switch.is-checked .el-switch__core) {
-    background: var(--brand);
-    border-color: var(--brand);
+    line-height: 1.45;
   }
 }
 
 .field-block {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
 
   label {
     display: block;
-    margin-bottom: 6px;
-    color: #3d5a68;
-    font-size: 12px;
+    margin-bottom: 8px;
+    color: #606266;
+    font-size: 13px;
     font-weight: 700;
   }
 }
 
-.stage-radio {
-  :deep(.el-radio-button__inner) {
-    border-radius: 0;
-  }
+.cond-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
 
-  :deep(.el-radio-button:first-child .el-radio-button__inner) {
-    border-radius: 6px 0 0 6px;
-  }
+.cond-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
 
-  :deep(.el-radio-button:last-child .el-radio-button__inner) {
-    border-radius: 0 6px 6px 0;
-  }
+.cond-search {
+  flex: 1;
+  min-width: 160px;
+}
 
-  :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
-    background: var(--brand);
-    border-color: var(--brand);
-    box-shadow: -1px 0 0 0 var(--brand);
+.rule-list {
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: #f7f9fc;
+
+  &--tall {
+    max-height: min(560px, 62vh);
   }
 }
 
 .rule-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: 10px;
+  margin-bottom: 0;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+
+  &:hover {
+    background: var(--el-color-primary-light-9);
+  }
+
+  &:last-child {
+    border-bottom: none;
+  }
 
   em {
-    width: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    background: var(--brand-soft);
     color: var(--brand-deep);
     font-style: normal;
     font-weight: 700;
     font-size: 12px;
-    text-align: center;
+    flex-shrink: 0;
   }
+}
+
+.rule-ops {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
 }
 
 .empty-rule {
-  margin-bottom: 10px;
-  padding: 16px 12px;
-  border: 1px dashed #b7d5e0;
-  border-radius: 8px;
-  color: #6b8290;
+  margin: 16px 18px 18px;
+  padding: 18px 14px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 4px;
+  color: var(--muted);
   font-size: 13px;
   text-align: center;
-  background: #f5fbfd;
-}
+  background: var(--el-fill-color-lighter);
 
-.chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
+  &--hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 28px 16px;
+    border-color: var(--el-color-primary-light-5);
+    background: var(--brand-soft);
 
-.sample-chip {
-  padding: 3px 9px;
-  border: 1px solid color-mix(in srgb, var(--brand) 28%, #fff);
-  border-radius: 6px;
-  background: var(--brand-soft);
-  color: var(--brand-deep);
-  font-size: 12px;
-  cursor: pointer;
+    strong {
+      color: var(--ink);
+      font-size: 14px;
+    }
 
-  &:hover {
-    border-color: var(--brand);
-    background: #d7f0f6;
+    span {
+      max-width: 28em;
+      line-height: 1.55;
+    }
   }
 }
 
-.bullet-list {
-  margin: 10px 0 0;
-  padding-left: 1.1em;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.7;
+.empty-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
 }
 
-.tpl-table {
-  --el-table-border-color: var(--line);
-  border-radius: 8px;
-  overflow: hidden;
+.batch-hint {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.app-hint {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.w-full {
+  width: 100%;
 }
 
 .no-perm {
@@ -640,43 +1175,60 @@ onMounted(() => {
   font-size: 12px;
 }
 
-.integration-embed {
-  border: 1px solid color-mix(in srgb, var(--brand) 18%, #d7e8ef);
-  border-radius: 10px;
-  overflow: hidden;
-  background: #fff;
-
-  :deep(.water-integration-page) {
-    padding: 0;
-  }
-
-  :deep(.el-card) {
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  :deep(.el-card__header) {
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--line);
-    background: linear-gradient(180deg, #f3fafc 0%, #fff 100%);
-  }
-
-  :deep(.page-title) {
-    font-size: 14px;
-    color: var(--ink);
-  }
-}
-
 @media (max-width: 1100px) {
-  .tab-grid {
+  .setup-grid,
+  .switch-grid--inline {
     grid-template-columns: 1fr;
+  }
+
+  .shared-card__row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .shared-card__actions {
+    justify-content: flex-end;
+  }
+
+  .cond-hero {
+    flex-direction: column;
+  }
+
+  .cond-hero__meta {
+    align-items: flex-start;
+  }
+
+  .cond-flow {
+    justify-content: flex-start;
+  }
+
+  .cond-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cond-actions {
+    justify-content: flex-start;
   }
 }
 
 @media (max-width: 720px) {
-  .page-banner {
+  .biz-shell__header {
     flex-direction: column;
+  }
+
+  .page-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .rule-row {
+    flex-wrap: wrap;
+  }
+
+  .rule-ops {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 </style>

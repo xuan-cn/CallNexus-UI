@@ -1,43 +1,38 @@
 <template>
-  <div class="p-2 quality-plan-page">
-    <el-card shadow="never" class="mb-2">
-      <el-form :model="query" inline size="small">
-        <el-form-item label="关键词">
-          <el-input v-model="query.keyword" clearable placeholder="计划名称" @keyup.enter="search" />
-        </el-form-item>
-        <el-form-item label="抽样方式">
-          <el-select v-model="query.samplingMethod" clearable placeholder="全部方式" style="width: 150px">
-            <el-option v-for="item in methodOptions" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="执行周期">
-          <el-select v-model="query.scheduleType" clearable placeholder="全部周期" style="width: 130px">
-            <el-option v-for="item in scheduleOptions" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-select v-model="query.enabled" clearable placeholder="全部" style="width: 100px">
-            <el-option label="启用" :value="true" /><el-option label="停用" :value="false" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" icon="Search" @click="search">查询</el-button>
-          <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
+  <div class="app-container quality-plan-page">
+    <el-form :model="query" :inline="true" label-width="68px">
+      <el-form-item label="关键词">
+        <el-input v-model="query.keyword" clearable placeholder="计划名称" style="width: 180px" @keyup.enter="search" />
+      </el-form-item>
+      <el-form-item label="抽样方式">
+        <el-select v-model="query.samplingMethod" clearable placeholder="全部方式" style="width: 150px">
+          <el-option v-for="item in methodOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="执行周期">
+        <el-select v-model="query.scheduleType" clearable placeholder="全部周期" style="width: 130px">
+          <el-option v-for="item in scheduleOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="状态">
+        <el-select v-model="query.enabled" clearable placeholder="全部" style="width: 100px">
+          <el-option label="启用" :value="true" />
+          <el-option label="停用" :value="false" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" icon="Search" @click="search">查询</el-button>
+        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+      </el-form-item>
+    </el-form>
 
-    <el-card shadow="never">
-      <template #header>
-        <div class="page-header">
-          <div>
-            <h3>抽检计划</h3>
-            <span>按通话范围和抽样策略自动生成质检任务</span>
-          </div>
-          <el-button v-hasPermi="['callcenter:quality-plan:create']" type="primary" icon="Plus" @click="openCreate">新增计划</el-button>
-        </div>
-      </template>
-      <el-table v-loading="loading" :data="rows">
+    <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button v-hasPermi="['callcenter:quality-plan:create']" type="primary" plain icon="Plus" @click="openCreate">新增计划</el-button>
+      </el-col>
+    </el-row>
+
+    <el-table v-loading="loading" :data="rows">
         <el-table-column label="计划" min-width="190">
           <template #default="{ row }"
             ><div>{{ row.planName }}</div>
@@ -82,15 +77,14 @@
           </template>
         </el-table-column>
       </el-table>
-      <pagination
-        v-show="total > 0"
-        v-model:page="query.pageNum"
-        v-model:limit="query.pageSize"
-        :total="total"
-        :auto-scroll="false"
-        @pagination="load"
-      />
-    </el-card>
+    <pagination
+      v-show="total > 0"
+      v-model:page="query.pageNum"
+      v-model:limit="query.pageSize"
+      :total="total"
+      :auto-scroll="false"
+      @pagination="load"
+    />
 
     <el-drawer v-model="drawer" :title="form.id ? '修改抽检计划' : '新增抽检计划'" size="920px" append-to-body>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="116px" size="small">
@@ -504,24 +498,6 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
-.quality-plan-page {
-  font-size: 12px;
-}
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.page-header h3 {
-  margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 500;
-}
-.page-header span,
-small {
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
-}
 .form-section {
   margin-bottom: 14px;
   padding: 14px 14px 4px;

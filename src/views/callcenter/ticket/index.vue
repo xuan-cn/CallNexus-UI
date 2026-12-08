@@ -1,6 +1,6 @@
 <template>
-  <div ref="pageRef" class="ticket-page" :class="{ 'is-drafts': !showTicketList }">
-    <el-card ref="filterRef" class="ticket-panel ticket-panel--filter" shadow="never">
+  <div class="app-container ticket-page" :class="{ 'is-drafts': !showTicketList }">
+    <el-card class="ticket-panel ticket-panel--filter" shadow="never">
       <div class="filter-top">
         <div class="kind-switch" role="tablist" aria-label="工单类型">
           <button
@@ -39,8 +39,7 @@
       <el-form
         v-if="showTicketList"
         :model="query"
-        size="small"
-        label-width="72px"
+        label-width="80px"
         class="ticket-query-form"
       >
         <el-form-item label="工单编号">
@@ -97,27 +96,27 @@
 
     <template v-if="showTicketList">
     <el-card class="ticket-panel ticket-panel--list" shadow="never">
-      <div ref="toolbarRef" class="table-toolbar">
+      <div class="table-toolbar">
         <div class="table-toolbar__title">
           <span class="table-toolbar__badge" :data-kind="activeTab" />
           <strong>{{ currentKindLabel }}</strong>
           <span class="table-toolbar__count">共 {{ total }} 条</span>
         </div>
         <div class="table-toolbar__actions">
-          <el-button plain size="small" @click="exportCurrentTickets">导出</el-button>
-          <el-button v-hasPermi="['callcenter:ticket-urgency:manage']" plain size="small" @click="urgencyManagerVisible = true">紧急程度配置</el-button>
-          <el-button v-if="canManageRouting" plain size="small" @click="routingDrawer?.openSettings()">转派配置</el-button>
+          <el-button plain @click="exportCurrentTickets">导出</el-button>
+          <el-button v-hasPermi="['callcenter:ticket-urgency:manage']" plain @click="urgencyManagerVisible = true">紧急程度配置</el-button>
+          <el-button v-if="canManageRouting" plain @click="routingDrawer?.openSettings()">转派配置</el-button>
         </div>
       </div>
-      <div ref="tableWrapRef" class="table-wrap">
+      <div class="table-wrap">
       <el-table
         v-loading="loading && !rows.length"
         element-loading-text="加载中"
         :data="rows"
-        size="small"
+        border
+        height="100%"
         class="ticket-table"
         :class="{ 'is-refreshing': loading && rows.length }"
-        :height="tableHeight"
         :row-class-name="ticketRowClass"
       >
         <el-table-column label="工单编号" min-width="190" fixed="left">
@@ -169,8 +168,12 @@
             <el-tag size="small" effect="light" :type="ticketStatusTagType(row.ticketStatus)">{{ ticketStatusLabel(row.ticketStatus) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="回访方式" width="88" align="center" show-overflow-tooltip>
-          <template #default="{ row }">{{ visitModeLabel(row.visitMode) }}</template>
+        <el-table-column label="回访方式" width="100" align="center" show-overflow-tooltip>
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain" :type="visitModeTagType(row.visitMode)">
+              {{ visitModeLabel(row.visitMode) }}
+            </el-tag>
+          </template>
         </el-table-column>
         <el-table-column label="回访状态" width="96" align="center">
           <template #default="{ row }">
@@ -194,16 +197,21 @@
           <template #default="{ row }">{{ formatDynamicFieldValue(row.formData?.[field.fieldCode], field) }}</template>
         </el-table-column>
         <el-table-column label="创建时间" prop="createTime" min-width="160" />
-        <el-table-column label="操作" fixed="right" width="164" class-name="ticket-operation-column">
+        <el-table-column label="操作" fixed="right" min-width="120" width="140" class-name="ticket-operation-column">
           <template #default="{ row }">
             <el-button link type="primary" @click="showDetail(row)">处理</el-button>
-            <el-button v-if="isFormalTicket(row) && !row.assignDeptName && row.ticketStatus === 'OPEN'" link type="primary" @click="routingDrawer?.openTicket(row.id)">修改部门</el-button>
+            <el-button
+              v-if="isFormalTicket(row) && !row.assignDeptName && row.ticketStatus === 'OPEN'"
+              link
+              type="primary"
+              @click="routingDrawer?.openTicket(row.id)"
+            >改部门</el-button>
             <el-button v-if="row.ticketStatus === 'RESOLVED'" link type="success" @click="close(row)">关闭</el-button>
           </template>
         </el-table-column>
       </el-table>
       </div>
-      <div ref="pagerRef" class="ticket-pager">
+      <div class="ticket-pager">
         <pagination :total="total" v-model:page="query.pageNum" v-model:limit="query.pageSize" @pagination="load" />
       </div>
     </el-card>
@@ -257,32 +265,7 @@ const syncCreateTimeRange = () => {
   query.createTimeEnd = range?.[1] ? `${range[1]} 23:59:59` : undefined;
 };
 watch(createTimeRange, syncCreateTimeRange);
-const pageRef = ref<HTMLElement>();
-const filterRef = ref<{ $el?: HTMLElement } | HTMLElement>();
-const toolbarRef = ref<HTMLElement>();
-const tableWrapRef = ref<HTMLElement>();
-const pagerRef = ref<HTMLElement>();
-const tableHeight = ref(360);
-let tableWrapObserver: ResizeObserver | undefined;
-let heightRaf = 0;
 let loadSeq = 0;
-const updateTableHeight = () => {
-  if (heightRaf) cancelAnimationFrame(heightRaf);
-  heightRaf = requestAnimationFrame(() => {
-    heightRaf = 0;
-    const wrap = tableWrapRef.value;
-    if (!wrap) return;
-    // 表格只吃 table-wrap 的高度，分页在下方独立占位，不会被挤没
-    const next = Math.max(200, wrap.clientHeight);
-    if (next !== tableHeight.value) tableHeight.value = next;
-  });
-};
-const bindTableWrapObserver = () => {
-  tableWrapObserver?.disconnect();
-  if (!tableWrapRef.value || typeof ResizeObserver === 'undefined') return;
-  tableWrapObserver = new ResizeObserver(() => updateTableHeight());
-  tableWrapObserver.observe(tableWrapRef.value);
-};
 const ticketTemplates = ref<FormTemplate[]>([]);
 const querySchemaFields = ref<FormQueryField[]>([]);
 const dynamicQueryValues = ref<Record<string, unknown>>({});
@@ -351,16 +334,9 @@ const applyCache = (key: string) => {
 const handleMainTabChange = (name: string | number) => {
   const tab = String(name);
   if (activeTab.value === tab) return;
-  const leavingDrafts = activeTab.value === 'aiDrafts';
   const enteringDrafts = tab === 'aiDrafts';
   activeTab.value = tab;
-  if (enteringDrafts) {
-    nextTick(() => {
-      bindTableWrapObserver();
-      updateTableHeight();
-    });
-    return;
-  }
+  if (enteringDrafts) return;
   query.ticketKind = tab === 'ALL' ? 'ALL' : tab;
   query.pageNum = 1;
   if (tab !== 'formal' && tab !== 'ALL') {
@@ -370,10 +346,6 @@ const handleMainTabChange = (name: string | number) => {
   const key = listCacheKey();
   // 有缓存先秒切，后台静默刷新，避免表格空白/整表 loading
   const hit = applyCache(key);
-  nextTick(() => {
-    if (leavingDrafts) bindTableWrapObserver();
-    updateTableHeight();
-  });
   void load({ soft: hit });
 };
 const loadUrgencyLevels = async () => {
@@ -471,6 +443,13 @@ const ticketStatusTagType = (status?: string): 'primary' | 'success' | 'warning'
   if (status === 'RESOLVED') return 'success';
   return 'info';
 };
+const visitModeTagType = (mode?: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' => {
+  const value = String(mode || '').toUpperCase();
+  if (value === 'AI') return 'success';
+  if (value === 'MANUAL') return 'warning';
+  if (value === 'NONE') return 'info';
+  return 'info';
+};
 const isFormalTicket = (row: TicketVO) => !row.ticketKind || row.ticketKind === 'formal';
 const dispatchStatusOf = (row: TicketVO) => {
   if (!isFormalTicket(row)) return '—';
@@ -504,7 +483,6 @@ const openCreatedTicket = (id: string | number) => {
   openProcessPage(id);
 };
 onMounted(async () => {
-  window.addEventListener('resize', updateTableHeight);
   const [templates] = await Promise.all([listFormTemplates('TICKET'), loadUrgencyLevels(), load()]);
   ticketTemplates.value = (templates.data || []).filter((template) => template.enabled);
   // 单模板：不展示下拉、不把 templateId 带进列表查询（避免滤掉旧单），只预载动态筛选项
@@ -519,14 +497,8 @@ onMounted(async () => {
   if (route.query.id) {
     openProcessPage(String(route.query.id));
   }
-  await nextTick();
-  bindTableWrapObserver();
-  updateTableHeight();
 });
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', updateTableHeight);
-  tableWrapObserver?.disconnect();
-  if (heightRaf) cancelAnimationFrame(heightRaf);
   loadSeq += 1;
 });
 watch(
@@ -540,111 +512,105 @@ watch(
 
 <style scoped>
 .ticket-page {
-  --ticket-ink: #1f2a44;
-  --ticket-muted: #64748b;
-  --ticket-line: #d9e2ec;
-  --ticket-soft: #f4f7fb;
+  --ticket-ink: #303133;
+  --ticket-muted: #909399;
+  --ticket-line: #ebeef5;
+  --ticket-soft: #fafafa;
   --ticket-panel: #ffffff;
-  --ticket-accent: #3b82f6;
-  --ticket-accent-soft: #eff6ff;
+  --ticket-accent: var(--el-color-primary);
+  --ticket-accent-soft: var(--el-color-primary-light-9);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   height: calc(100vh - 84px);
-  padding: 8px 10px 10px;
+  padding: 16px 18px 18px;
   overflow: hidden;
-  background: linear-gradient(180deg, #eef4ff 0%, #f5f7fa 120px, #f5f7fa 100%);
+  background: #ffffff;
 }
 
 .kind-switch {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
-  padding-bottom: 2px;
-  border-bottom: 1px solid #e8edf3;
+  padding: 2px;
+  border: 1px solid var(--ticket-line);
+  border-radius: 6px;
+  background: var(--ticket-soft);
 }
 
 .kind-switch__item {
   position: relative;
-  height: 32px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 14px;
   border: none;
-  border-radius: 6px 6px 0 0;
+  border-radius: 4px;
   background: transparent;
-  color: #64748b;
+  color: #606266;
   font-size: 13px;
-  line-height: 32px;
+  line-height: 30px;
   cursor: pointer;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .kind-switch__item:hover {
-  color: #1d4ed8;
-  background: #eff6ff;
+  color: var(--el-color-primary);
 }
 
 .kind-switch__item.is-active {
-  color: #1d4ed8;
+  color: var(--el-color-primary);
   font-weight: 600;
-  background: #dbeafe;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .kind-switch__item.is-active::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: -3px;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: #2563eb;
+  display: none;
 }
 
 .kind-switch__item--ai:hover {
-  color: #0f766e;
-  background: #ecfdf5;
+  color: #67c23a;
 }
 
 .kind-switch__item--ai.is-active {
-  color: #0f766e;
-  background: #d1fae5;
+  color: #67c23a;
+  background: #fff;
 }
 
 .kind-switch__item--ai.is-active::after {
-  background: #10b981;
+  display: none;
 }
 
 .kind-switch__divider {
   width: 1px;
   height: 14px;
   margin: 0 4px;
-  background: #cbd5e1;
+  background: #dcdfe6;
 }
 
 .ticket-panel {
   margin-bottom: 0;
-  border: 1px solid #e8edf3;
-  border-radius: 8px;
+  border: 1px solid var(--ticket-line);
+  border-radius: 6px;
   background: var(--ticket-panel);
+  box-shadow: none;
 }
 
 .ticket-panel :deep(.el-card__body) {
-  padding: 10px 12px;
+  padding: 14px 16px;
 }
 
 .table-wrap :deep(.el-table th.el-table__cell) {
-  color: #64748b;
+  color: #606266;
   font-weight: 600;
-  background: #f8fafc;
+  background: #fafafa;
 }
 
 .table-wrap :deep(.el-table .el-table__cell) {
-  padding: 8px 0;
+  padding: 9px 0;
+  color: var(--ticket-ink);
 }
 
 .ticket-panel--filter {
@@ -652,7 +618,7 @@ watch(
 }
 
 .ticket-panel--filter :deep(.el-card__body) {
-  padding: 8px 12px 4px;
+  padding: 12px 16px 10px;
 }
 
 .ticket-panel--list {
@@ -666,31 +632,28 @@ watch(
 .ticket-panel--list :deep(.el-card__body) {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   height: 100%;
-  padding-bottom: 4px;
+  padding-bottom: 8px;
   overflow: hidden;
 }
 
 .table-wrap {
   flex: 1 1 auto;
+  width: 100%;
   min-height: 0;
+  height: 0; /* 让子表 height:100% 吃满剩余高度，滚动落在表格内 */
   overflow: hidden;
 }
 .table-wrap :deep(.el-table) {
-  --el-table-border-color: #e5eaf2;
-}
-.table-wrap :deep(.el-table__body-wrapper),
-.table-wrap :deep(.el-scrollbar__wrap) {
-  overflow-x: auto !important;
+  --el-table-border-color: #ebeef5;
+  height: 100%;
 }
 
 .ticket-pager {
   flex: 0 0 auto;
-  min-height: 44px;
-  margin-top: 4px;
-  overflow: hidden;
+  margin-top: 10px;
 }
 
 .ticket-pager :deep(.pagination-container) {
@@ -706,35 +669,38 @@ watch(
 
 .filter-top {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ticket-line);
 }
 
 .filter-hint-btn {
   flex: none;
   height: 28px;
-  padding: 0 8px;
-  border: none;
+  padding: 0 10px;
+  border: 1px solid var(--ticket-line);
   border-radius: 4px;
-  background: transparent;
-  color: #94a3b8;
+  background: #fff;
+  color: #909399;
   font-size: 12px;
-  line-height: 28px;
+  line-height: 26px;
   cursor: pointer;
 }
 
 .filter-hint-btn:hover {
-  color: #64748b;
-  background: #f1f5f9;
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
 }
 
 .ticket-query-form {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  column-gap: 12px;
-  row-gap: 8px;
+  column-gap: 14px;
+  row-gap: 10px;
   align-items: start;
 }
 
@@ -745,8 +711,9 @@ watch(
 }
 
 .ticket-query-form :deep(.el-form-item__label) {
-  font-size: 12px;
-  color: #64748b;
+  font-size: 13px;
+  font-weight: 500;
+  color: #606266;
 }
 
 .ticket-query-form :deep(.el-form-item__content) {
@@ -766,14 +733,14 @@ watch(
 }
 
 .ticket-query-form :deep(.query-date-range .el-range-input) {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .ticket-query-form :deep(.query-date-range .el-range-separator) {
   width: 14px;
   flex: none;
   padding: 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .ticket-query-form :deep(.number-range) {
@@ -810,13 +777,15 @@ watch(
 }
 
 .table-toolbar {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
   flex-shrink: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ticket-line);
 }
 
 .table-toolbar__title {
@@ -827,20 +796,26 @@ watch(
 }
 
 .table-toolbar__badge {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
   background: var(--ticket-accent);
 }
 
-.table-toolbar__badge[data-kind='simple'] { background: #059669; }
-.table-toolbar__badge[data-kind='feedback'] { background: #64748b; }
-.table-toolbar__badge[data-kind='ALL'] { background: #2563eb; }
+.table-toolbar__badge[data-kind='simple'] { background: #67c23a; }
+.table-toolbar__badge[data-kind='feedback'] { background: #909399; }
+.table-toolbar__badge[data-kind='ALL'] { background: var(--el-color-primary); }
 
 .table-toolbar__count {
   color: var(--ticket-muted);
   font-size: 13px;
   font-weight: 400;
+}
+
+.table-toolbar__title strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: #303133;
 }
 
 .table-toolbar__actions {
@@ -858,22 +833,29 @@ watch(
   border-radius: 50%;
 }
 :deep(.ticket-critical-row > td) {
-  background: #fff1f0 !important;
-  color: #cf1322 !important;
-  font-weight: 600;
+  background: #fffaf9 !important;
+  color: var(--ticket-ink) !important;
+  font-weight: 400;
 }
 :deep(.ticket-critical-row td:first-child) {
-  box-shadow: inset 4px 0 0 #cf1322;
+  box-shadow: inset 3px 0 0 #f56c6c;
 }
 :deep(.ticket-critical-row .el-button.is-link) {
   color: var(--el-color-primary) !important;
 }
 :deep(.ticket-critical-row.hover-row > td) {
-  background: #ffe7e6 !important;
+  background: #fff5f4 !important;
 }
 
 :deep(.ticket-operation-column .cell) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   white-space: nowrap;
+}
+
+.ticket-table :deep(.el-table__body tr:hover > td) {
+  background: #f5f7fa !important;
 }
 
 @media (max-width: 720px) {
@@ -886,6 +868,6 @@ watch(
 }
 
 .text-muted {
-  color: #94a3b8;
+  color: #909399;
 }
 </style>

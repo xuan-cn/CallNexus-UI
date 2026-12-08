@@ -1,59 +1,50 @@
 <template>
-  <div class="p-2 quality-my-result">
-    <el-card shadow="never" class="mb-2">
-      <el-form :model="query" inline size="small">
-        <el-form-item label="关键词"><el-input v-model="query.keyword" clearable placeholder="任务编号/通话ID" @keyup.enter="search" /></el-form-item>
-        <el-form-item
-          ><el-button type="primary" icon="Search" @click="search">查询</el-button
-          ><el-button icon="Refresh" @click="reset">重置</el-button></el-form-item
-        >
-      </el-form>
-    </el-card>
-    <el-card shadow="never">
-      <template #header
-        ><div class="page-head">
-          <div>
-            <h3>我的质检</h3>
-            <span>查看本人已发布质检结果，并在期限内提交申诉</span>
-          </div>
-        </div></template
-      >
-      <el-table v-loading="loading" :data="rows">
-        <el-table-column label="任务编号" prop="taskCode" min-width="155" />
-        <el-table-column label="通话ID" prop="businessCallId" min-width="180" show-overflow-tooltip />
-        <el-table-column label="评分模板" prop="templateName" min-width="140" />
-        <el-table-column label="得分" width="120"
-          ><template #default="{ row }"
-            ><strong>{{ row.totalScore ?? '-' }}</strong
-            ><el-tag class="ml-1" size="small" :type="row.qualified ? 'success' : 'danger'">{{ row.qualified ? '合格' : '不合格' }}</el-tag></template
-          ></el-table-column
-        >
-        <el-table-column label="发布时间" prop="publishedAt" width="170" />
-        <el-table-column label="申诉状态" width="110"
-          ><template #default="{ row }"
-            ><el-tag v-if="row.appealStatus" :type="appealType(row.appealStatus)">{{ appealLabel(row.appealStatus) }}</el-tag
-            ><span v-else>-</span></template
-          ></el-table-column
-        >
-        <el-table-column label="申诉截止" prop="appealDeadline" width="170" />
-        <el-table-column label="操作" width="150" fixed="right"
-          ><template #default="{ row }"
-            ><el-button link type="primary" @click="openDetail(row)">查看</el-button
-            ><el-button v-if="row.canAppeal" v-hasPermi="['callcenter:quality-appeal:create']" link type="warning" @click="openAppeal(row)"
-              >申诉</el-button
-            ></template
-          ></el-table-column
-        >
-      </el-table>
-      <pagination
-        v-show="total > 0"
-        v-model:page="query.pageNum"
-        v-model:limit="query.pageSize"
-        :total="total"
-        :auto-scroll="false"
-        @pagination="load"
-      />
-    </el-card>
+  <div class="app-container">
+    <el-form :model="query" :inline="true" label-width="68px">
+      <el-form-item label="关键词">
+        <el-input v-model="query.keyword" clearable placeholder="任务编号/通话ID" style="width: 220px" @keyup.enter="search" />
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" icon="Search" @click="search">查询</el-button>
+        <el-button icon="Refresh" @click="reset">重置</el-button>
+      </el-form-item>
+    </el-form>
+
+    <el-table v-loading="loading" :data="rows">
+      <el-table-column label="任务编号" prop="taskCode" min-width="155" />
+      <el-table-column label="通话ID" prop="businessCallId" min-width="180" show-overflow-tooltip />
+      <el-table-column label="评分模板" prop="templateName" min-width="140" />
+      <el-table-column label="得分" width="140">
+        <template #default="{ row }">
+          <strong>{{ row.totalScore ?? '-' }}</strong>
+          <el-tag class="ml-1" size="small" :type="row.qualified ? 'success' : 'danger'">{{ row.qualified ? '合格' : '不合格' }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="发布时间" prop="publishedAt" width="170" />
+      <el-table-column label="申诉状态" width="110">
+        <template #default="{ row }">
+          <el-tag v-if="row.appealStatus" :type="appealType(row.appealStatus)">{{ appealLabel(row.appealStatus) }}</el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="申诉截止" prop="appealDeadline" width="170" />
+      <el-table-column label="操作" width="150" align="center" class-name="small-padding fixed-width">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openDetail(row)">查看</el-button>
+          <el-button v-if="row.canAppeal" v-hasPermi="['callcenter:quality-appeal:create']" link type="warning" @click="openAppeal(row)">
+            申诉
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <pagination
+      v-show="total > 0"
+      v-model:page="query.pageNum"
+      v-model:limit="query.pageSize"
+      :total="total"
+      :auto-scroll="false"
+      @pagination="load"
+    />
 
     <el-drawer v-model="detailVisible" title="质检结果详情" size="72%" append-to-body>
       <div v-loading="detailLoading" class="detail-grid" v-if="detail">
@@ -182,15 +173,6 @@ onMounted(load);
 </script>
 
 <style scoped>
-.page-head h3 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-}
-.page-head span {
-  color: #8492a6;
-  font-size: 12px;
-}
 .detail-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.7fr);
@@ -212,7 +194,7 @@ onMounted(load);
   white-space: pre-wrap;
 }
 .section small {
-  color: #64748b;
+  color: #909399;
 }
 .score {
   padding-bottom: 12px;
@@ -225,7 +207,7 @@ onMounted(load);
   font-weight: 500;
 }
 .score em {
-  color: #94a3b8;
+  color: #909399;
   font-style: normal;
 }
 .result-item {
@@ -244,7 +226,7 @@ onMounted(load);
 .result-item p,
 .result-item small {
   margin: 7px 0 0;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
 }
 .appeal-form {

@@ -1,6 +1,6 @@
 ﻿<template>
-  <div class="p-2 ai-speech-page">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <el-tabs v-model="activeTab">
         <el-tab-pane label="语音服务商" name="provider">
           <div class="mb-3">
@@ -527,7 +527,7 @@ onMounted(reloadAll);
   line-height: 1.5;
 }
 .provider-summary {
-  background: linear-gradient(180deg, #f7fbff 0%, #fff 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #fff 100%);
 }
 .last-test {
   display: flex;

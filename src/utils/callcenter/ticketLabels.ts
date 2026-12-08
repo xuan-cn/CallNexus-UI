@@ -82,10 +82,29 @@ const FIELD_LABELS: Record<string, string> = {
   customerOpinion: '客户意见'
 };
 
+/** 策略自动分流：客户侧只保留「状态 + 建议」，去掉模型推理/字段名/乱码 */
+const sanitizeAutoVisitContent = (text: string) => {
+  const suggest = text.match(/对接状态「[^」]*」触发建议：(?:智能回访|人工回访|暂不回访|智能体回访)/);
+  if (suggest) return suggest[0].replace('智能体回访', '智能回访');
+
+  // 含技术字段或替换符乱码时，截到结论句
+  if (/primaryFacts|handleResult|conditions包含|dispatch\.status|\uFFFD/.test(text)) {
+    const cut = text.split(/[。.]/)[0] || '';
+    if (/触发建议：/.test(cut)) return cut.replace('智能体回访', '智能回访');
+    return '';
+  }
+  return text;
+};
+
 /** 将历史过程记录中的英文码转成中文，兼容旧数据 */
 export const formatProcessEventContent = (content?: string) => {
   let text = String(content || '').trim();
   if (!text) return '';
+
+  if (/对接状态「/.test(text) || /触发建议：/.test(text)) {
+    text = sanitizeAutoVisitContent(text);
+    if (!text) return '';
+  }
 
   text = text
     .replace(/回访方式\s*[=：:]\s*NONE\b/gi, '回访方式：暂不回访')

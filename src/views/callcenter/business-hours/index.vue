@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <template #header>
         <div style="display: flex; justify-content: space-between">
           <el-button type="primary" plain icon="Plus" @click="openCreate">新增工作时间</el-button>

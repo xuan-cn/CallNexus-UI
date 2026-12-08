@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <template #header>
         <el-button v-hasPermi="['callcenter:call-queue:create']" type="primary" plain icon="Plus" @click="handleAdd">新增队列</el-button>
       </template>
@@ -768,7 +768,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: 6px;
   padding: 10px;
-  background: #f7faff;
+  background: #f5f7fa;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 14px;
 }
@@ -785,7 +785,7 @@ onMounted(async () => {
 
 .queue-step-nav a:hover {
   color: #053b70;
-  background: #eaf3ff;
+  background: #ecf5ff;
 }
 
 .queue-form-panel {
@@ -858,7 +858,7 @@ onMounted(async () => {
   padding: 14px;
   border: 1px solid var(--el-border-color-light);
   border-radius: 12px;
-  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #ffffff 100%);
 }
 
 .guide-title {

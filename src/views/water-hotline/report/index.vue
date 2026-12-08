@@ -56,6 +56,7 @@ function goScreen() {
   min-width: 0;
   padding: 12px;
   color: var(--el-text-color-primary);
+  background: #ffffff;
 }
 
 .portal-head {

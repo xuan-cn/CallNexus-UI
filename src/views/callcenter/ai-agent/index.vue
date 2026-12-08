@@ -1,5 +1,5 @@
 <template>
-  <div class="p-2">
+  <div class="app-container">
     <el-card shadow="never"
       ><div class="mb-3"><el-button type="primary" plain icon="Plus" @click="edit()">新增智能体</el-button></div>
       <el-table :data="agents"
@@ -1052,7 +1052,7 @@ onMounted(load);
 <style scoped lang="scss">
 :global(.ai-agent-edit-drawer .el-drawer__body) {
   padding: 16px 20px 8px;
-  background: #f5f8fc;
+  background: #f5f7fa;
 }
 
 .agent-edit-form {
@@ -1067,17 +1067,17 @@ onMounted(load);
 
   :deep(.el-tabs__nav-wrap::after) {
     height: 1px;
-    background: #e8eef6;
+    background: #ebeef5;
   }
 
   :deep(.el-tabs__item) {
     height: 42px;
-    color: #5b6b82;
+    color: #909399;
     font-weight: 600;
   }
 
   :deep(.el-tabs__item.is-active) {
-    color: #1d4ed8;
+    color: var(--el-color-primary);
   }
 
   :deep(.el-tabs__content) {
@@ -1090,12 +1090,12 @@ onMounted(load);
   padding: 16px 18px 6px;
   border: 1px solid #e4ecf6;
   border-radius: 14px;
-  background: linear-gradient(180deg, #ffffff, #f8fbff);
+  background: linear-gradient(180deg, #ffffff, #ffffff);
 }
 
 .edit-section-title {
   margin-bottom: 12px;
-  color: #15233d;
+  color: #303133;
   font-size: 14px;
   font-weight: 700;
 }
@@ -1126,7 +1126,7 @@ onMounted(load);
 
 .field-hint {
   margin: 8px 0 0;
-  color: #7b8798;
+  color: #909399;
   font-size: 12px;
   line-height: 1.65;
 }
@@ -1137,7 +1137,7 @@ onMounted(load);
   gap: 12px;
   align-items: center;
   padding: 14px 0;
-  border-bottom: 1px solid #e8eef6;
+  border-bottom: 1px solid #ebeef5;
 }
 
 .workflow-binding-row:last-child {
@@ -1151,7 +1151,7 @@ onMounted(load);
 }
 
 .workflow-scene span {
-  color: #7b8798;
+  color: #909399;
   font-size: 12px;
 }
 
@@ -1170,7 +1170,7 @@ onMounted(load);
   padding: 12px 14px;
   border: 1px solid #e4eaf2;
   border-radius: 10px;
-  background: #f8fafc;
+  background: #f5f7fa;
 }
 
 .prompt-variable-help-item {
@@ -1183,7 +1183,7 @@ onMounted(load);
   line-height: 1.55;
 
   code {
-    color: #1d4ed8;
+    color: var(--el-color-primary);
     font-family: Consolas, monospace;
   }
 }
@@ -1203,7 +1203,7 @@ onMounted(load);
   padding: 12px 14px 0;
   border: 1px solid #e4eaf2;
   border-radius: 10px;
-  background: #f8fafc;
+  background: #f5f7fa;
 }
 
 .customer-summary-heading {
@@ -1221,12 +1221,12 @@ onMounted(load);
   }
 
   .customer-summary-description > span {
-    color: #27364d;
+    color: #303133;
     font-size: 13px;
   }
 
   .customer-summary-description > small {
-    color: #7b8798;
+    color: #909399;
     font-size: 11px;
     line-height: 1.5;
   }

@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <el-form :model="query" inline>
         <el-form-item label="渠道名称">
           <el-input v-model="query.channelName" clearable @keyup.enter="load" />

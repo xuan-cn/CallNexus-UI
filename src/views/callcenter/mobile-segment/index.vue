@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card class="mb-2" shadow="hover">
+  <div class="app-container">
+    <el-card class="mb-2" shadow="never">
       <el-form ref="queryFormRef" :model="queryParams" :inline="true">
         <el-form-item label="国家码" prop="countryCode">
           <el-input v-model="queryParams.countryCode" clearable placeholder="默认 86" style="width: 120px" @keyup.enter="handleQuery" />
@@ -30,7 +30,7 @@
       </el-form>
     </el-card>
 
-    <el-card shadow="hover">
+    <el-card shadow="never">
       <template #header>
         <div class="card-header">
           <div>

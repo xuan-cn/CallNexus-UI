@@ -1889,7 +1889,7 @@ button {
   padding: 3px 6px 3px 12px;
   border: 1px solid #e2eaf5;
   border-radius: 12px;
-  background: linear-gradient(180deg, #ffffff 0%, #f5f8fc 100%);
+  background: #fff;
   box-shadow:
     0 1px 2px rgba(28, 48, 78, 0.04),
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
@@ -1907,7 +1907,7 @@ button {
   .soft-live-label {
     font-size: 12px;
     font-weight: 700;
-    color: #243552;
+    color: #303133;
   }
 
   em {
@@ -1971,13 +1971,13 @@ button {
   }
 
   &:hover:not(:disabled) {
-    border-color: #d7e4f4;
+    border-color: #dcdfe6;
     background: #fff;
     color: #1f4fb8;
     box-shadow: 0 1px 2px rgba(28, 48, 78, 0.06);
 
     .el-icon {
-      color: #2f6bff;
+      color: var(--el-color-primary);
     }
   }
 
@@ -1992,13 +1992,13 @@ button {
     color: #35507a;
 
     .el-icon {
-      color: #3b82f6;
+      color: var(--el-color-primary);
     }
 
     &:hover:not(:disabled) {
       border-color: #bfdbfe;
-      background: #f5f9ff;
-      color: #1d4ed8;
+      background: #ecf5ff;
+      color: var(--el-color-primary);
     }
   }
 
@@ -2006,17 +2006,17 @@ button {
     color: #7b8ba5;
 
     .el-icon {
-      color: #94a3b8;
+      color: #909399;
     }
   }
 
   &.is-active {
     border-color: #93c5fd;
-    background: #eff6ff;
-    color: #1d4ed8;
+    background: #ecf5ff;
+    color: var(--el-color-primary);
 
     .el-icon {
-      color: #2563eb;
+      color: var(--el-color-primary);
     }
   }
 }
@@ -2042,7 +2042,7 @@ button {
   width: 228px;
   height: 32px;
   overflow: hidden;
-  border: 1px solid #d7e4f4;
+  border: 1px solid #dcdfe6;
   border-radius: 10px;
   background: #fff;
   box-shadow:
@@ -2057,7 +2057,7 @@ button {
 .soft-dial.is-live {
   width: 210px;
   border-color: #bbf7d0;
-  background: linear-gradient(180deg, #ffffff 0%, #f3fdf7 100%);
+  background: #fff;
   box-shadow:
     0 1px 2px rgba(22, 163, 74, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
@@ -2070,8 +2070,8 @@ button {
   flex: none;
   width: 34px;
   color: #7b8ba5;
-  background: #f5f8fc;
-  border-right: 1px solid #e8eef6;
+  background: #f5f7fa;
+  border-right: 1px solid #ebeef5;
 
   .el-icon {
     font-size: 14px;
@@ -2085,7 +2085,7 @@ button {
 }
 
 .soft-dial:focus-within {
-  border-color: #2f6bff;
+  border-color: var(--el-color-primary);
   box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.14);
 }
 
@@ -2114,8 +2114,8 @@ button {
 }
 
 .soft-dial-input:disabled {
-  color: #243552;
-  -webkit-text-fill-color: #243552;
+  color: #303133;
+  -webkit-text-fill-color: #303133;
   opacity: 1;
   cursor: default;
 }
@@ -2128,10 +2128,10 @@ button {
   width: 40px;
   height: 100%;
   border: 0;
-  border-left: 1px solid #d7e4f4;
+  border-left: 1px solid #dcdfe6;
   color: #fff;
   cursor: pointer;
-  background: linear-gradient(135deg, #3b82f6 0%, #2f6bff 52%, #2459cf 100%);
+  background: var(--el-color-primary);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   transition:
     filter 0.2s ease,
@@ -2146,7 +2146,7 @@ button {
   }
 
   &.is-ready {
-    background: linear-gradient(135deg, #43d3ff 0%, #2f6bff 48%, #1e4fc7 100%);
+    background: var(--el-color-primary);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.28),
       0 6px 14px rgba(36, 89, 207, 0.28);
@@ -2203,7 +2203,7 @@ button {
   overflow: hidden;
   border: 1px solid #e4ecf6;
   border-radius: 999px;
-  background: #f4f8ff;
+  background: #f5f7fa;
   color: #3b4f6b;
   font-size: 12px;
   font-weight: 600;
@@ -2234,14 +2234,14 @@ button {
 .soft-status.ready,
 .soft-status.idle {
   border-color: #c5d8ff;
-  background: #eef4ff;
+  background: #ecf5ff;
   color: #245dcc;
 }
 
 .soft-status.ok .soft-status-dot,
 .soft-status.ready .soft-status-dot,
 .soft-status.idle .soft-status-dot {
-  background: #2f6bff;
+  background: var(--el-color-primary);
   box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.16);
 }
 
@@ -2269,12 +2269,12 @@ button {
 
 .soft-status.live {
   border-color: #c5d8ff;
-  background: #eef4ff;
+  background: #ecf5ff;
   color: #245dcc;
 }
 
 .soft-status.live .soft-status-dot {
-  background: #2f6bff;
+  background: var(--el-color-primary);
   box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.18);
   animation: soft-dot-pulse 1.2s ease-in-out infinite;
 }
@@ -2288,7 +2288,7 @@ button {
   flex: none;
   padding-left: 6px;
   border-left: 1px solid rgba(47, 107, 255, 0.22);
-  color: #2f6bff;
+  color: var(--el-color-primary);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
@@ -2369,7 +2369,7 @@ button {
 }
 
 .soft-tag.agent {
-  background: #eef4ff;
+  background: #ecf5ff;
   border: 1px solid #c5d8ff;
   color: #245dcc;
 }
@@ -2387,9 +2387,9 @@ button {
   justify-content: center;
   width: 26px;
   height: 26px;
-  color: #5b6b82;
+  color: #909399;
   cursor: pointer;
-  border: 1px solid #d7e4f4;
+  border: 1px solid #dcdfe6;
   border-radius: 6px;
   background: #fff;
   transition: all 0.2s ease;
@@ -2405,7 +2405,7 @@ button {
   cursor: pointer;
   border: 1px solid #c5d8ff;
   border-radius: 6px;
-  background: #eef4ff;
+  background: #ecf5ff;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -2422,7 +2422,7 @@ button {
 .soft-more.active {
   color: #245dcc;
   border-color: #c5d8ff;
-  background: #eef4ff;
+  background: #ecf5ff;
 }
 
 @keyframes soft-dot-pulse {
@@ -2462,7 +2462,7 @@ button {
   user-select: none;
   border: 1px solid rgba(186, 210, 242, 0.9);
   border-radius: 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #f7fbff 100%);
+  background: #fff;
   box-shadow:
     0 10px 24px rgba(28, 73, 158, 0.12),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -2537,7 +2537,7 @@ button {
 .agent-phone-shell.is-embedded .toolbar-trigger:hover {
   transform: none;
   box-shadow: none;
-  background: #f4f8ff;
+  background: #f5f7fa;
 }
 
 .agent-phone-shell.is-embedded .trigger-icon {
@@ -2559,7 +2559,7 @@ button {
 
 .toolbar-trigger.calling {
   border-color: #93c5fd;
-  background: linear-gradient(180deg, #f4f9ff, #eaf3ff);
+  background: #f5f7fa;
 }
 
 .toolbar-trigger.incoming {
@@ -2576,7 +2576,7 @@ button {
   font-size: 18px;
   color: #fff;
   border-radius: 14px;
-  background: linear-gradient(145deg, #38bdf8 0%, #2563eb 62%, #1d4ed8 100%);
+  background: var(--el-color-primary);
   box-shadow:
     0 8px 16px rgba(37, 99, 235, 0.32),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
@@ -2597,9 +2597,9 @@ button {
   max-width: calc(100vw - 24px);
   gap: 8px;
   padding: 12px;
-  border: 1px solid #d7e4f4;
+  border: 1px solid #dcdfe6;
   border-radius: 12px;
-  background: linear-gradient(180deg, #ffffff 0%, #f7fbff 100%);
+  background: #fff;
   box-shadow:
     0 16px 32px rgba(16, 42, 86, 0.16),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -2619,7 +2619,7 @@ button {
   justify-content: space-between;
   gap: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid #e8eef6;
+  border-bottom: 1px solid #ebeef5;
   cursor: default;
   user-select: none;
 
@@ -2640,7 +2640,7 @@ button {
   }
 
   small {
-    color: #8b97aa;
+    color: #909399;
     font-size: 11px;
   }
 }
@@ -2671,9 +2671,9 @@ button {
 }
 
 .collapse-button:hover {
-  color: #1d4ed8;
+  color: var(--el-color-primary);
   border-color: #bfd4f4;
-  background: #f4f8ff;
+  background: #f5f7fa;
 }
 
 .phone-mode-button {
@@ -2687,7 +2687,7 @@ button {
   cursor: pointer;
   border: 1px solid #d5e1ef;
   border-radius: 7px;
-  background: #f7fbff;
+  background: #ffffff;
 }
 
 .agent-status {
@@ -2747,7 +2747,7 @@ button {
   color: #6b8ab0;
   border: 1px solid #d7e4f3;
   border-radius: 9px;
-  background: #f8fbff;
+  background: #ffffff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
   transition:
     border-color 0.2s ease,
@@ -2802,7 +2802,7 @@ button {
     cursor: pointer;
     border: 1px solid #dce5f1;
     border-radius: 9px;
-    background: linear-gradient(180deg, #ffffff, #f5f8fc);
+    background: #fff;
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
     transition:
       transform 0.12s ease,
@@ -2812,7 +2812,7 @@ button {
   }
 
   button:hover:not(:disabled) {
-    color: #1d4ed8;
+    color: var(--el-color-primary);
     border-color: #bdd4f8;
     background: #f3f8ff;
   }
@@ -2823,7 +2823,7 @@ button {
   }
 
   button:disabled {
-    color: #64748b;
+    color: #909399;
     cursor: not-allowed;
     opacity: 0.72;
   }
@@ -2888,10 +2888,10 @@ button {
   border-radius: 11px;
   background:
     radial-gradient(circle at 50% 18%, rgba(45, 212, 191, 0.2), transparent 42%),
-    radial-gradient(circle at 80% 100%, rgba(59, 130, 246, 0.12), transparent 46%), linear-gradient(180deg, #f8fcff 0%, #eef5ff 100%);
+    radial-gradient(circle at 80% 100%, rgba(59, 130, 246, 0.12), transparent 46%), linear-gradient(180deg, #f5f7fa 0%, #ecf5ff 100%);
 
   small {
-    color: #2563eb;
+    color: var(--el-color-primary);
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.4px;
@@ -2984,13 +2984,13 @@ button {
   cursor: pointer;
   border: 1px solid #c9d9ef;
   border-radius: 12px;
-  background: linear-gradient(180deg, #ffffff, #f4f9ff);
+  background: #fff;
   transition:
     border-color 0.16s ease,
     box-shadow 0.16s ease;
 
   span {
-    color: #7b8798;
+    color: #909399;
     font-size: 10px;
   }
 
@@ -3027,7 +3027,7 @@ button {
     cursor: pointer;
     border: 1px solid #dce5f1;
     border-radius: 8px;
-    background: linear-gradient(180deg, #ffffff, #f6f9fd);
+    background: #fff;
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
     transition:
       transform 0.14s ease,
@@ -3037,9 +3037,9 @@ button {
   }
 
   button:hover:not(:disabled) {
-    color: #1d4ed8;
+    color: var(--el-color-primary);
     border-color: #b7d4fb;
-    background: #f4f8ff;
+    background: #f5f7fa;
     transform: translateY(-1px);
     box-shadow: 0 5px 10px rgba(29, 78, 216, 0.08);
   }
@@ -3065,7 +3065,7 @@ button {
   padding: 7px;
   border: 1px solid #e2e9f2;
   border-radius: 9px;
-  background: linear-gradient(180deg, #f8fbff, #f3f7fc);
+  background: #fff;
 
   button {
     height: 30px;
@@ -3079,9 +3079,9 @@ button {
   }
 
   button:hover {
-    color: #1d4ed8;
+    color: var(--el-color-primary);
     border-color: #b7d4fb;
-    background: #f4f8ff;
+    background: #f5f7fa;
   }
 }
 
@@ -3134,7 +3134,7 @@ button {
   padding: 10px;
   border: 1px solid #dce5f1;
   border-radius: 10px;
-  background: #f8fbff;
+  background: #ffffff;
 }
 
 .dtmf-input {
@@ -3240,7 +3240,7 @@ button {
     text-overflow: ellipsis;
     border: 1px solid #dce5f1;
     border-radius: 7px;
-    background: #f8fbff;
+    background: #ffffff;
   }
 }
 

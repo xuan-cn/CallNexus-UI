@@ -1,8 +1,8 @@
 <template>
-  <div class="p-2">
+  <div class="app-container">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
       <div v-show="showSearch" class="mb-[10px]">
-        <el-card shadow="hover">
+        <el-card shadow="never">
           <el-form v-show="showSearch" ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item>
               <el-badge :value="userSelectCount" :max="10" class="item">
@@ -24,7 +24,7 @@
         </el-card>
       </div>
     </transition>
-    <el-card shadow="hover">
+    <el-card shadow="never">
       <template #header>
         <el-row :gutter="10" class="mb8">
           <right-toolbar v-model:show-search="showSearch" @query-table="handleQuery"></right-toolbar>

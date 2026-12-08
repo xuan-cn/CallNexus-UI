@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <el-form :model="query" inline>
         <el-form-item label="节点">
           <el-select v-model="query.nodeId" clearable filterable placeholder="全部节点" style="width: 220px">

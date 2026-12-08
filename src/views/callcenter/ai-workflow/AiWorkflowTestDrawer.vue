@@ -532,7 +532,7 @@ watch(
   margin-top: 8px;
   padding: 8px 10px;
   border-left: 3px solid #409eff;
-  background: #f4f7fb;
+  background: #f5f7fa;
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -544,7 +544,7 @@ watch(
   display: grid;
   grid-template-columns: 300px minmax(420px, 1fr) 390px;
   height: 100%;
-  background: #f4f7fb;
+  background: #f5f7fa;
 }
 .context-panel,
 .conversation-panel,
@@ -587,7 +587,7 @@ watch(
   align-items: center;
   justify-content: space-between;
   padding-bottom: 14px;
-  border-bottom: 1px solid #edf1f6;
+  border-bottom: 1px solid #ebeef5;
 }
 .simulation-panel {
   flex: none;
@@ -645,7 +645,7 @@ watch(
   max-width: 82%;
   padding: 10px 13px;
   border-radius: 10px;
-  background: #eef5ff;
+  background: #ecf5ff;
   color: #26364d;
   font-size: 13px;
   line-height: 1.65;
@@ -661,7 +661,7 @@ watch(
   flex-wrap: wrap;
   gap: 10px;
   padding-top: 14px;
-  border-top: 1px solid #edf1f6;
+  border-top: 1px solid #ebeef5;
 }
 .input-bar :deep(.el-textarea) {
   flex: 1 1 260px;

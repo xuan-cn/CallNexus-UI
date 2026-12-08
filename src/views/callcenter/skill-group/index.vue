@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <template #header>
         <div class="toolbar">
           <el-button v-hasPermi="['callcenter:skill-group:create']" type="primary" plain icon="Plus" @click="handleAdd">新增技能组</el-button>

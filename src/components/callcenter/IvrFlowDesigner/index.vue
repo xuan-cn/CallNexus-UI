@@ -358,7 +358,7 @@ const initialize = async () => {
   }
   lf.register({ type: 'ivr-card', view: RectNode, model: IvrCardModel });
   lf.setTheme({
-    bezier: { stroke: '#94a3b8', strokeWidth: 2 },
+    bezier: { stroke: '#909399', strokeWidth: 2 },
     anchor: { fill: '#ffffff', stroke: '#053b70', r: 4 },
     nodeText: { color: '#303133', fontSize: 14 },
     edgeText: { color: '#e6a23c', fontSize: 13, textWidth: 80 }

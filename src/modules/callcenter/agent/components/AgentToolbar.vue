@@ -239,7 +239,7 @@ button {
 }
 .toolbar-trigger.calling {
   border-color: #b7d4ff;
-  background: #f2f7ff;
+  background: #ecf5ff;
 }
 .toolbar-trigger.incoming {
   border-color: #22c55e;
@@ -282,7 +282,7 @@ button {
   font-size: 18px;
   color: #fff;
   border-radius: 10px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: var(--el-color-primary);
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3);
 }
 .trigger-icon.incoming {
@@ -316,7 +316,7 @@ button {
   align-items: center;
   justify-content: space-between;
   padding-bottom: 11px;
-  border-bottom: 1px solid #edf1f6;
+  border-bottom: 1px solid #ebeef5;
   > div {
     display: grid;
     gap: 2px;
@@ -425,7 +425,7 @@ button {
     cursor: pointer;
     border: 1px solid #e7ebf2;
     border-radius: 8px;
-    background: #f8fafc;
+    background: #f5f7fa;
   }
   button:hover:not(:disabled) {
     color: #245dcc;
@@ -463,7 +463,7 @@ button {
   gap: 5px;
   min-height: 125px;
   border-radius: 12px;
-  background: #f5f9ff;
+  background: #ecf5ff;
   small {
     color: #2870d7;
     font-size: 8px;

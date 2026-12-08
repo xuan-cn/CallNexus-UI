@@ -1,62 +1,50 @@
 <template>
-  <div class="p-2 customer-list-page">
+  <div class="app-container customer-list-page">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <el-card v-show="showSearch" class="mb-2 search-card" shadow="hover">
-        <el-form ref="queryFormRef" :model="query" :inline="true" class="search-form" @submit.prevent>
-          <el-form-item label="客户电话">
-            <el-input v-model="query.primaryPhone" clearable placeholder="手机号或电话" @keyup.enter="handleSearch" />
-          </el-form-item>
-          <el-form-item label="客户姓名">
-            <el-input v-model="query.customerName" clearable placeholder="客户姓名" @keyup.enter="handleSearch" />
-          </el-form-item>
-          <el-form-item label="户号">
-            <el-input v-model="query.accountNo" clearable placeholder="供水户号" @keyup.enter="handleSearch" />
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleSearch">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-          </el-form-item>
-        </el-form>
-      </el-card>
+      <el-form v-show="showSearch" ref="queryFormRef" :model="query" :inline="true" label-width="68px" @submit.prevent>
+        <el-form-item label="客户电话">
+          <el-input v-model="query.primaryPhone" clearable placeholder="手机号或电话" style="width: 180px" @keyup.enter="handleSearch" />
+        </el-form-item>
+        <el-form-item label="客户姓名">
+          <el-input v-model="query.customerName" clearable placeholder="客户姓名" style="width: 160px" @keyup.enter="handleSearch" />
+        </el-form-item>
+        <el-form-item label="户号">
+          <el-input v-model="query.accountNo" clearable placeholder="供水户号" style="width: 160px" @keyup.enter="handleSearch" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" icon="Search" @click="handleSearch">搜索</el-button>
+          <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        </el-form-item>
+      </el-form>
     </transition>
 
-    <el-card class="table-card" shadow="hover">
-      <template #header>
-        <el-row :gutter="10" align="middle" class="table-toolbar">
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['callcenter:customer:create']" type="primary" plain icon="Plus" @click="openCreateCustomer">
-              新增客户
-            </el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button
-              v-hasPermi="['callcenter:customer:assign']"
-              type="warning"
-              plain
-              :disabled="!selectedCustomers.length"
-              @click="openAssign"
-            >
-              资料分配{{ selectedCustomers.length ? `（${selectedCustomers.length}）` : '' }}
-            </el-button>
-          </el-col>
-          <el-col :span="6" class="table-meta-col">
-            <div class="table-meta">
-              <span v-if="total" class="meta-chip">共 {{ total }} 位</span>
-              <span v-if="selectedCustomers.length" class="meta-chip is-active">已选 {{ selectedCustomers.length }}</span>
-            </div>
-          </el-col>
-          <right-toolbar v-model:show-search="showSearch" :search="true" @query-table="load" />
-        </el-row>
-      </template>
+    <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button v-hasPermi="['callcenter:customer:create']" type="primary" plain icon="Plus" @click="openCreateCustomer">
+          新增客户
+        </el-button>
+      </el-col>
+      <el-col :span="1.5">
+        <el-button
+          v-hasPermi="['callcenter:customer:assign']"
+          type="warning"
+          plain
+          :disabled="!selectedCustomers.length"
+          @click="openAssign"
+        >
+          资料分配{{ selectedCustomers.length ? `（${selectedCustomers.length}）` : '' }}
+        </el-button>
+      </el-col>
+      <right-toolbar v-model:show-search="showSearch" :search="true" @query-table="load" />
+    </el-row>
 
-      <el-table
-        v-loading="loading"
-        :data="rows"
-        class="customer-table"
-        row-key="id"
-        stripe
-        @selection-change="handleSelectionChange"
-      >
+    <el-table
+      v-loading="loading"
+      :data="rows"
+      class="customer-table"
+      row-key="id"
+      @selection-change="handleSelectionChange"
+    >
         <el-table-column type="selection" width="40" fixed="left" />
         <el-table-column label="客户姓名" min-width="132" fixed="left" show-overflow-tooltip class-name="customer-name-column">
           <template #default="{ row }">
@@ -147,15 +135,14 @@
         </template>
       </el-table>
 
-      <pagination
-        v-show="total > 0"
-        v-model:page="query.pageNum"
-        v-model:limit="query.pageSize"
-        :total="total"
-        :auto-scroll="false"
-        @pagination="load"
-      />
-    </el-card>
+    <pagination
+      v-show="total > 0"
+      v-model:page="query.pageNum"
+      v-model:limit="query.pageSize"
+      :total="total"
+      :auto-scroll="false"
+      @pagination="load"
+    />
 
     <DynamicBusinessFormDialog v-model="createVisible" business-type="CUSTOMER" :phone-number="customerDialogPhone" @saved="handleCreated" />
 
@@ -1045,75 +1032,6 @@ onBeforeUnmount(stopImportPolling);
 </script>
 
 <style scoped>
-.customer-list-page .search-card :deep(.el-card__body) {
-  padding-top: 14px;
-  padding-bottom: 6px;
-}
-
-.customer-list-page .search-form :deep(.el-form-item) {
-  margin-bottom: 12px;
-}
-
-.customer-list-page .search-form :deep(.el-input),
-.customer-list-page .search-form :deep(.el-select) {
-  width: 168px;
-}
-
-
-.customer-list-page .table-card :deep(.el-card__header) {
-  padding-top: 12px;
-  padding-bottom: 12px;
-}
-
-.customer-list-page .table-card :deep(.el-card__body) {
-  padding-top: 10px;
-  padding-bottom: 12px;
-}
-
-.customer-list-page .table-toolbar {
-  flex-wrap: wrap;
-}
-
-.customer-list-page .table-meta-col {
-  display: flex;
-  align-items: center;
-}
-
-.customer-list-page .table-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.customer-list-page .meta-chip {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 999px;
-  background: var(--el-fill-color-light);
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.customer-list-page .meta-chip.is-active {
-  border-color: var(--el-color-primary-light-7);
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-}
-
-.customer-list-page .customer-table :deep(.el-table-fixed-column--left),
-.customer-list-page .customer-table :deep(.el-table-fixed-column--right) {
-  background: var(--el-bg-color);
-}
-
-.customer-list-page .customer-table :deep(.el-table__body tr.el-table__row--striped .el-table-fixed-column--left),
-.customer-list-page .customer-table :deep(.el-table__body tr.el-table__row--striped .el-table-fixed-column--right) {
-  background: var(--el-fill-color-lighter);
-}
-
 .customer-list-page .customer-table :deep(.customer-name-column .cell) {
   padding-left: 4px;
 }
@@ -1289,7 +1207,7 @@ onBeforeUnmount(stopImportPolling);
 }
 
 .import-section {
-  border-radius: 12px;
+  border-radius: 4px;
 }
 
 .import-section-title {
@@ -1342,7 +1260,7 @@ onBeforeUnmount(stopImportPolling);
 
 .import-options-shell {
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--el-fill-color-lighter);
 }
 
@@ -1357,7 +1275,7 @@ onBeforeUnmount(stopImportPolling);
   padding: 12px;
   margin-bottom: 12px;
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--el-fill-color-blank);
 }
 
@@ -1415,7 +1333,7 @@ onBeforeUnmount(stopImportPolling);
 .import-uploader :deep(.el-upload-dragger) {
   min-height: 168px;
   padding: 28px 20px 18px;
-  border-radius: 12px;
+  border-radius: 4px;
 }
 
 .import-upload-actions {

@@ -1,5 +1,5 @@
 <template>
-  <div class="p-2">
+  <div class="app-container">
     <el-card shadow="never">
       <el-tabs v-model="tab">
         <el-tab-pane label="模型服务商" name="provider">

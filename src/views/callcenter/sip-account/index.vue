@@ -1,7 +1,7 @@
 <template>
-  <div class="p-2">
+  <div class="app-container">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <el-card v-show="showSearch" class="mb-2" shadow="hover">
+      <el-card v-show="showSearch" class="mb-2" shadow="never">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
           <el-form-item label="分机号" prop="extension">
             <el-input v-model="queryParams.extension" placeholder="请输入分机号" clearable @keyup.enter="handleQuery" />
@@ -26,7 +26,7 @@
       </el-card>
     </transition>
 
-    <el-card shadow="hover">
+    <el-card shadow="never">
       <template #header>
         <el-row :gutter="10">
           <el-col :span="1.5">

@@ -1,35 +1,32 @@
 <template>
-  <div class="p-2 quality-task-page">
-    <el-card shadow="never" class="mb-2">
-      <el-form :model="query" inline size="small">
-        <el-form-item label="关键词"
-          ><el-input v-model="query.keyword" clearable placeholder="任务号/通话ID/坐席" @keyup.enter="search"
-        /></el-form-item>
-        <el-form-item label="状态"
-          ><el-select v-model="query.status" clearable placeholder="全部状态" style="width: 140px"
-            ><el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select
-        ></el-form-item>
-        <el-form-item label="质检员"
-          ><el-select v-model="query.reviewerId" clearable filterable placeholder="全部质检员" style="width: 150px"
-            ><el-option v-for="item in reviewers" :key="item.id" :label="item.name" :value="item.id" /></el-select
-        ></el-form-item>
-        <el-form-item
-          ><el-button type="primary" icon="Search" @click="search">查询</el-button
-          ><el-button icon="Refresh" @click="reset">重置</el-button></el-form-item
-        >
-      </el-form>
-    </el-card>
-    <el-card shadow="never">
-      <template #header
-        ><div class="task-header">
-          <div>
-            <h3>质检任务</h3>
-            <span>人工抽取已结束通话，分配质检员并跟踪评分结果</span>
-          </div>
-          <el-button v-hasPermi="['callcenter:quality-task:create']" type="primary" icon="Plus" @click="openCreate">抽取通话</el-button>
-        </div></template
-      >
-      <el-table v-loading="loading" :data="rows">
+  <div class="app-container quality-task-page">
+    <el-form :model="query" :inline="true" label-width="68px">
+      <el-form-item label="关键词">
+        <el-input v-model="query.keyword" clearable placeholder="任务号/通话ID/坐席" style="width: 220px" @keyup.enter="search" />
+      </el-form-item>
+      <el-form-item label="状态">
+        <el-select v-model="query.status" clearable placeholder="全部状态" style="width: 140px">
+          <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="质检员">
+        <el-select v-model="query.reviewerId" clearable filterable placeholder="全部质检员" style="width: 150px">
+          <el-option v-for="item in reviewers" :key="item.id" :label="item.name" :value="item.id" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" icon="Search" @click="search">查询</el-button>
+        <el-button icon="Refresh" @click="reset">重置</el-button>
+      </el-form-item>
+    </el-form>
+
+    <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button v-hasPermi="['callcenter:quality-task:create']" type="primary" plain icon="Plus" @click="openCreate">抽取通话</el-button>
+      </el-col>
+    </el-row>
+
+    <el-table v-loading="loading" :data="rows">
         <el-table-column label="任务编号" prop="taskCode" min-width="155" />
         <el-table-column label="通话" min-width="190"
           ><template #default="{ row }"
@@ -75,15 +72,14 @@
           </template>
         </el-table-column>
       </el-table>
-      <pagination
-        v-show="total > 0"
-        v-model:page="query.pageNum"
-        v-model:limit="query.pageSize"
-        :total="total"
-        :auto-scroll="false"
-        @pagination="load"
-      />
-    </el-card>
+    <pagination
+      v-show="total > 0"
+      v-model:page="query.pageNum"
+      v-model:limit="query.pageSize"
+      :total="total"
+      :auto-scroll="false"
+      @pagination="load"
+    />
 
     <el-dialog v-model="createDialog" title="从通话记录创建质检任务" width="1060px" append-to-body>
       <el-form :model="createForm" inline size="small" class="candidate-filter">
@@ -297,24 +293,6 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
-.quality-task-page {
-  font-size: 12px;
-}
-.task-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.task-header h3 {
-  margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 500;
-}
-.task-header span,
-small {
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
-}
 .candidate-filter {
   padding: 10px 12px 0;
   background: var(--el-fill-color-lighter);

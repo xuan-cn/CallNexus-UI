@@ -1549,7 +1549,7 @@ const initialize = async () => {
   lf.register({ type: 'ai-workflow-card', view: RectNode, model: WorkflowCardModel });
   lf.register({ type: 'bezier', view: BezierEdge, model: WorkflowBezierModel });
   lf.setTheme({
-    bezier: { stroke: '#94a3b8', strokeWidth: 2 },
+    bezier: { stroke: '#909399', strokeWidth: 2 },
     anchor: { fill: '#fff', stroke: '#0f4c81', r: 4 },
     edgeText: { color: '#d97706', fontSize: 12, textWidth: 120 }
   });
@@ -1869,11 +1869,11 @@ onBeforeUnmount(() => lf?.destroy());
   cursor: grab;
 }
 .palette-item:hover {
-  border-color: #2563eb;
-  background: #f8fafc;
+  border-color: var(--el-color-primary);
+  background: #f5f7fa;
 }
 .palette-item:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--el-color-primary);
   outline-offset: 2px;
 }
 .node-dot {
@@ -1894,7 +1894,7 @@ onBeforeUnmount(() => lf?.destroy());
 }
 .palette-section-title {
   margin: 16px 0 8px;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
   font-weight: 600;
 }
@@ -1967,7 +1967,7 @@ onBeforeUnmount(() => lf?.destroy());
 .option-extra {
   float: right;
   margin-left: 18px;
-  color: #94a3b8;
+  color: #909399;
   font-size: 12px;
 }
 @media (max-width: 1200px) {

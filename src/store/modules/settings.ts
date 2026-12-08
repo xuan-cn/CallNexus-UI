@@ -19,7 +19,12 @@ export const useSettingsStore = defineStore('setting', () => {
     radiusBase: defaultSettings.radiusBase
   });
   const title = ref<string>(defaultSettings.title);
-  const theme = ref<string>(storageSetting.value.theme);
+  // 旧自定义深蓝主题迁回经典 Element 蓝
+  const storedTheme = storageSetting.value.theme;
+  if (storedTheme === '#004a91' || !storedTheme) {
+    storageSetting.value.theme = defaultSettings.theme;
+  }
+  const theme = ref<string>(storageSetting.value.theme || defaultSettings.theme);
   const sideTheme = ref<string>(storageSetting.value.sideTheme);
   const showSettings = ref<boolean>(defaultSettings.showSettings);
   const tagsView = ref<boolean>(storageSetting.value.tagsView);
@@ -30,6 +35,10 @@ export const useSettingsStore = defineStore('setting', () => {
   const animationEnable = ref<boolean>(defaultSettings.animationEnable);
   const dark = ref<boolean>(defaultSettings.dark);
   const navType = ref<NavTypeEnum>(storageSetting.value.navType || NavTypeEnum.LEFT);
+  // 旧的直角皮肤迁回经典 4px 圆角
+  if (storageSetting.value.radiusBase === 0 || storageSetting.value.radiusBase == null) {
+    storageSetting.value.radiusBase = defaultSettings.radiusBase;
+  }
   const radiusBase = ref<number>(storageSetting.value.radiusBase ?? defaultSettings.radiusBase);
 
   const setTitle = (value: string) => {

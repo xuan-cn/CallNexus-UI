@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2 openapi-page">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <template #header>
         <div class="page-header">
           <div>

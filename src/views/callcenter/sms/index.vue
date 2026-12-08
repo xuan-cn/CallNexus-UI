@@ -1,5 +1,5 @@
 <template>
-  <div class="p-2">
+  <div class="app-container">
     <el-card shadow="never">
       <template #header><strong>短信管理</strong><span class="ml-3 text-gray-500 app-hint">业务短信配置，不影响登录验证码</span></template>
       <el-tabs v-model="tab" @tab-change="load">

@@ -494,7 +494,7 @@ onMounted(async () => {
   flex: none;
   padding: 14px 14px 10px;
   border-bottom: 1px solid #eef2f7;
-  background: linear-gradient(180deg, #f8fbff 0%, #fff 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #fff 100%);
 }
 .panel-title,
 .call-header,
@@ -515,7 +515,7 @@ onMounted(async () => {
   gap: 2px;
 }
 .panel-title strong {
-  color: #15233d;
+  color: #303133;
   font-size: 15px;
   font-weight: 600;
 }
@@ -523,7 +523,7 @@ onMounted(async () => {
 .call-header span,
 .section-title span,
 .task-card-meta {
-  color: #8b97aa;
+  color: #909399;
   font-size: 11px;
 }
 .status-filter {
@@ -565,12 +565,12 @@ onMounted(async () => {
 }
 .task-card:hover {
   border-color: #dbe7f5;
-  background: #fafcff;
+  background: #ffffff;
 }
 .task-card.active {
   border-color: #bfdbfe;
-  background: #eff6ff;
-  box-shadow: inset 3px 0 0 #3b82f6;
+  background: #ecf5ff;
+  box-shadow: inset 3px 0 0 var(--el-color-primary);
 }
 .task-card-head {
   display: flex;
@@ -613,7 +613,7 @@ onMounted(async () => {
 .call-header {
   padding: 14px 16px;
   border-bottom: 1px solid #eef2f7;
-  background: linear-gradient(180deg, #f8fbff 0%, #fff 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #fff 100%);
 }
 .call-header div {
   display: flex;
@@ -622,7 +622,7 @@ onMounted(async () => {
   min-width: 0;
 }
 .call-header strong {
-  color: #15233d;
+  color: #303133;
   font-size: 15px;
   font-weight: 600;
   overflow: hidden;
@@ -670,13 +670,13 @@ onMounted(async () => {
 .message.is-ai {
   align-self: flex-end;
   border-color: #dbeafe;
-  background: #eff6ff;
+  background: #ecf5ff;
   box-shadow: none;
 }
 .message span,
 .message small {
   font-size: 10px;
-  color: #94a3b8;
+  color: #909399;
 }
 .message p {
   margin: 4px 0;
@@ -692,7 +692,7 @@ onMounted(async () => {
 .score-summary {
   padding: 14px 16px;
   border-bottom: 1px solid #dbeafe;
-  background: linear-gradient(135deg, #eff6ff 0%, #f8fbff 55%, #fff 100%);
+  background: linear-gradient(135deg, #ecf5ff 0%, #ffffff 55%, #fff 100%);
 }
 .score-summary > div {
   display: flex;
@@ -703,12 +703,12 @@ onMounted(async () => {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.03em;
-  color: #2563eb;
+  color: var(--el-color-primary);
 }
 .score-summary span,
 .score-summary small {
   font-size: 11px;
-  color: #64748b;
+  color: #909399;
 }
 .score-summary-actions {
   display: flex;
@@ -739,7 +739,7 @@ onMounted(async () => {
 .score-item-head span,
 .score-item p {
   font-size: 10px;
-  color: #8b97aa;
+  color: #909399;
 }
 .score-item-head strong {
   color: #1e293b;
@@ -760,7 +760,7 @@ onMounted(async () => {
   padding: 8px 10px;
   border: 1px solid #dbeafe;
   border-radius: 8px;
-  background: #f8fbff;
+  background: #ffffff;
 }
 .ai-suggestion > div:first-child {
   display: flex;
@@ -772,7 +772,7 @@ onMounted(async () => {
 }
 .ai-suggestion small {
   font-size: 10px;
-  color: #8b97aa;
+  color: #909399;
 }
 .ai-suggestion p {
   font-size: 11px;

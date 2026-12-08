@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <template #header>
         <div class="toolbar">
           <el-button v-hasPermi="['callcenter:outbound-blacklist:create']" type="primary" plain icon="Plus" @click="openCreate">新增黑名单</el-button>
@@ -332,12 +332,12 @@ onMounted(load);
   padding: 14px 16px;
   border: 1px solid #e4ecf6;
   border-radius: 12px;
-  background: linear-gradient(180deg, #ffffff, #f8fbff);
+  background: linear-gradient(180deg, #ffffff, #ffffff);
 }
 
 .import-section-label {
   margin-bottom: 10px;
-  color: #5b6b82;
+  color: #909399;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.4px;
@@ -377,16 +377,16 @@ onMounted(load);
   padding: 12px 14px;
   border: 1px solid #e4ecf6;
   border-radius: 12px;
-  background: #f7faff;
+  background: #f5f7fa;
 }
 
 .summary-item span {
-  color: #7b8798;
+  color: #909399;
   font-size: 12px;
 }
 
 .summary-item strong {
-  color: #15233d;
+  color: #303133;
   font-size: 22px;
   font-variant-numeric: tabular-nums;
 }
@@ -420,7 +420,7 @@ onMounted(load);
 
 .import-result-table {
   overflow: hidden;
-  border: 1px solid #e8eef6;
+  border: 1px solid #ebeef5;
   border-radius: 12px;
 }
 
@@ -428,7 +428,7 @@ onMounted(load);
   margin-top: 8px;
   border: 1px dashed #d7e4f5;
   border-radius: 12px;
-  background: #f8fbff;
+  background: #ffffff;
 }
 
 @media (max-width: 900px) {

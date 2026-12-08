@@ -205,7 +205,7 @@ watch(
   overflow: visible;
   position: relative;
   background: #fff;
-  border-bottom: 1px solid #e8eef6;
+  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -223,7 +223,7 @@ watch(
     width: 1px;
     height: 22px;
     margin: 0 10px 0 6px;
-    background: linear-gradient(180deg, transparent, #d7e4f4 18%, #d7e4f4 82%, transparent);
+    background: linear-gradient(180deg, transparent, #e8e8e8 18%, #e8e8e8 82%, transparent);
   }
 
   .hamburger-container {
@@ -239,7 +239,7 @@ watch(
     border-radius: 0 12px 12px 0;
 
     &:hover {
-      background: #f3f7ff;
+      background: #f5f5f5;
     }
   }
 
@@ -298,7 +298,7 @@ watch(
           color 0.2s ease;
 
         &:hover {
-          background: #eef4ff;
+          background: #ecf5ff;
           color: var(--el-color-primary);
         }
       }
@@ -307,7 +307,7 @@ watch(
     .avatar-container {
       margin: 0 4px 0 8px;
       padding-left: 10px;
-      border-left: 1px solid #e8eef6;
+      border-left: 1px solid #f0f0f0;
 
       .right-menu-item {
         min-width: auto;
@@ -326,7 +326,7 @@ watch(
           cursor: pointer;
           width: 32px;
           height: 32px;
-          border: 1px solid #e8eef6;
+          border: 1px solid #f0f0f0;
           border-radius: 50%;
           margin-top: 0;
           display: block;
@@ -337,7 +337,7 @@ watch(
           cursor: pointer;
           position: static;
           font-size: 12px;
-          color: #8b97aa;
+          color: #909399;
         }
       }
     }

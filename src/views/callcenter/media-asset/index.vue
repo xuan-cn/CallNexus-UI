@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card class="mb-2" shadow="hover">
+  <div class="app-container">
+    <el-card class="mb-2" shadow="never">
       <el-form ref="queryFormRef" :model="queryParams" :inline="true">
         <el-form-item label="媒体名称" prop="assetName">
           <el-input v-model="queryParams.assetName" clearable @keyup.enter="handleQuery" />
@@ -28,7 +28,7 @@
       </el-form>
     </el-card>
 
-    <el-card shadow="hover">
+    <el-card shadow="never">
       <template #header>
         <el-button v-hasPermi="['callcenter:media-asset:create']" type="primary" plain icon="Upload" @click="handleUpload">上传声音媒体</el-button>
         <el-button v-hasPermi="['callcenter:media-asset:create']" type="primary" plain icon="MagicStick" @click="handleTtsGenerate"
