@@ -79,12 +79,25 @@
               </el-form-item>
               <el-form-item label="问题摘要"><el-input v-model="current.summary" type="textarea" :rows="4" maxlength="4000" show-word-limit /></el-form-item>
             </el-form></section>
-            <section v-if="sampleClassification" class="review-panel">
-              <h4>样本分类依据</h4>
+            <section v-if="sampleClassification" class="review-panel sample-evidence" aria-label="样本分类依据">
+              <header class="sample-evidence__header">
+                <h4>样本分类依据</h4>
+                <span v-if="sampleClassification.status === 'SUGGESTED'" class="sample-evidence__hint">可在下方工单信息中更正</span>
+              </header>
               <template v-if="sampleClassification.status === 'SUGGESTED'">
-                <p>初始建议：{{ sampleClassification.category }} / {{ sampleClassification.topic }}</p>
-                <p>本单摘要依据：{{ sampleClassification.quote }}</p>
-                <p class="app-hint">参考案例：{{ sampleClassification.sampleSource }}，描述相似度 {{ sampleClassification.similarity }}%。建议可在下方工单信息中更正。</p>
+                <div class="sample-evidence__classification">
+                  <span class="sample-evidence__label">初始建议</span>
+                  <el-tag size="small" effect="light">{{ sampleClassification.category || '类别待核验' }}</el-tag>
+                  <el-tag size="small" type="info" effect="plain">{{ sampleClassification.topic || '子主题待核验' }}</el-tag>
+                </div>
+                <div v-if="sampleClassification.quote" class="sample-evidence__quote">
+                  <span class="sample-evidence__label">本单摘要依据</span>
+                  <p>{{ sampleClassification.quote }}</p>
+                </div>
+                <footer v-if="sampleClassification.sampleSource || sampleClassification.similarity != null" class="sample-evidence__meta">
+                  <span v-if="sampleClassification.sampleSource">参考样本 <strong>{{ sampleClassification.sampleSource }}</strong></span>
+                  <span v-if="sampleClassification.similarity != null">描述相似度 <strong>{{ sampleClassification.similarity }}%</strong></span>
+                </footer>
               </template>
               <el-alert v-else type="warning" :closable="false" :title="sampleClassification.message || '请人工核验类别和子主题'" />
             </section>
@@ -322,6 +335,21 @@ const statusType=(s:string)=>(s==='CREATED'?'success':s==='REJECTED'||s==='FAILE
 onMounted(load); defineExpose({load});
 </script>
 <style scoped>
+.sample-evidence.review-panel { padding: 14px 16px; }
+.sample-evidence__header, .sample-evidence__classification, .sample-evidence__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.sample-evidence__header { justify-content: space-between; gap: 4px 12px; margin-bottom: 10px; }
+.sample-evidence__header h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.sample-evidence__hint, .sample-evidence__label, .sample-evidence__meta { color: var(--el-text-color-secondary); font-size: 12px; }
+.sample-evidence__classification { gap: 6px 8px; }
+.sample-evidence__classification :deep(.el-tag) { height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
+.sample-evidence__quote { margin-top: 10px; padding: 7px 10px; border-left: 2px solid var(--el-color-primary-light-5); border-radius: 0 4px 4px 0; background: var(--el-fill-color-light); }
+.sample-evidence__quote p { margin: 2px 0 0; color: var(--el-text-color-regular); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sample-evidence__meta { gap: 4px 16px; margin-top: 9px; overflow-wrap: anywhere; }
+.sample-evidence__meta strong { margin-left: 4px; color: var(--el-text-color-regular); font-weight: 500; font-variant-numeric: tabular-nums; }
 .draft-query { margin-bottom: -18px; }
 .batch-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
 .batch-selection { color: var(--el-text-color-secondary); font-size: 13px; }

@@ -152,6 +152,18 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
     ]
   },
   {
+    type: 'SPOKEN_DIGITS',
+    label: '语音数字采集',
+    color: '#0e7490',
+    description: '按 ASR 断句分段收号，不逐段确认，整串确认后才写入文本变量。',
+    branch: true,
+    properties: [
+      { key: 'digitCount', label: '采集位数', type: 'NUMBER', defaultValue: 8, min: 1, max: 32 },
+      { key: 'timeoutSeconds', label: '等待时间（保留值）', type: 'NUMBER', defaultValue: 15, min: 3, max: 60 },
+      { key: 'outputVariable', label: '保存到文本变量', type: 'CUSTOM_VARIABLE_SELECT' }
+    ]
+  },
+  {
     type: 'PLAY_MEDIA',
     label: '播放声音媒体',
     color: '#b45309',

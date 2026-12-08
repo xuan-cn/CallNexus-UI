@@ -598,7 +598,7 @@
               <el-option label="条件不成立" value="FALSE" />
             </el-select>
           </el-form-item>
-          <el-form-item v-else-if="sourceDefinition.type === 'DTMF_CAPTURE'" label="采集结果" required>
+          <el-form-item v-else-if="['DTMF_CAPTURE', 'SPOKEN_DIGITS'].includes(sourceDefinition.type)" label="采集结果" required>
             <el-select v-model="selectedEdge.condition" style="width: 100%" @change="updateSelectedEdge">
               <el-option v-for="item in digitOutlets" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
@@ -783,7 +783,7 @@ const digitOutlets = [
   { value: 'TIMEOUT', label: '采集超时' }
 ];
 const treeOutlets = (node?: AiWorkflowNode): Array<{ value: string; label: string }> => {
-  if (node?.type === 'DTMF_CAPTURE') return digitOutlets;
+  if (node && ['DTMF_CAPTURE', 'SPOKEN_DIGITS'].includes(node.type)) return digitOutlets;
   if (!node) return [];
   if (node.type === 'DIALOGUE_STEP') return dialogueOutletsFor(node);
   if (node.type === 'CONDITION')
@@ -1091,8 +1091,8 @@ const mediaOptionExtra = (item: AiWorkflowMediaOptionVO) => {
 };
 const advancedNodeTypes = ['SET_VARIABLE', 'CUSTOMER_QUERY', 'SLOT_EXTRACT', 'CUSTOMER_UPDATE'];
 const paletteDefinitions = computed(() => aiWorkflowPaletteDefinitions.filter((item) => props.businessSubflow
-  ? ['CONDITION', 'SET_VARIABLE', 'SUBFLOW_RETURN'].includes(item.type)
-  : item.type !== 'SUBFLOW_RETURN'));
+  ? ['CONDITION', 'SET_VARIABLE', 'DTMF_CAPTURE', 'SPOKEN_DIGITS', 'SUBFLOW_RETURN'].includes(item.type)
+  : !['SUBFLOW_RETURN', 'SPOKEN_DIGITS'].includes(item.type)));
 const commonPaletteDefinitions = computed(() => paletteDefinitions.value.filter((item) => !advancedNodeTypes.includes(item.type)));
 const advancedPaletteDefinitions = computed(() => paletteDefinitions.value.filter((item) => advancedNodeTypes.includes(item.type)));
 const customVariableOptions = computed(() =>
@@ -1232,7 +1232,7 @@ const branchLabel = (sourceId: string, condition?: string) => {
   if (!condition) return '';
   const source = props.modelValue.nodes.find((node) => node.id === sourceId) || readGraph().nodes.find((node) => node.id === sourceId);
   if (source?.type === 'DIALOGUE_STEP') return dialogueOutletsFor(source).find((item) => item.value === condition)?.label || condition;
-  if (source?.type === 'DTMF_CAPTURE') return digitOutlets.find((item) => item.value === condition)?.label || condition;
+  if (source && ['DTMF_CAPTURE', 'SPOKEN_DIGITS'].includes(source.type)) return digitOutlets.find((item) => item.value === condition)?.label || condition;
   if (source?.type === 'CONDITION') return condition === 'TRUE' ? '条件成立' : condition === 'FALSE' ? '条件不成立' : condition;
   if (source?.type === 'LOOP_LIMIT') return condition === 'CONTINUE' ? '继续循环' : condition === 'LIMIT' ? '达到上限' : condition;
   if (source?.type === 'INTENT_ROUTE') {
@@ -1435,6 +1435,7 @@ const normalizeIntentFallbackEdge = () => {
   syncGraph();
 };
 const isPropertyVisible = (key: string) => {
+  if (key === 'timeoutSeconds' && selectedNode.value?.type === 'SPOKEN_DIGITS') return false;
   if (['missingField', 'alternativeFields', 'resumeNodeId'].includes(key)) {
     return selectedNode.value?.config.returnStatus === 'NEEDS_INPUT';
   }

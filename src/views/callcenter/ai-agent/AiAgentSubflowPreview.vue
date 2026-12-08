@@ -96,11 +96,13 @@ const messages = ref<Array<{
   passedFields?: Record<string, string> | null;
 }>>([]);
 const execution = ref<AiWorkflowTestExecutionVO>();
-const pending = computed(() => execution.value?.status === 'WAITING_SUBFLOW_INPUT' ? execution.value : undefined);
+const pending = computed(() => execution.value && ['WAITING_SUBFLOW_INPUT', 'WAITING_SPOKEN_DIGITS'].includes(execution.value.status)
+  ? execution.value : undefined);
 const canSend = computed(() => !sending.value && !resetting.value && Boolean(
   input.value.trim() && (mode.value === 'saved' || workflowId.value && capabilityName.value.trim() && triggerGuidance.value.trim())
 ));
 const actionLabels: Record<string, string> = {
+  WAITING_SPOKEN_DIGITS: '等待口述数字或确认',
   CHOOSE_CAPABILITY: '待选择办理事项',
   NEEDS_INPUT: '等待补参', SUCCESS: '模拟成功', NOT_FOUND: '未匹配结果', TEMP_FAILURE: '模拟失败',
   HANDOFF_REQUIRED: '需要人工', RETURN_TO_DIALOGUE: '返回主对话', NO_MATCH: '未调用子流程', FAILED: '执行失败',
