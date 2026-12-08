@@ -84,7 +84,8 @@ export interface FormTemplate {
   fields: FormField[];
 }
 
-export type TicketCallbackMode = 'OFF' | 'MANUAL' | 'AUTO';
+/** BOTH=正式+简易共用外呼任务；MANUAL/AUTO 为历史值，打开策略时会归一成 BOTH */
+export type TicketCallbackMode = 'OFF' | 'MANUAL' | 'AUTO' | 'BOTH';
 
 export interface TicketCallbackPolicyInput {
   mode: TicketCallbackMode;

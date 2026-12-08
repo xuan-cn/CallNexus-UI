@@ -190,6 +190,10 @@ export const resolveTicketDirectly = (id: string | number, data?: TicketCloseFor
 export const armSimpleTicketCallback = (id: string | number) =>
   request({ url: `/api/v1/tickets/${id}/callbacks/arm-simple`, method: 'post' });
 
+/** 工单处理页：智能体回访自动取号入队 */
+export const armTicketAiCallback = (id: string | number) =>
+  request({ url: `/api/v1/tickets/${id}/callbacks/arm`, method: 'post' });
+
 export const closeTicket = (id: string | number) => request({ url: `/api/v1/tickets/${id}/close`, method: 'post' });
 
 export const updateTicketDeadline = (id: string | number, data: UpdateTicketDeadlineForm) =>

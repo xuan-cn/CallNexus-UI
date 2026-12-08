@@ -7,9 +7,21 @@ export interface VisitConditionItem {
 
 export interface WaterVisitPolicy {
   aiEnabled: boolean;
+  /** 分流判定用智能体 */
+  aiAgentId?: string | number;
   conditions: VisitConditionItem[];
-  /** REPORT=上报后建议分流；RESOLVED=办结后 */
-  triggerStage: 'REPORT' | 'RESOLVED' | string;
+  /** @deprecated 兼容旧字段 REPORT|RESOLVED */
+  triggerStage?: 'REPORT' | 'RESOLVED' | string;
+  /** 二级触发分流节点，如：上报 */
+  triggerStatus?: string;
+  /** 可选触发节点 */
+  triggerStatusOptions?: string[];
+  /** @deprecated 兼容旧单字段 */
+  judgeField?: string;
+  /** 分流判定主依据字段（可多选） */
+  judgeFields?: string[];
+  /** 可选判定字段 */
+  judgeFieldOptions?: Array<{ value: string; label: string }>;
   simpleDefaultCallback: boolean;
   requireVisitBeforeClose: boolean;
   /** 字典 water_visit_sample_condition */

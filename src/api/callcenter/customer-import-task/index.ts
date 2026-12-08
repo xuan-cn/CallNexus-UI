@@ -45,8 +45,13 @@ export interface CustomerImportTaskQuery extends PageQuery {
   createdDateTo?: string;
 }
 
-export const pageImportTasks = (params: CustomerImportTaskQuery) =>
-  request<{ rows: CustomerImportTaskVO[]; total: number }>({ url: '/api/v1/customer-import-tasks', method: 'get', params });
+export const pageImportTasks = (params: CustomerImportTaskQuery, options?: { silent?: boolean }) =>
+  request<{ rows: CustomerImportTaskVO[]; total: number }>({
+    url: '/api/v1/customer-import-tasks',
+    method: 'get',
+    params,
+    skipErrorNotify: options?.silent
+  } as any);
 
 export const getImportTask = (taskId: string | number) =>
   request<CustomerImportTaskVO>({ url: `/api/v1/customer-import-tasks/${taskId}`, method: 'get' });
