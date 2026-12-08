@@ -1,12 +1,12 @@
 <template>
   <section class="business-capability" v-loading="loading">
     <div class="capability-header">
-      <h4>业务能力（{{ rows.length }}/10）</h4>
+      <h4>已绑定的子流程能力（{{ rows.length }}/10）</h4>
       <el-button v-hasPermi="['callcenter:ai-agent:update']" type="primary" plain size="small"
-        :disabled="loading || saving || editing || rows.length >= 10" @click="open()">新增能力</el-button>
+        :disabled="loading || saving || editing || rows.length >= 10" @click="open()">绑定子流程</el-button>
     </div>
     <el-alert type="info" :closable="false"
-      title="助手从已启用的能力中选择，每次执行一项；真实通话使用绑定的已发布版本。" />
+      title="配置触发条件并绑定已发布子流程。对话办事开启后，助手可按用户诉求调用已启用的绑定。" />
     <el-table :data="rows" row-key="id" size="small" empty-text="还未配置业务能力">
       <el-table-column prop="capabilityName" label="能力名称" min-width="125" show-overflow-tooltip />
       <el-table-column label="子流程版本" min-width="145" show-overflow-tooltip>

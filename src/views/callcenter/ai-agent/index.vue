@@ -318,10 +318,11 @@
                   <h3 class="guided-title">开启对话办事</h3>
                   <p class="guided-note">开启后，新的 UniMRCP 通话由对话办事助手处理，可调用已启用的业务能力。独立场景流程和意图动作不再执行，关闭后恢复。</p>
                 </div>
-                <el-switch v-model="form.guidedServiceEnabled" aria-label="开启对话办事" />
+                <el-switch v-model="form.guidedServiceEnabled" aria-label="开启对话办事"
+                  @change="guidedTab = $event ? 'handoff' : 'capabilities'" />
               </section>
-              <template v-if="form.guidedServiceEnabled">
-                <div class="guided-grid">
+              <el-tabs v-model="guidedTab" class="guided-tabs">
+                <el-tab-pane label="转人工" name="handoff" :disabled="!form.guidedServiceEnabled">
                   <section class="edit-section guided-card">
                     <h3 class="guided-title">转人工</h3>
                     <el-form-item label="人工队列" label-position="top" required>
@@ -335,12 +336,15 @@
                       <p class="guided-note">「转人工」「我要找人工」已内置。补充话术按整句匹配，单独出现「投诉」不会触发转接。</p>
                     </el-form-item>
                   </section>
+                </el-tab-pane>
+                <el-tab-pane label="办事提示词" name="prompts" :disabled="!form.guidedServiceEnabled">
                   <section class="edit-section guided-card">
                     <h3 class="guided-title">办事提示词</h3>
                     <p class="guided-note">维护业务判断、信息采集、语义转人工和客户确认规则。</p>
                     <el-button class="guided-prompt-button" @click="openPromptEditor('business')">维护提示词与确认词</el-button>
                   </section>
-                </div>
+                </el-tab-pane>
+                <el-tab-pane label="工单规则" name="tickets" :disabled="!form.guidedServiceEnabled">
                 <section class="edit-section guided-card">
                   <h3 class="guided-title">工单规则</h3>
                   <p class="guided-note">请先在「智能体总结」启用自动工单并选择模板。以下配置只创建本地工单，不开启第三方派单。</p>
@@ -372,10 +376,42 @@
                     </div>
                   </div>
                 </section>
-              </template>
+                </el-tab-pane>
+                <el-tab-pane label="业务能力" name="capabilities" lazy>
+              <section class="edit-section guided-card">
+                <div class="guided-toggle">
+                  <h3 class="guided-title">内置业务能力</h3>
+                  <el-tag v-if="!form.guidedServiceEnabled" size="small" type="info" effect="plain">对话办事未开启</el-tag>
+                </div>
+                <p class="guided-note">这些动作由主助手执行，不需要绑定子流程。开关和模板在「转人工」「工单规则」或「智能体总结」中维护。</p>
+                <dl class="guided-capability-list">
+                  <div>
+                    <dt>知识问答</dt>
+                    <dd>按助手配置的问答策略使用已绑定的知识库。</dd>
+                  </div>
+                  <div>
+                    <dt>信息采集与确认</dt>
+                    <dd>按工单模板追问缺项、处理更正和确认。</dd>
+                  </div>
+                  <div>
+                    <dt>草稿留存与本地建单</dt>
+                    <dd>按建单方式和字段校验结果生成工单或保留草稿，不派单。</dd>
+                  </div>
+                  <div>
+                    <dt>普通咨询留简易工单</dt>
+                    <dd>呼入咨询答复完成后，按独立开关在通话结束时留单。</dd>
+                  </div>
+                  <div>
+                    <dt>转人工</dt>
+                    <dd>按转接规则将通话送到配置的人工队列。</dd>
+                  </div>
+                </dl>
+              </section>
+                  <AiAgentBusinessCapability v-if="form.id && activeTab === 'guided'" :key="String(form.id)" :agent-id="form.id" :workflows="workflowOptions" />
+                  <p v-else-if="!form.id" class="guided-note">先保存助手，再配置业务能力和子流程版本绑定。</p>
+                </el-tab-pane>
+              </el-tabs>
             </div>
-            <AiAgentBusinessCapability v-if="form.id && activeTab === 'guided'" :key="String(form.id)" :agent-id="form.id" :workflows="workflowOptions" />
-            <p v-else-if="!form.id" class="app-hint">先保存助手，再配置业务能力和子流程版本绑定。</p>
           </el-tab-pane>
           <el-tab-pane label="智能体总结" name="assist">
             <el-alert v-if="!form.id" type="info" :closable="false" title="请先保存智能体，再配置客户通话总结、自动工单和业务提示词。" />
@@ -693,6 +729,7 @@ const agents = ref<AiAgentVO[]>([]),
   bases = ref<KnowledgeBaseVO[]>([]),
   drawer = ref(false);
 const activeTab = ref('basic');
+const guidedTab = ref('capabilities');
 const guidedQueues = ref<CallQueueVO[]>([]);
 const guidedQueuesLoading = ref(false);
 watch(activeTab, async (tab) => {
@@ -867,6 +904,7 @@ const load = async () => {
 };
 const edit = async (row?: AiAgentVO) => {
   activeTab.value = 'basic';
+  guidedTab.value = row?.guidedServiceEnabled ? 'handoff' : 'capabilities';
   form.value = row
     ? {
         ...row,
@@ -1030,6 +1068,7 @@ const save = async () => {
   }
   if (payload.guidedServiceEnabled && !payload.guidedHandoffQueueCode) {
     activeTab.value = 'guided';
+    guidedTab.value = 'handoff';
     proxy?.$modal.msgWarning('请选择已启用的人工队列');
     return;
   }
@@ -1101,6 +1140,9 @@ onMounted(load);
 }
 
 .guided-settings { container-type: inline-size; }
+.guided-tabs > :deep(.el-tabs__header) { margin: 0 0 12px; padding: 0 10px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--el-bg-color); }
+.guided-tabs > :deep(.el-tabs__header .el-tabs__item) { height: 36px; font-size: 13px; }
+.guided-tabs > :deep(.el-tabs__header .el-tabs__item.is-disabled) { color: var(--el-text-color-disabled); }
 .guided-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .guided-card.edit-section { margin-bottom: 12px; padding: 14px 16px; background: var(--el-bg-color); }
 .guided-card :deep(.el-form-item) { margin-top: 10px; margin-bottom: 0; }
@@ -1112,8 +1154,12 @@ onMounted(load);
 .guided-note { margin: 4px 0 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
 .guided-prompt-button, .guided-ticket-grid { margin-top: 12px; }
 .guided-rule { min-width: 0; padding: 11px 12px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--el-fill-color-lighter); }
+.guided-capability-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 10px 0 0; }
+.guided-capability-list > div { min-width: 0; padding: 7px 10px; border-radius: 6px; background: var(--el-fill-color-lighter); }
+.guided-capability-list dt { color: var(--el-text-color-primary); font-size: 13px; font-weight: 600; }
+.guided-capability-list dd { margin: 2px 0 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.55; }
 @container (max-width: 620px) {
-  .guided-grid { grid-template-columns: minmax(0, 1fr); }
+  .guided-grid, .guided-capability-list { grid-template-columns: minmax(0, 1fr); }
 }
 
 .switch-block,
