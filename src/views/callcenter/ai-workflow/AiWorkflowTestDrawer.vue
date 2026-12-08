@@ -59,7 +59,7 @@
             v-model="inputText"
             type="textarea"
             :rows="2"
-            :disabled="!['WAITING_INPUT', 'WAITING_TTS', 'WAITING_DTMF', 'WAITING_SUBFLOW_INPUT'].includes(execution?.status || '')"
+            :disabled="!['WAITING_INPUT', 'WAITING_TTS', 'WAITING_DTMF', 'WAITING_SUBFLOW_INPUT', 'WAITING_SPOKEN_DIGITS'].includes(execution?.status || '')"
             :placeholder="inputPlaceholder"
             @keydown.ctrl.enter.prevent="operations.send && sendInput()"
           />
@@ -313,6 +313,7 @@ const missingSubflowFields = computed(() => (subflowResult.value?.missingFields 
 ));
 const inputPlaceholder = computed(() => {
   if (execution.value?.status === 'WAITING_DTMF') return '输入完整数字串，保留前导零';
+  if (execution.value?.status === 'WAITING_SPOKEN_DIGITS') return '模拟口述一段数字，或回答对／不对';
   if (execution.value?.status === 'WAITING_SUBFLOW_INPUT') return '请输入：' + missingSubflowFields.value.join('、');
   return '工作流等待输入时，在这里模拟客户回答';
 });
@@ -340,6 +341,7 @@ const statusLabel = computed(
       WAITING_INPUT: '等待客户输入',
       WAITING_SUBFLOW_INPUT: '等待补参',
       WAITING_DTMF: '等待客户按键',
+      WAITING_SPOKEN_DIGITS: '等待口述数字或确认',
       WAITING_TTS: '等待模拟播报完成',
       WAITING_ASYNC: '等待异步结果',
       COMPLETED: '执行完成',
@@ -428,7 +430,7 @@ const sendInput = async () => {
       inputId,
       text,
       ...(status === 'WAITING_TTS' ? { signal: 'INTERRUPT' } : {}),
-      ...(status === 'WAITING_SUBFLOW_INPUT' ? { waitingToken } : {})
+      ...(['WAITING_SUBFLOW_INPUT', 'WAITING_SPOKEN_DIGITS'].includes(status) ? { waitingToken } : {})
     });
     messages.value.push({ role: 'USER', content: text });
     if (inputText.value.trim() === text) inputText.value = '';

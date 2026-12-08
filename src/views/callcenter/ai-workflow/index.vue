@@ -420,7 +420,7 @@ const sceneOptions: Array<{ label: string; value: AiWorkflowScene }> = [
   { label: '外呼语音', value: 'VOICE_OUTBOUND' },
   { label: '在线客服', value: 'ONLINE_CHAT' },
   { label: '通用', value: 'COMMON' },
-  { label: '业务子流程（模拟）', value: 'BUSINESS_SUBFLOW' }
+  { label: '业务子流程', value: 'BUSINESS_SUBFLOW' }
 ];
 const emptyForm = (): AiWorkflowForm => ({ workflowCode: '', workflowName: '', sceneType: 'VOICE_OUTBOUND', description: '', enabled: true });
 const form = ref<AiWorkflowForm>(emptyForm());

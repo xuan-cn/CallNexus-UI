@@ -6,7 +6,7 @@
         :disabled="loading || saving || editing || rows.length >= 10" @click="open()">新增能力</el-button>
     </div>
     <el-alert type="info" :closable="false"
-      title="助手从已启用能力中选择，每次只执行一项。各项独立绑定发布版本，仅用于网页联调，不影响正式热线。" />
+      title="助手从已启用的能力中选择，每次执行一项；真实通话使用绑定的已发布版本。" />
     <el-table :data="rows" row-key="id" size="small" empty-text="还未配置业务能力">
       <el-table-column prop="capabilityName" label="能力名称" min-width="125" show-overflow-tooltip />
       <el-table-column label="子流程版本" min-width="145" show-overflow-tooltip>
@@ -41,7 +41,7 @@
     <el-form-item label="失败后处理">
       <el-select v-model="form.fallbackAction">
         <el-option label="回主对话" value="RETURN_TO_DIALOGUE" />
-        <el-option label="标记需要人工（模拟）" value="HANDOFF_REQUIRED" />
+        <el-option label="转人工（电话执行，网页仅预览）" value="HANDOFF_REQUIRED" />
       </el-select>
     </el-form-item>
     <el-form-item label="启用已保存能力">

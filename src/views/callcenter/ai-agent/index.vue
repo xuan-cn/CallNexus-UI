@@ -312,49 +312,68 @@
           </el-tab-pane>
 
           <el-tab-pane label="对话办事" name="guided">
-            <el-alert
-              type="info"
-              :closable="false"
-              title="开启后，新接入的 UniMRCP 通话使用普通对话与这里的转接规则，不运行原流程绑定和意图动作。关闭后恢复原有行为。"
-              class="mb-4"
-            />
-            <el-form-item label="开启对话办事">
-              <el-switch v-model="form.guidedServiceEnabled" />
-            </el-form-item>
-            <template v-if="form.guidedServiceEnabled">
-              <el-form-item label="人工队列" required>
-                <el-select v-model="form.guidedHandoffQueueCode" filterable :loading="guidedQueuesLoading" placeholder="选择已启用的接听队列">
-                  <el-option v-for="queue in guidedQueues" :key="queue.id" :label="queue.queueName" :value="queue.queueCode" />
-                </el-select>
-              </el-form-item>
-              <el-form-item label="补充转人工整句">
-                <el-input v-model="form.guidedHandoffPhrases" type="textarea" :rows="4" maxlength="2000"
-                  placeholder="每行一句，例如：请帮我联系值班人员" />
-                <p class="app-hint">「转人工」「我要找人工」等明确请求已内置。此处按整句匹配，不会因一句话包含「投诉」就转接。</p>
-              </el-form-item>
-              <el-form-item label="办事提示词">
-                <el-button @click="openPromptEditor('business')">维护提示词与确认词</el-button>
-              </el-form-item>
-              <el-form-item label="确认后建单方式">
-                <el-select v-model="form.guidedTicketCreationMode">
-                  <el-option label="全部人工审核" value="DRAFT_REVIEW" />
-                  <el-option label="仅简易工单自动创建" value="AUTO_SIMPLE" />
-                  <el-option label="正式和简易工单均自动创建" value="AUTO_FORMAL_SIMPLE" />
-                </el-select>
-              </el-form-item>
-              <p class="app-hint">先在「智能体总结」启用自动工单并选择模板。这里仅决定客户确认后是否自动创建本地工单，缺字段、类型不明或疑似重复时保留草稿；不会开启第三方派单。</p>
-              <el-form-item label="普通咨询自动留简易工单">
-                <el-switch v-model="form.guidedConsultationAutoCreate" />
-                <p class="app-hint">普通咨询答复完成后，在通话结束时留单，不追问、不要求确认、不派单。后续转为报修、投诉或人工时不额外留简易单。</p>
-              </el-form-item>
-              <el-form-item v-if="form.guidedConsultationAutoCreate" label="简易工单模板">
-                <el-select v-model="form.guidedConsultationTemplateId" filterable>
-                  <el-option label="使用自动工单策略模板" :value="0" />
-                  <el-option v-for="item in ticketTemplates" :key="item.id" :label="item.templateName" :value="item.id!" />
-                </el-select>
-                <p class="app-hint">建议选择不强制填写联系人、联系电话或详细地址的咨询模板。模板仍缺必填字段时，只留待审核草稿。</p>
-              </el-form-item>
-            </template>
+            <div class="guided-settings">
+              <section class="edit-section guided-card guided-toggle">
+                <div>
+                  <h3 class="guided-title">开启对话办事</h3>
+                  <p class="guided-note">开启后，新的 UniMRCP 通话由对话办事助手处理，可调用已启用的业务能力。独立场景流程和意图动作不再执行，关闭后恢复。</p>
+                </div>
+                <el-switch v-model="form.guidedServiceEnabled" aria-label="开启对话办事" />
+              </section>
+              <template v-if="form.guidedServiceEnabled">
+                <div class="guided-grid">
+                  <section class="edit-section guided-card">
+                    <h3 class="guided-title">转人工</h3>
+                    <el-form-item label="人工队列" label-position="top" required>
+                      <el-select v-model="form.guidedHandoffQueueCode" filterable :loading="guidedQueuesLoading" placeholder="选择已启用的接听队列">
+                        <el-option v-for="queue in guidedQueues" :key="queue.id" :label="queue.queueName" :value="queue.queueCode" />
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item label="补充转人工整句" label-position="top">
+                      <el-input v-model="form.guidedHandoffPhrases" type="textarea" :rows="3" maxlength="2000"
+                        placeholder="每行一句，例如：请帮我联系值班人员" />
+                      <p class="guided-note">「转人工」「我要找人工」已内置。补充话术按整句匹配，单独出现「投诉」不会触发转接。</p>
+                    </el-form-item>
+                  </section>
+                  <section class="edit-section guided-card">
+                    <h3 class="guided-title">办事提示词</h3>
+                    <p class="guided-note">维护业务判断、信息采集、语义转人工和客户确认规则。</p>
+                    <el-button class="guided-prompt-button" @click="openPromptEditor('business')">维护提示词与确认词</el-button>
+                  </section>
+                </div>
+                <section class="edit-section guided-card">
+                  <h3 class="guided-title">工单规则</h3>
+                  <p class="guided-note">请先在「智能体总结」启用自动工单并选择模板。以下配置只创建本地工单，不开启第三方派单。</p>
+                  <div class="guided-grid guided-ticket-grid">
+                    <div class="guided-rule">
+                      <h4 class="guided-subtitle">采集后建单</h4>
+                      <el-form-item label="对话办事建单方式" label-position="top">
+                        <el-select v-model="form.guidedTicketCreationMode">
+                          <el-option label="全部人工审核" value="DRAFT_REVIEW" />
+                          <el-option label="仅简易工单自动创建" value="AUTO_SIMPLE" />
+                          <el-option label="正式和简易工单均自动创建" value="AUTO_FORMAL_SIMPLE" />
+                        </el-select>
+                        <p class="guided-note">开启自动建单后，客户确认或挂断都可触发；缺字段、类型不明或疑似重复时保留草稿。</p>
+                      </el-form-item>
+                    </div>
+                    <div class="guided-rule">
+                      <div class="guided-toggle">
+                        <h4 class="guided-subtitle">普通咨询自动留简易工单</h4>
+                        <el-switch v-model="form.guidedConsultationAutoCreate" aria-label="普通咨询自动留简易工单" />
+                      </div>
+                      <p class="guided-note">答复完成后在通话结束时留单，不追问、不要求确认。转报修、投诉或人工时不额外留简易单。</p>
+                      <el-form-item v-if="form.guidedConsultationAutoCreate" label="简易工单模板" label-position="top">
+                        <el-select v-model="form.guidedConsultationTemplateId" filterable>
+                          <el-option label="使用自动工单策略模板" :value="0" />
+                          <el-option v-for="item in ticketTemplates" :key="item.id" :label="item.templateName" :value="item.id!" />
+                        </el-select>
+                        <p class="guided-note">建议选不强制填写联系人、联系电话或详细地址的模板。缺必填字段时只留草稿。</p>
+                      </el-form-item>
+                    </div>
+                  </div>
+                </section>
+              </template>
+            </div>
             <AiAgentBusinessCapability v-if="form.id && activeTab === 'guided'" :key="String(form.id)" :agent-id="form.id" :workflows="workflowOptions" />
             <p v-else-if="!form.id" class="app-hint">先保存助手，再配置业务能力和子流程版本绑定。</p>
           </el-tab-pane>
@@ -607,7 +626,7 @@
             placeholder="例如：重大水质问题立即转人工；只催查询不转接。" />
         </el-tab-pane>
         <el-tab-pane label="确认词" name="confirmation">
-          <p class="app-hint mb-2">常用确认词每行一句，整句匹配。助手刚复述并等待确认时，未命中的明确同意表达可由模型辅助判断。否定、疑问或更正不能确认。确认后按「确认后建单方式」处理。</p>
+          <p class="app-hint mb-2">常用确认词每行一句，整句匹配。助手刚复述并等待确认时，未命中的明确同意表达可由模型辅助判断。否定、疑问或更正不能确认；未确认就挂断时，按「对话办事建单方式」处理。</p>
           <el-input v-model="promptEditor.guidedConfirmationPhrases" type="textarea" :rows="8" maxlength="1000" show-word-limit
             placeholder="例如：好的\n可以按这个登记" />
         </el-tab-pane>
@@ -1079,6 +1098,22 @@ onMounted(load);
   color: #15233d;
   font-size: 14px;
   font-weight: 700;
+}
+
+.guided-settings { container-type: inline-size; }
+.guided-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.guided-card.edit-section { margin-bottom: 12px; padding: 14px 16px; background: var(--el-bg-color); }
+.guided-card :deep(.el-form-item) { margin-top: 10px; margin-bottom: 0; }
+.guided-card :deep(.el-select) { width: 100%; }
+.guided-toggle { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.guided-toggle :deep(.el-switch) { flex-shrink: 0; height: 22px; }
+.guided-title, .guided-subtitle { margin: 0; color: var(--el-text-color-primary); font-size: 14px; font-weight: 600; line-height: 22px; }
+.guided-subtitle { font-size: 13px; }
+.guided-note { margin: 4px 0 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+.guided-prompt-button, .guided-ticket-grid { margin-top: 12px; }
+.guided-rule { min-width: 0; padding: 11px 12px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--el-fill-color-lighter); }
+@container (max-width: 620px) {
+  .guided-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .switch-block,
