@@ -1,43 +1,37 @@
 <template>
-  <div class="p-2 quality-page">
-    <el-card shadow="never">
-      <template #header>
-        <div class="page-header">
-          <div>
-            <h3>评分模板</h3>
-            <span>配置人工质检的评分维度、扣分项、致命项和合格线</span>
-          </div>
-          <el-button v-hasPermi="['callcenter:quality-template:create']" type="primary" icon="Plus" @click="openCreate">新增模板</el-button>
-        </div>
-      </template>
-      <el-table v-loading="loading" :data="rows">
-        <el-table-column label="模板名称" prop="templateName" min-width="170" />
-        <el-table-column label="适用方向" width="100"
-          ><template #default="{ row }">{{ directionLabel(row.directionScope) }}</template></el-table-column
-        >
-        <el-table-column label="评分规则" min-width="180"
-          ><template #default="{ row }">总分 {{ row.totalScore }} / 合格 {{ row.qualifiedScore }}</template></el-table-column
-        >
-        <el-table-column label="评分项" width="90"
-          ><template #default="{ row }">{{ row.items?.length || 0 }} 项</template></el-table-column
-        >
-        <el-table-column label="状态" width="105"
-          ><template #default="{ row }"
-            ><el-tag :type="row.status === 'PUBLISHED' ? 'success' : 'warning'">{{
-              row.status === 'PUBLISHED' ? `已发布 V${row.currentVersionNo || 1}` : '草稿'
-            }}</el-tag></template
-          ></el-table-column
-        >
-        <el-table-column label="备注" prop="remark" min-width="180" show-overflow-tooltip />
-        <el-table-column label="操作" width="210" fixed="right" align="center">
-          <template #default="{ row }">
-            <el-button v-hasPermi="['callcenter:quality-template:update']" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button v-hasPermi="['callcenter:quality-template:publish']" link type="success" @click="publish(row)">发布</el-button>
-            <el-button v-hasPermi="['callcenter:quality-template:delete']" link type="danger" @click="remove(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+  <div class="app-container quality-page">
+    <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button v-hasPermi="['callcenter:quality-template:create']" type="primary" plain icon="Plus" @click="openCreate">新增模板</el-button>
+      </el-col>
+    </el-row>
+    <el-table v-loading="loading" :data="rows">
+      <el-table-column label="模板名称" prop="templateName" min-width="170" />
+      <el-table-column label="适用方向" width="100">
+        <template #default="{ row }">{{ directionLabel(row.directionScope) }}</template>
+      </el-table-column>
+      <el-table-column label="评分规则" min-width="180">
+        <template #default="{ row }">总分 {{ row.totalScore }} / 合格 {{ row.qualifiedScore }}</template>
+      </el-table-column>
+      <el-table-column label="评分项" width="90">
+        <template #default="{ row }">{{ row.items?.length || 0 }} 项</template>
+      </el-table-column>
+      <el-table-column label="状态" width="130">
+        <template #default="{ row }">
+          <el-tag :type="row.status === 'PUBLISHED' ? 'success' : 'warning'">
+            {{ row.status === 'PUBLISHED' ? `已发布 V${row.currentVersionNo || 1}` : '草稿' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="备注" prop="remark" min-width="180" show-overflow-tooltip />
+      <el-table-column label="操作" width="210" align="center" class-name="small-padding fixed-width">
+        <template #default="{ row }">
+          <el-button v-hasPermi="['callcenter:quality-template:update']" link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button v-hasPermi="['callcenter:quality-template:publish']" link type="success" @click="publish(row)">发布</el-button>
+          <el-button v-hasPermi="['callcenter:quality-template:delete']" link type="danger" @click="remove(row)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
 
     <el-drawer v-model="drawer.visible" :title="drawer.title" size="78%" append-to-body destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="92px" class="template-form">
@@ -267,22 +261,12 @@ onMounted(load);
 </style>
 
 <style scoped lang="scss">
-.quality-page {
-  font-size: 12px;
-}
-.page-header,
 .score-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
 }
-.page-header h3 {
-  margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 500;
-}
-.page-header span,
 .form-tip {
   color: var(--el-text-color-secondary);
   font-size: 11px;

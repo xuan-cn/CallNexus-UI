@@ -6,6 +6,7 @@ export type WaterApiKey =
   | 'accountByPhone'
   | 'billing'
   | 'outage'
+  | 'outageMap'
   | 'accountProfile'
   | 'departments'
   | 'departmentSuggest'
@@ -100,13 +101,17 @@ export interface WaterBillingResult {
 export interface WaterOutageResult {
   accountNo: string;
   hasOutage: boolean;
-  outageType?: '计划性' | '突发性';
+  outageType?: string;
   reason?: string;
   startTime?: string;
   expectedRestoreTime?: string;
   impactScope?: string;
   emergencyWaterPoints?: string;
   sourceUnit?: string;
+  visibility?: 'INTERNAL' | 'EXTERNAL' | string;
+  announceBody?: string;
+  warmTips?: string[];
+  published?: boolean;
 }
 
 export interface WaterAccountProfile {
@@ -259,6 +264,7 @@ export const DEFAULT_WATER_ENDPOINTS: WaterEndpointConfig[] = [
   { key: 'accountByPhone', name: '手机号查户号', enabled: true, path: '/account-by-phone', direction: '平台→客户' },
   { key: 'billing', name: '水费查询', enabled: true, path: '/billing', direction: '平台→客户' },
   { key: 'outage', name: '停水信息', enabled: true, path: '/outage', direction: '平台→客户' },
+  { key: 'outageMap', name: '计划停水地图', enabled: true, path: '', direction: '二级天地图入口' },
   { key: 'accountProfile', name: '用户基础信息', enabled: true, path: '/account-profile', direction: '平台→客户' },
   { key: 'departments', name: '转办部门树', enabled: true, path: '/departments', direction: '平台→客户' },
   { key: 'departmentSuggest', name: '转办部门建议', enabled: true, path: '/departments/suggest', direction: '平台→客户' },

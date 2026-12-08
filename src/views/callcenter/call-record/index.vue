@@ -1,7 +1,7 @@
 <template>
-  <div class="p-2 call-record-page">
+  <div class="app-container call-record-page">
     <el-card class="mb-2 filter-card" shadow="never">
-      <el-form ref="queryFormRef" :model="queryParams" class="filter-form" size="small" label-position="top" @submit.prevent>
+      <el-form ref="queryFormRef" :model="queryParams" class="filter-form" label-position="top" @submit.prevent>
         <div class="filter-basic-grid">
           <el-form-item label="主叫号码" prop="callerNumber">
             <el-input v-model="queryParams.callerNumber" clearable placeholder="请输入主叫号码" @keyup.enter="handleQuery" />
@@ -60,7 +60,7 @@
       </el-form>
     </el-card>
 
-    <el-card shadow="hover" class="table-card">
+    <el-card shadow="never" class="table-card">
       <el-table v-loading="loading" :data="recordList" class="record-table" max-height="calc(100vh - 280px)">
         <el-table-column label="呼叫方向" width="100">
           <template #default="{ row }">
@@ -98,9 +98,28 @@
         <el-table-column label="挂断原因" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">{{ hangupCauseLabel(row.hangupCause) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="140" align="center" fixed="right">
+        <el-table-column label="关联工单" min-width="130" show-overflow-tooltip>
+          <template #default="{ row }">
+            <el-button
+              v-if="row.ticketId || row.businessCallId"
+              v-hasPermi="['callcenter:ticket:query', 'callcenter:ticket:list', 'callcenter:ticket:create']"
+              link
+              type="primary"
+              @click="openTicketsForCall(row)"
+            >查看工单</el-button>
+            <span v-else class="text-muted">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" align="center" fixed="right">
           <template #default="{ row }">
             <el-button v-hasPermi="['callcenter:call-record:query']" link type="primary" @click="handleDetail(row)">详情</el-button>
+            <el-button
+              v-if="row.ticketId || row.businessCallId"
+              v-hasPermi="['callcenter:ticket:query', 'callcenter:ticket:list', 'callcenter:ticket:create']"
+              link
+              type="primary"
+              @click="openTicketsForCall(row)"
+            >工单</el-button>
             <el-button
               v-if="row.recordingOssId && row.recordingStatus === 'UPLOADED'"
               v-hasPermi="['callcenter:call-record:query']"
@@ -122,18 +141,71 @@
       />
     </el-card>
 
-    <el-drawer v-model="detailVisible" class="call-record-detail-drawer" title="通话记录详情" size="82%" append-to-body destroy-on-close>
-      <el-tabs v-if="detail" v-model="detailTab" class="detail-tabs">
+    <el-drawer
+      v-model="detailVisible"
+      class="call-record-detail-drawer"
+      size="82%"
+      append-to-body
+      destroy-on-close
+      :with-header="false"
+    >
+      <div v-if="detail" class="detail-shell">
+        <header class="detail-shell__head">
+          <div class="detail-shell__title">
+            <span class="detail-eyebrow">通话记录详情</span>
+            <strong class="detail-call-id">{{ detail.businessCallId || '-' }}</strong>
+            <div class="detail-hero-tags">
+              <el-tag effect="plain" round type="primary">{{ directionLabel(detail.direction) }}</el-tag>
+              <el-tag effect="plain" round type="info">{{ statusLabel(detail.callStatus) }}</el-tag>
+              <el-tag v-if="isMissedCall(detail)" effect="plain" round type="danger">未接来电</el-tag>
+              <el-tag v-if="detail.handlingQueueName" effect="plain" round type="info">{{ detail.handlingQueueName }}</el-tag>
+              <el-tag v-if="detail.agentExtension" effect="plain" round type="info">分机 {{ detail.agentExtension }}</el-tag>
+            </div>
+          </div>
+          <div class="detail-shell__actions">
+            <el-button
+              v-if="relatedTickets.length === 1"
+              v-hasPermi="['callcenter:ticket:query', 'callcenter:ticket:list', 'callcenter:ticket:create']"
+              type="primary"
+              size="small"
+              @click="openTicketDetail(relatedTickets[0].id)"
+            >进入工单</el-button>
+            <span
+              v-else-if="relatedTickets.length > 1"
+              v-hasPermi="['callcenter:ticket:query', 'callcenter:ticket:list', 'callcenter:ticket:create']"
+            >
+              <el-dropdown trigger="click" @command="openTicketDetail">
+                <el-button type="primary" size="small">
+                  进入工单（{{ relatedTickets.length }}）
+                  <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-for="(ticket, index) in relatedTickets" :key="String(ticket.id)" :command="ticket.id">
+                      {{ index === 0 ? '最新 · ' : '' }}{{ ticket.ticketNo || ticket.id }}
+                      · {{ ticketStatusLabel(ticket.ticketStatus) }}
+                      · {{ ticket.createTime || '-' }}
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </span>
+            <el-button size="small" @click="detailVisible = false">关闭</el-button>
+          </div>
+        </header>
+
+        <el-tabs v-model="detailTab" class="detail-tabs">
         <el-tab-pane label="基本信息" name="basic">
           <div class="basic-panel">
             <div class="detail-hero">
               <div class="detail-hero-copy">
-                <span class="detail-eyebrow">业务通话</span>
-                <strong class="detail-call-id">{{ detail.businessCallId || '-' }}</strong>
-                <div class="detail-hero-tags">
-                  <el-tag effect="light" round>{{ directionLabel(detail.direction) }}</el-tag>
-                  <el-tag effect="light" round type="info">{{ statusLabel(detail.callStatus) }}</el-tag>
-                  <el-tag v-if="detail.handlingQueueName" effect="plain" round type="info">{{ detail.handlingQueueName }}</el-tag>
+                <span class="detail-eyebrow">号码与挂断</span>
+                <strong class="detail-call-id detail-call-id--plain">
+                  {{ detail.callerNumber || '-' }} → {{ detail.calledNumber || '-' }}
+                </strong>
+                <div class="detail-hero-meta">
+                  <span>开始 {{ detail.startedAt || '-' }}</span>
+                  <span>时长 {{ formatDuration(detail.billableSeconds || detail.durationSeconds) }}</span>
                 </div>
               </div>
               <div class="detail-hero-side">
@@ -178,20 +250,54 @@
 
             <section class="detail-section">
               <div class="detail-section-title">关联业务</div>
-              <div class="info-grid">
-                <div class="info-cell">
-                  <span>关联客户ID</span>
-                  <el-button v-if="detail.customerId" link type="primary" class="id-link" @click="openCustomerDetail(detail.customerId)">
+              <div class="related-biz">
+                <div class="related-biz__row">
+                  <span class="related-biz__label">关联客户</span>
+                  <el-button
+                    v-if="detail.customerId"
+                    link
+                    type="primary"
+                    class="id-link"
+                    @click="openCustomerDetail(detail.customerId)"
+                  >
                     {{ detail.customerId }}
                   </el-button>
-                  <strong v-else>-</strong>
+                  <strong v-else class="related-biz__empty">-</strong>
                 </div>
-                <div class="info-cell">
-                  <span>关联工单ID</span>
-                  <el-button v-if="detail.ticketId" link type="primary" class="id-link" @click="openTicketDetail(detail.ticketId)">
-                    {{ detail.ticketId }}
-                  </el-button>
-                  <strong v-else>-</strong>
+                <div class="related-biz__tickets">
+                  <div class="related-biz__tickets-head">
+                    <span class="related-biz__label">关联工单</span>
+                    <em v-if="relatedTickets.length">{{ relatedTickets.length }}</em>
+                  </div>
+                  <div v-if="relatedTickets.length" class="related-ticket-list">
+                    <button
+                      v-for="(ticket, index) in relatedTickets"
+                      :key="String(ticket.id)"
+                      type="button"
+                      class="related-ticket-item"
+                      @click="openTicketDetail(ticket.id)"
+                    >
+                      <div class="related-ticket-item__main">
+                        <div class="related-ticket-item__top">
+                          <strong>{{ ticket.ticketNo || ticket.id }}</strong>
+                          <span v-if="index === 0" class="ticket-chip ticket-chip--latest">最新</span>
+                          <span class="ticket-chip">{{ ticketKindLabel(ticket.ticketKind) }}</span>
+                          <span class="ticket-chip">{{ ticketStatusLabel(ticket.ticketStatus) }}</span>
+                        </div>
+                        <div class="related-ticket-item__title">{{ ticketTitleText(ticket) }}</div>
+                        <div class="related-ticket-item__meta">
+                          <span v-if="ticket.urgencyName">{{ ticket.urgencyName }}</span>
+                          <span v-if="ticket.assignDeptName || ticket.suggestedDeptName">
+                            {{ ticket.assignDeptName || ticket.suggestedDeptName }}
+                          </span>
+                          <span>{{ ticket.createTime || '-' }}</span>
+                        </div>
+                      </div>
+                      <el-icon class="related-ticket-item__arrow"><ArrowRight /></el-icon>
+                    </button>
+                  </div>
+                  <div v-else-if="relatedTicketsLoading" class="related-biz__empty">加载中…</div>
+                  <div v-else class="related-biz__empty">暂无关联工单</div>
                 </div>
               </div>
             </section>
@@ -394,91 +500,141 @@
           </el-table>
         </el-tab-pane>
         <el-tab-pane label="技术诊断" name="diagnostics">
-          <el-alert
-            class="diagnostic-tip"
-            type="info"
-            show-icon
-            :closable="false"
-            title="这里展示业务通话、话务服务通话腿 UUID、桥接关系和坐席参与记录，主要用于排查转接、静音、DTMF、无声和状态残留问题。"
-          />
-          <el-collapse class="diagnostic-collapse" model-value="legs">
-            <el-collapse-item title="通话腿" name="legs">
-              <el-table :data="detail.diagnosticLegs || []" size="small" border>
-                <el-table-column label="角色" width="110">
-                  <template #default="{ row }">{{ legRoleLabel(row.legRole) }}</template>
-                </el-table-column>
-                <el-table-column label="UUID" prop="legUuid" min-width="260" show-overflow-tooltip />
-                <el-table-column label="坐席" width="120">
-                  <template #default="{ row }">{{ row.agentExtension || row.agentId || '-' }}</template>
-                </el-table-column>
-                <el-table-column label="主叫" prop="callerNumber" min-width="120" />
-                <el-table-column label="被叫" prop="calledNumber" min-width="120" />
-                <el-table-column label="状态" prop="legState" width="110" />
-                <el-table-column label="活跃" width="80">
-                  <template #default="{ row }">
-                    <el-tag :type="row.active ? 'success' : 'info'" size="small">{{ row.active ? '是' : '否' }}</el-tag>
-                  </template>
-                </el-table-column>
-                <el-table-column label="振铃" prop="ringingAt" min-width="165" />
-                <el-table-column label="接听" prop="answeredAt" min-width="165" />
-                <el-table-column label="桥接" prop="bridgedAt" min-width="165" />
-                <el-table-column label="保持" prop="heldAt" min-width="165" />
-                <el-table-column label="结束" prop="endedAt" min-width="165" />
-                <el-table-column label="挂断原因" min-width="180" show-overflow-tooltip>
-                  <template #default="{ row }">{{ hangupCauseLabel(row.hangupCause) }}</template>
-                </el-table-column>
-              </el-table>
-            </el-collapse-item>
-            <el-collapse-item title="桥接关系" name="bridges">
-              <el-table :data="detail.diagnosticBridges || []" size="small" border>
-                <el-table-column label="类型" width="110">
-                  <template #default="{ row }">{{ bridgeTypeLabel(row.bridgeType) }}</template>
-                </el-table-column>
-                <el-table-column label="状态" prop="bridgeState" width="120" />
-                <el-table-column label="左腿 UUID" prop="leftLegUuid" min-width="260" show-overflow-tooltip />
-                <el-table-column label="右腿 UUID" prop="rightLegUuid" min-width="260" show-overflow-tooltip />
-                <el-table-column label="开始时间" prop="startedAt" min-width="165" />
-                <el-table-column label="结束时间" prop="endedAt" min-width="165" />
-              </el-table>
-            </el-collapse-item>
-            <el-collapse-item title="坐席参与" name="agents">
-              <el-table :data="detail.agentSessions || []" size="small" border>
-                <el-table-column label="角色" width="130">
-                  <template #default="{ row }">{{ agentRoleLabel(row.role) }}</template>
-                </el-table-column>
-                <el-table-column label="坐席" width="150">
-                  <template #default="{ row }">{{ row.agentExtension || row.agentId || '-' }}</template>
-                </el-table-column>
-                <el-table-column label="坐席腿 UUID" prop="agentLegUuid" min-width="260" show-overflow-tooltip />
-                <el-table-column label="状态" prop="sessionState" width="110" />
-                <el-table-column label="前端可见" width="90">
-                  <template #default="{ row }">
-                    <el-tag :type="row.visible ? 'success' : 'info'" size="small">{{ row.visible ? '是' : '否' }}</el-tag>
-                  </template>
-                </el-table-column>
-                <el-table-column label="加入时间" prop="joinedAt" min-width="165" />
-                <el-table-column label="离开时间" prop="leftAt" min-width="165" />
-              </el-table>
-            </el-collapse-item>
-            <el-collapse-item title="原始事件" name="events">
-              <el-table :data="detail.events || []" size="small" border>
-                <el-table-column label="事件" width="150">
-                  <template #default="{ row }">{{ eventLabel(row.eventType) }}</template>
-                </el-table-column>
-                <el-table-column label="通道 UUID" prop="channelUuid" min-width="260" show-overflow-tooltip />
-                <el-table-column label="关联 UUID" prop="relatedChannelUuid" min-width="260" show-overflow-tooltip />
-                <el-table-column label="来源" prop="fromTarget" min-width="120" />
-                <el-table-column label="目标" prop="toTarget" min-width="120" />
-                <el-table-column label="说明" prop="description" min-width="220" show-overflow-tooltip />
-                <el-table-column label="时间" prop="occurredAt" min-width="165" />
-              </el-table>
-            </el-collapse-item>
-          </el-collapse>
+          <div class="diagnostic-panel">
+            <p class="diagnostic-note">
+              排查转接、静音、DTMF、无声、状态残留：对照通话腿 UUID、桥接关系与坐席参与记录。
+            </p>
+            <el-collapse v-model="diagnosticOpen" class="diagnostic-collapse">
+              <el-collapse-item name="legs">
+                <template #title>
+                  <span class="diagnostic-title">通话腿 <em>{{ detail.diagnosticLegs?.length || 0 }}</em></span>
+                </template>
+                <el-table v-if="detail.diagnosticLegs?.length" :data="detail.diagnosticLegs" size="small" class="diagnostic-table" stripe>
+                  <el-table-column label="角色" width="110">
+                    <template #default="{ row }">{{ legRoleLabel(row.legRole) }}</template>
+                  </el-table-column>
+                  <el-table-column label="UUID" prop="legUuid" min-width="220" show-overflow-tooltip />
+                  <el-table-column label="坐席" width="110">
+                    <template #default="{ row }">{{ row.agentExtension || row.agentId || '-' }}</template>
+                  </el-table-column>
+                  <el-table-column label="主叫" prop="callerNumber" min-width="120" />
+                  <el-table-column label="被叫" prop="calledNumber" min-width="120" />
+                  <el-table-column label="状态" prop="legState" width="100" />
+                  <el-table-column label="活跃" width="72">
+                    <template #default="{ row }">
+                      <el-tag :type="row.active ? 'success' : 'info'" size="small">{{ row.active ? '是' : '否' }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="振铃" prop="ringingAt" min-width="160" />
+                  <el-table-column label="接听" prop="answeredAt" min-width="160" />
+                  <el-table-column label="桥接" prop="bridgedAt" min-width="160" />
+                  <el-table-column label="结束" prop="endedAt" min-width="160" />
+                  <el-table-column label="挂断原因" min-width="160" show-overflow-tooltip>
+                    <template #default="{ row }">{{ hangupCauseLabel(row.hangupCause) }}</template>
+                  </el-table-column>
+                </el-table>
+                <div v-else class="panel-empty">暂无通话腿诊断数据</div>
+              </el-collapse-item>
+              <el-collapse-item name="bridges">
+                <template #title>
+                  <span class="diagnostic-title">桥接关系 <em>{{ detail.diagnosticBridges?.length || 0 }}</em></span>
+                </template>
+                <el-table v-if="detail.diagnosticBridges?.length" :data="detail.diagnosticBridges" size="small" class="diagnostic-table" stripe>
+                  <el-table-column label="类型" width="110">
+                    <template #default="{ row }">{{ bridgeTypeLabel(row.bridgeType) }}</template>
+                  </el-table-column>
+                  <el-table-column label="状态" prop="bridgeState" width="120" />
+                  <el-table-column label="左腿 UUID" prop="leftLegUuid" min-width="220" show-overflow-tooltip />
+                  <el-table-column label="右腿 UUID" prop="rightLegUuid" min-width="220" show-overflow-tooltip />
+                  <el-table-column label="开始时间" prop="startedAt" min-width="160" />
+                  <el-table-column label="结束时间" prop="endedAt" min-width="160" />
+                </el-table>
+                <div v-else class="panel-empty">暂无桥接关系</div>
+              </el-collapse-item>
+              <el-collapse-item name="agents">
+                <template #title>
+                  <span class="diagnostic-title">坐席参与 <em>{{ detail.agentSessions?.length || 0 }}</em></span>
+                </template>
+                <el-table v-if="detail.agentSessions?.length" :data="detail.agentSessions" size="small" class="diagnostic-table" stripe>
+                  <el-table-column label="角色" width="120">
+                    <template #default="{ row }">{{ agentRoleLabel(row.role) }}</template>
+                  </el-table-column>
+                  <el-table-column label="坐席" width="140">
+                    <template #default="{ row }">{{ row.agentExtension || row.agentId || '-' }}</template>
+                  </el-table-column>
+                  <el-table-column label="坐席腿 UUID" prop="agentLegUuid" min-width="220" show-overflow-tooltip />
+                  <el-table-column label="状态" prop="sessionState" width="110" />
+                  <el-table-column label="前端可见" width="90">
+                    <template #default="{ row }">
+                      <el-tag :type="row.visible ? 'success' : 'info'" size="small">{{ row.visible ? '是' : '否' }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="加入时间" prop="joinedAt" min-width="160" />
+                  <el-table-column label="离开时间" prop="leftAt" min-width="160" />
+                </el-table>
+                <div v-else class="panel-empty">暂无坐席参与记录</div>
+              </el-collapse-item>
+              <el-collapse-item name="events">
+                <template #title>
+                  <span class="diagnostic-title">原始事件 <em>{{ detail.events?.length || 0 }}</em></span>
+                </template>
+                <el-table v-if="detail.events?.length" :data="detail.events" size="small" class="diagnostic-table" stripe>
+                  <el-table-column label="事件" width="140">
+                    <template #default="{ row }">{{ eventLabel(row.eventType) }}</template>
+                  </el-table-column>
+                  <el-table-column label="通道 UUID" prop="channelUuid" min-width="220" show-overflow-tooltip />
+                  <el-table-column label="关联 UUID" prop="relatedChannelUuid" min-width="220" show-overflow-tooltip />
+                  <el-table-column label="来源" prop="fromTarget" min-width="110" />
+                  <el-table-column label="目标" prop="toTarget" min-width="110" />
+                  <el-table-column label="说明" prop="description" min-width="200" show-overflow-tooltip />
+                  <el-table-column label="时间" prop="occurredAt" min-width="160" />
+                </el-table>
+                <div v-else class="panel-empty">暂无原始事件</div>
+              </el-collapse-item>
+            </el-collapse>
+          </div>
         </el-tab-pane>
       </el-tabs>
+      </div>
     </el-drawer>
 
-    <CallCenterBusinessDetail v-model="ticketDetailVisible" business-type="TICKET" :business-id="ticketDetailId" />
+    <el-dialog
+      v-model="ticketPickVisible"
+      title="选择要打开的工单"
+      width="640px"
+      append-to-body
+      destroy-on-close
+      class="ticket-pick-dialog"
+    >
+      <p class="ticket-pick-hint">该通话关联 {{ ticketPickList.length }} 张工单，已按创建时间倒序（最新在上），点一条进入处理。</p>
+      <div class="related-ticket-list related-ticket-list--dialog">
+        <button
+          v-for="(ticket, index) in ticketPickList"
+          :key="String(ticket.id)"
+          type="button"
+          class="related-ticket-item"
+          @click="openTicketDetail(ticket.id)"
+        >
+          <div class="related-ticket-item__main">
+            <div class="related-ticket-item__top">
+              <strong>{{ ticket.ticketNo || ticket.id }}</strong>
+              <span v-if="index === 0" class="ticket-chip ticket-chip--latest">最新</span>
+              <span class="ticket-chip">{{ ticketKindLabel(ticket.ticketKind) }}</span>
+              <span class="ticket-chip">{{ ticketStatusLabel(ticket.ticketStatus) }}</span>
+            </div>
+            <div class="related-ticket-item__title">{{ ticketTitleText(ticket) }}</div>
+            <div class="related-ticket-item__meta">
+              <span v-if="ticket.urgencyName">{{ ticket.urgencyName }}</span>
+              <span v-if="ticket.assignDeptName || ticket.suggestedDeptName">
+                {{ ticket.assignDeptName || ticket.suggestedDeptName }}
+              </span>
+              <span>{{ ticket.createTime || '-' }}</span>
+            </div>
+          </div>
+          <el-icon class="related-ticket-item__arrow"><ArrowRight /></el-icon>
+        </button>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -486,15 +642,21 @@
 import { downloadCallRecording, getCallRecord, listCallRecords } from '@/api/callcenter/call-record';
 import { hangupCauseLabel } from '@/api/callcenter/call-record/display';
 import { getCallTranscript, getCallTranscriptByBusinessCallId, streamCallTranscript, transcribeCallRecording } from '@/api/callcenter/ai-speech';
+import { listTickets, type TicketVO } from '@/api/callcenter/ticket';
 import { sortTranscriptSegments } from '@/utils/callcenter/transcriptSort';
 import { AiCallTranscriptSegmentVO, AiCallTranscriptStreamEvent, AiCallTranscriptVO } from '@/api/callcenter/ai-speech/types';
 import { mergeConsecutiveAiSegments } from '@/utils/callcenter/transcript';
 import { handleVoiceMailMessage } from '@/api/callcenter/voicemail';
-import CallCenterBusinessDetail from '@/components/CallCenterBusinessDetail/index.vue';
 import { CallDirection, CallRecordQuery, CallRecordVO, CallStatus } from '@/api/callcenter/call-record/types';
+import { ticketKindLabel, ticketStatusLabel } from '@/utils/callcenter/ticketLabels';
+import { checkPermi } from '@/utils/permission';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Connection, Bell, CircleCheck, SwitchButton, Download, Upload, Warning, CircleClose } from '@element-plus/icons-vue';
+import { ArrowDown, ArrowRight, Connection, Bell, CircleCheck, SwitchButton, Download, Upload, Warning, CircleClose } from '@element-plus/icons-vue';
 import FileSaver from 'file-saver';
+
+/** 通话详情里拉转写 / SSE 需要 AI 语音查询权限，与 call-record:query 分离 */
+const canViewTranscript = () => checkPermi(['callcenter:ai-speech:list']);
+const canRunTranscribe = () => checkPermi(['callcenter:ai-speech:transcribe']);
 
 const props = withDefaults(defineProps<{ missedOnly?: boolean }>(), {
   missedOnly: false
@@ -505,6 +667,11 @@ const router = useRouter();
 const detailVisible = ref(false);
 const detail = ref<CallRecordVO>();
 const detailTab = ref('basic');
+const diagnosticOpen = ref<string[]>(['legs']);
+const relatedTickets = ref<TicketVO[]>([]);
+const relatedTicketsLoading = ref(false);
+const ticketPickVisible = ref(false);
+const ticketPickList = ref<TicketVO[]>([]);
 const transcript = ref<AiCallTranscriptVO>();
 const transcriptLoading = ref(false);
 const transcriptChatRef = ref<HTMLElement>();
@@ -548,8 +715,6 @@ const transcriptFullText = computed(() => {
 });
 const recordList = ref<CallRecordVO[]>([]);
 const queryFormRef = ref<ElFormInstance>();
-const ticketDetailVisible = ref(false);
-const ticketDetailId = ref<string | number>();
 let recordingPollTimer: ReturnType<typeof setTimeout> | undefined;
 let transcriptStreamController: AbortController | undefined;
 let transcriptStreamReconnectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -857,10 +1022,67 @@ const stopRecordingPoll = () => {
   if (recordingPollTimer) clearTimeout(recordingPollTimer);
   recordingPollTimer = undefined;
 };
+const extractTicketRows = (res: any): TicketVO[] => {
+  const rows = res?.rows ?? res?.data?.rows ?? res?.data ?? [];
+  return Array.isArray(rows) ? rows : [];
+};
+
+const ticketTitleText = (ticket: TicketVO) =>
+  ticket.title
+  || [ticket.bizCategoryLabel || ticket.bizCategory, ticket.bizTopicLabel || ticket.bizTopic].filter(Boolean).join(' / ')
+  || ticket.callReason
+  || '进入处理';
+
+const sortTicketsNewestFirst = (tickets: TicketVO[]) =>
+  [...tickets].sort((a, b) => {
+    const ta = a.createTime ? Date.parse(a.createTime) : 0;
+    const tb = b.createTime ? Date.parse(b.createTime) : 0;
+    if (tb !== ta) return tb - ta;
+    return String(b.id).localeCompare(String(a.id));
+  });
+
+/** 按业务通话号查全部关联工单；并兜底并入会话上的单个 ticketId；最新在前 */
+const fetchTicketsForCall = async (row: Partial<CallRecordVO>): Promise<TicketVO[]> => {
+  const byId = new Map<string, TicketVO>();
+  const businessCallId = String(row.businessCallId || '').trim();
+  if (businessCallId && checkPermi(['callcenter:ticket:query', 'callcenter:ticket:list', 'callcenter:ticket:create'])) {
+    try {
+      const res = await listTickets({ sourceCallId: businessCallId, pageNum: 1, pageSize: 50 });
+      for (const ticket of extractTicketRows(res)) {
+        if (ticket?.id != null) byId.set(String(ticket.id), ticket);
+      }
+    } catch {
+      // 无工单权限或接口失败时，仍可走会话 ticketId 兜底
+    }
+  }
+  if (row.ticketId != null && !byId.has(String(row.ticketId))) {
+    byId.set(String(row.ticketId), {
+      id: row.ticketId,
+      ticketNo: String(row.ticketId),
+      ticketStatus: 'OPEN'
+    } as TicketVO);
+  }
+  return sortTicketsNewestFirst([...byId.values()]);
+};
+
+const loadRelatedTickets = async (record?: CallRecordVO) => {
+  relatedTicketsLoading.value = true;
+  try {
+    relatedTickets.value = record ? await fetchTicketsForCall(record) : [];
+  } finally {
+    relatedTicketsLoading.value = false;
+  }
+};
+
 const loadDetail = async (id: string | number) => {
   const res = await getCallRecord(id);
   detail.value = res.data;
-  await loadTranscript(id);
+  await loadRelatedTickets(detail.value);
+  if (canViewTranscript()) {
+    await loadTranscript(id);
+  } else {
+    transcript.value = undefined;
+  }
   stopRecordingPoll();
   if (detailVisible.value && detail.value.recordingStatus === 'PENDING') {
     recordingPollTimer = setTimeout(() => loadDetail(id), 3000);
@@ -965,13 +1187,21 @@ const scrollTranscriptToBottom = () => {
 };
 const handleDetail = async (row: CallRecordVO) => {
   detailTab.value = 'basic';
+  diagnosticOpen.value = ['legs'];
   transcript.value = undefined;
+  relatedTickets.value = [];
   detailVisible.value = true;
   await loadDetail(row.id);
-  startTranscriptStream(row.id);
+  if (canViewTranscript()) {
+    startTranscriptStream(row.id);
+  }
 };
 const handleTranscribe = async () => {
   if (!detail.value?.id) return;
+  if (!canRunTranscribe()) {
+    ElMessage.warning('当前账号没有语音转写权限（callcenter:ai-speech:transcribe）');
+    return;
+  }
   transcriptLoading.value = true;
   try {
     const res = await transcribeCallRecording(detail.value.id);
@@ -998,9 +1228,30 @@ const handleVoiceMail = async (id: string | number) => {
 const openCustomerDetail = (id: string | number) => {
   void router.push({ name: 'CustomerDetailWorkspace', params: { customerId: String(id) } });
 };
+/** 从通话记录跳到对应工单处理页 */
 const openTicketDetail = (id: string | number) => {
-  ticketDetailId.value = id;
-  ticketDetailVisible.value = true;
+  if (!id) {
+    ElMessage.warning('当前通话未关联工单');
+    return;
+  }
+  detailVisible.value = false;
+  ticketPickVisible.value = false;
+  void router.push(`/callcenter/ticket/process/${id}`);
+};
+
+/** 一通通话可能有多张工单：1 张直达，多张弹出选择 */
+const openTicketsForCall = async (row: CallRecordVO) => {
+  const tickets = await fetchTicketsForCall(row);
+  if (!tickets.length) {
+    ElMessage.warning('当前通话未关联工单');
+    return;
+  }
+  if (tickets.length === 1) {
+    openTicketDetail(tickets[0].id);
+    return;
+  }
+  ticketPickList.value = tickets;
+  ticketPickVisible.value = true;
 };
 watch(detailVisible, (visible) => {
   if (!visible) {
@@ -1028,10 +1279,11 @@ onBeforeUnmount(() => {
 .call-record-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   box-sizing: border-box;
   height: 100%;
   overflow: hidden;
+  background: transparent;
 }
 
 .filter-card {
@@ -1048,11 +1300,12 @@ onBeforeUnmount(() => {
   }
 
   :deep(.el-form-item__label) {
-    height: 26px;
+    height: 28px;
     padding: 0;
-    color: #5f6b7a;
-    font-size: 12px;
-    line-height: 20px;
+    color: #606266;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 28px;
   }
 
   :deep(.el-input),
@@ -1075,7 +1328,7 @@ onBeforeUnmount(() => {
   gap: 16px;
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid #edf0f5;
+  border-top: 1px solid #ebeef5;
 }
 
 .filter-range-fields {
@@ -1136,35 +1389,79 @@ onBeforeUnmount(() => {
   padding: 0 !important;
 }
 
-.detail-tabs {
+.detail-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-height: 100%;
+}
+
+.detail-shell__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: #f5f7fa;
+}
+
+.detail-shell__title {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.detail-shell__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail-tabs {
+  flex: 1;
+  min-height: 0;
 
   :deep(.el-tabs__header) {
-    margin-bottom: 14px;
+    margin: 0 0 14px;
   }
 
   :deep(.el-tabs__item) {
-    color: #5b6b82;
-    font-weight: 600;
+    height: 40px;
+    color: #606266;
+    font-weight: 500;
   }
 
   :deep(.el-tabs__item.is-active) {
-    color: #1d4ed8;
+    color: var(--el-color-primary);
+    font-weight: 600;
+  }
+
+  :deep(.el-tabs__active-bar) {
+    background: var(--el-color-primary);
+  }
+
+  :deep(.el-tabs__content) {
+    overflow: visible;
   }
 }
 
-:global(.call-record-detail-drawer .el-drawer__body) {
-  padding: 12px 20px 20px;
-  background: #f5f8fc;
+:global(.call-record-detail-drawer.el-drawer) {
+  --el-drawer-bg-color: #fff;
 }
 
-.call-record-detail-drawer :deep(.el-tabs__content) {
-  overflow: visible;
+:global(.call-record-detail-drawer .el-drawer__body) {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 20px;
+  background: #fff;
+  overflow: auto;
 }
 
 .basic-panel {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
 .detail-hero {
@@ -1172,31 +1469,36 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 18px;
-  border: 1px solid #dce8f8;
-  border-radius: 14px;
-  background: radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.14), transparent 40%), linear-gradient(135deg, #f4f9ff, #eef5ff);
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: #f5f7fa;
 }
 
 .detail-hero-copy {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 .detail-eyebrow {
-  color: #6b7c93;
+  color: #909399;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .detail-call-id {
   overflow: hidden;
-  color: #15233d;
-  font-size: 15px;
+  color: #303133;
+  font-size: 16px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  &--plain {
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 600;
+  }
 }
 
 .detail-hero-tags {
@@ -1205,45 +1507,64 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
-.detail-hero-side {
-  display: grid;
-  gap: 6px;
-  flex: none;
-  min-width: 140px;
-  padding: 10px 12px;
-  border: 1px solid #d7e4f5;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.82);
+.detail-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  margin-top: 2px;
+  color: #909399;
+  font-size: 12px;
 
   span {
-    color: #7b8798;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  span + span::before {
+    content: '·';
+    margin: 0 8px;
+    color: #c0c4cc;
+  }
+}
+
+.detail-hero-side {
+  display: grid;
+  gap: 4px;
+  flex: none;
+  min-width: 120px;
+  text-align: right;
+
+  span {
+    color: #909399;
     font-size: 12px;
   }
 
   strong {
-    color: #15233d;
+    color: #303133;
     font-size: 14px;
+    font-weight: 600;
   }
 }
 
 .detail-section {
-  padding: 14px 16px;
-  border: 1px solid #e4ecf6;
-  border-radius: 14px;
-  background: #fff;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 
 .detail-section-title {
   margin-bottom: 12px;
-  color: #15233d;
+  color: #303133;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .info-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .time-grid {
@@ -1251,53 +1572,64 @@ onBeforeUnmount(() => {
 }
 
 .info-cell {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
   min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid #eef3f8;
-  border-radius: 12px;
-  background: #f8fbff;
+  padding: 12px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  background: #fff;
 
-  span {
-    color: #7b8798;
+  > span {
+    color: #909399;
     font-size: 12px;
+    font-weight: 400;
+    line-height: 1.2;
   }
 
-  strong {
+  > strong {
     overflow: hidden;
-    color: #15233d;
-    font-size: 13px;
+    max-width: 100%;
+    color: #303133;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 }
 
 .metric-section {
-  padding-bottom: 12px;
+  padding-bottom: 0;
 }
 
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .metric-item {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-height: 78px;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 72px;
   padding: 12px;
-  color: #7b8798;
-  border: 1px solid #e4ecf6;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #ffffff, #f7faff);
+  color: #909399;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .metric-item strong {
-  color: #15233d;
+  color: #303133;
   font-size: 16px;
+  font-weight: 600;
   line-height: 1.3;
 }
 
@@ -1341,16 +1673,16 @@ onBeforeUnmount(() => {
 }
 
 .timeline-row time {
-  color: #5b6b82;
+  color: #909399;
   font-variant-numeric: tabular-nums;
 }
 
 .timeline-marker {
   width: 14px;
   height: 14px;
-  border: 4px solid #d9e7ff;
+  border: 4px solid var(--el-color-primary-light-8);
   border-radius: 50%;
-  background: #2563eb;
+  background: var(--el-color-primary);
 }
 
 .timeline-marker.success {
@@ -1375,7 +1707,7 @@ onBeforeUnmount(() => {
 }
 
 .timeline-content span {
-  color: #7b8798;
+  color: #909399;
   font-size: 13px;
 }
 
@@ -1385,7 +1717,7 @@ onBeforeUnmount(() => {
 
 .flow-panel h4 {
   margin: 0 0 14px;
-  color: #15233d;
+  color: #303133;
 }
 
 .flow-track {
@@ -1402,9 +1734,9 @@ onBeforeUnmount(() => {
   gap: 14px;
   margin-top: 18px;
   padding: 14px 16px;
-  border: 1px solid #d6e4ff;
+  border: 1px solid #d9ecff;
   border-radius: 12px;
-  background: #f5f9ff;
+  background: #ecf5ff;
 }
 
 .flow-node:first-child {
@@ -1420,7 +1752,7 @@ onBeforeUnmount(() => {
   height: 38px;
   color: #fff;
   border-radius: 50%;
-  background: #2563eb;
+  background: var(--el-color-primary);
 }
 
 .flow-node-body {
@@ -1432,12 +1764,12 @@ onBeforeUnmount(() => {
 }
 
 .flow-node-body strong {
-  color: #15233d;
+  color: #303133;
   font-size: 14px;
 }
 
 .flow-node-body span {
-  color: #5b6b82;
+  color: #909399;
   font-size: 12px;
   line-height: 1.5;
   word-break: break-all;
@@ -1471,7 +1803,7 @@ onBeforeUnmount(() => {
 }
 
 .flow-node.primary .flow-node-marker {
-  background: #2563eb;
+  background: var(--el-color-primary);
 }
 
 .flow-node:not(:first-child)::before {
@@ -1481,7 +1813,7 @@ onBeforeUnmount(() => {
   width: 2px;
   height: 18px;
   content: '';
-  background: #d6e4ff;
+  background: #d9ecff;
 }
 
 .flow-gap {
@@ -1492,10 +1824,10 @@ onBeforeUnmount(() => {
   justify-content: center;
   margin: 14px 0 0 49px;
   padding: 4px 14px;
-  color: #7b8798;
+  color: #909399;
   font-size: 12px;
   border-radius: 12px;
-  background: #f4f7fb;
+  background: #f5f7fa;
 }
 
 .flow-gap::before {
@@ -1505,7 +1837,7 @@ onBeforeUnmount(() => {
   width: 2px;
   height: 14px;
   content: '';
-  background: #d6e4ff;
+  background: #d9ecff;
   transform: translateX(-50%);
 }
 
@@ -1525,8 +1857,8 @@ onBeforeUnmount(() => {
 }
 
 .flow-gap.muted {
-  color: #7b8798;
-  background: #f4f7fb;
+  color: #909399;
+  background: #f5f7fa;
 }
 
 .timeline-metrics {
@@ -1551,9 +1883,9 @@ onBeforeUnmount(() => {
   gap: 16px;
   margin-bottom: 14px;
   padding: 14px 16px;
-  border: 1px solid #dce8f8;
+  border: 1px solid #ebeef5;
   border-radius: 14px;
-  background: linear-gradient(135deg, #f4f9ff, #eef5ff);
+  background: linear-gradient(135deg, #f5f7fa, #ecf5ff);
 }
 
 .transcript-toolbar > div {
@@ -1569,7 +1901,7 @@ onBeforeUnmount(() => {
 }
 
 .transcript-toolbar span {
-  color: #7b8798;
+  color: #909399;
   font-size: 13px;
 }
 
@@ -1586,9 +1918,9 @@ onBeforeUnmount(() => {
   max-height: 520px;
   padding: 14px;
   overflow-y: auto;
-  border: 1px solid #e4ecf6;
-  border-radius: 14px;
-  background: linear-gradient(180deg, #f8fbff, #f4f7fb);
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #f5f7fa;
 }
 
 .transcript-message {
@@ -1625,7 +1957,7 @@ onBeforeUnmount(() => {
 }
 
 .transcript-message.is-customer .transcript-avatar {
-  background: linear-gradient(135deg, #38bdf8, #2563eb);
+  background: var(--el-color-primary);
 }
 
 .transcript-message.is-agent .transcript-avatar {
@@ -1656,7 +1988,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  color: #7b8798;
+  color: #909399;
   font-size: 11px;
 }
 
@@ -1666,13 +1998,13 @@ onBeforeUnmount(() => {
 }
 
 .transcript-meta span:first-child {
-  color: #5b6b82;
+  color: #909399;
   font-weight: 600;
 }
 
 .transcript-bubble {
   padding: 8px 12px;
-  color: #15233d;
+  color: #303133;
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1696,7 +2028,7 @@ onBeforeUnmount(() => {
 
 .transcript-message.is-system .transcript-bubble,
 .transcript-message.is-unknown .transcript-bubble {
-  background: #f4f7fb;
+  background: #f5f7fa;
 }
 
 .transcript-raw {
@@ -1706,7 +2038,7 @@ onBeforeUnmount(() => {
 
 .transcript-full-text {
   padding: 4px 0;
-  color: #15233d;
+  color: #303133;
   line-height: 1.8;
   white-space: pre-wrap;
 }
@@ -1737,7 +2069,7 @@ onBeforeUnmount(() => {
 }
 
 .voicemail-header span {
-  color: #7b8798;
+  color: #909399;
   font-size: 12px;
 }
 
@@ -1753,30 +2085,267 @@ onBeforeUnmount(() => {
 
 .recording-file {
   margin-top: 12px;
-  color: #5b6b82;
+  color: #909399;
   font-size: 13px;
 }
 
-.diagnostic-tip {
-  margin-bottom: 12px;
+.diagnostic-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.diagnostic-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #f5f7fa;
+  color: #606266;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .diagnostic-collapse {
   overflow: hidden;
-  border: 1px solid #e4ecf6;
-  border-radius: 14px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
   background: #fff;
+
+  :deep(.el-collapse-item__header) {
+    height: 48px;
+    padding: 0 16px;
+    color: #303133;
+    font-weight: 600;
+    line-height: 48px;
+    border-bottom-color: #ebeef5;
+  }
+
+  :deep(.el-collapse-item__wrap) {
+    border-bottom-color: #ebeef5;
+  }
+
+  :deep(.el-collapse-item__content) {
+    padding: 4px 12px 16px;
+  }
 }
 
-.diagnostic-collapse :deep(.el-collapse-item__content) {
-  padding-bottom: 18px;
+.diagnostic-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  em {
+    min-width: 22px;
+    padding: 0 7px;
+    border-radius: 10px;
+    background: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+    font-style: normal;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 20px;
+    text-align: center;
+  }
+}
+
+.diagnostic-table {
+  width: 100%;
+
+  :deep(.el-table__empty-block) {
+    min-height: 72px;
+  }
+}
+
+.panel-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  margin: 4px 0 2px;
+  border: 1px dashed #dcdfe6;
+  border-radius: 6px;
+  background: #f5f7fa;
+  color: #909399;
+  font-size: 13px;
 }
 
 .id-link {
-  height: auto;
-  padding: 0;
-  font-weight: inherit;
-  vertical-align: baseline;
+  height: auto !important;
+  padding: 0 !important;
+  margin: 0;
+  justify-content: flex-start;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.related-biz {
+  display: grid;
+  gap: 14px;
+}
+
+.related-biz__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 12px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.related-biz__label {
+  flex: none;
+  color: #909399;
+  font-size: 12px;
+}
+
+.related-biz__tickets-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+
+  em {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 600;
+  }
+}
+
+.related-biz__empty {
+  color: #909399;
+  font-size: 13px;
+}
+
+.related-ticket-list {
+  display: grid;
+  gap: 8px;
+}
+
+.related-ticket-list--dialog {
+  max-height: 420px;
+  overflow: auto;
+}
+
+.related-ticket-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--el-color-primary-light-5);
+    background: #f5f7fa;
+  }
+
+  &:hover .related-ticket-item__arrow {
+    color: var(--el-color-primary);
+  }
+}
+
+.related-ticket-item__main {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.related-ticket-item__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+
+  strong {
+    color: var(--el-color-primary);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.ticket-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: #f4f4f5;
+  color: #909399;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+
+  &--latest {
+    background: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+  }
+}
+
+.related-ticket-item__title {
+  overflow: hidden;
+  color: #303133;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.related-ticket-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.4;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  span + span::before {
+    content: '·';
+    margin: 0 8px;
+    color: #c0c4cc;
+  }
+}
+
+.related-ticket-item__arrow {
+  flex: none;
+  color: #c0c4cc;
+  font-size: 14px;
+  transition: color 0.15s ease;
+}
+
+.ticket-pick-hint {
+  margin: 0 0 12px;
+  color: #6b7c93;
+  font-size: 13px;
+}
+
+.text-muted {
+  color: #909399;
 }
 
 @media (max-width: 1100px) {

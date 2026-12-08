@@ -33,9 +33,12 @@ const getBreadcrumb = () => {
   } else {
     matched = route.matched.filter((item) => item.meta && item.meta.title);
   }
-  // 判断是否为首页
-  if (!isDashboard(matched[0])) {
-    matched = [{ path: '/index', meta: { title: '首页' } }].concat(matched);
+  // 非首页时在最前补一层「首页」；已在首页则去重，避免叠多个「首页」
+  if (!matched.some((item) => isDashboard(item))) {
+    matched = [{ path: '/index', meta: { title: '首页' } } as RouteLocationMatched].concat(matched);
+  } else {
+    const firstHome = matched.findIndex((item) => isDashboard(item));
+    matched = matched.filter((item, index) => !(isHomeTitle(item) && index !== firstHome));
   }
   levelList.value = matched.filter((item) => item.meta && item.meta.title && item.meta.breadcrumb !== false);
 };
@@ -53,12 +56,16 @@ const getMatched = (pathList, routeList, matched) => {
     }
   }
 };
-const isDashboard = (route: RouteLocationMatched) => {
-  const name = route && (route.name as string);
-  if (!name) {
-    return false;
-  }
-  return name.trim() === 'Index';
+const isHomeTitle = (route?: RouteLocationMatched) => {
+  const title = route?.meta?.title;
+  return title === '首页' || title === 'dashboard';
+};
+const isDashboard = (route?: RouteLocationMatched) => {
+  if (!route) return false;
+  const name = typeof route.name === 'string' ? route.name.trim() : '';
+  if (name === 'Index') return true;
+  const path = (route.path || '').replace(/\/+$/, '') || '/';
+  return path === '/index' || path === '/';
 };
 const handleLink = (item) => {
   const { redirect, path } = item;

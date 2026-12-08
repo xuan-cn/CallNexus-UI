@@ -1,5 +1,5 @@
 <template>
-  <div class="faq-learning-page p-2">
+  <div class="app-container faq-learning-page">
     <div class="statistics-grid">
       <div v-for="item in statisticCards" :key="item.key" class="statistic-card" :class="`is-${item.key.toLowerCase()}`" @click="setStatus(item.key)">
         <span>{{ item.label }}</span><strong>{{ item.value }}</strong>
@@ -127,20 +127,20 @@ onMounted(async () => { bases.value = (await listKnowledgeBases()).data || []; a
 </script>
 
 <style scoped lang="scss">
-.faq-learning-page { background: #f5f7fb; min-height: calc(100vh - 84px); }
+.faq-learning-page { min-height: calc(100vh - 84px); }
 .statistics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
-.statistic-card { padding: 14px 18px; border: 1px solid #e5eaf2; border-radius: 10px; background: #fff; cursor: pointer; display: flex; justify-content: space-between; align-items: center; color: #64748b; strong { font-size: 25px; color: #0f172a; } }
+.statistic-card { padding: 12px 16px; border: 1px solid var(--el-border-color-lighter); border-radius: 4px; background: #fff; cursor: pointer; display: flex; justify-content: space-between; align-items: center; color: var(--el-text-color-secondary); strong { font-size: 22px; color: var(--el-text-color-primary); } }
 .review-layout { display: grid; grid-template-columns: minmax(620px, 56%) minmax(420px, 44%); gap: 12px; }
 .candidate-panel, .detail-panel { height: calc(100vh - 190px); }
 .filter-bar, .batch-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.batch-bar { min-height: 38px; padding: 7px 10px; background: #f6f9fd; border-radius: 8px; span { margin-right: auto; color: #64748b; } }
-.question-cell { display: flex; flex-direction: column; gap: 5px; strong { color: #1e293b; font-weight: 600; } span { color: #94a3b8; font-size: 12px; } }
-.detail-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #edf0f5; padding-bottom: 12px; h3 { margin: 0 0 5px; font-size: 16px; } span { color: #94a3b8; font-size: 12px; } }
-.source-section { margin: 16px 0; label { display: block; color: #64748b; font-size: 13px; margin: 10px 0 6px; } }
-.message { padding: 11px 13px; border-radius: 9px; font-size: 13px; line-height: 1.65; white-space: pre-wrap; max-height: 150px; overflow: auto; }
-.user-message { background: #f1f5f9; } .assistant-message { background: #edf8f4; border: 1px solid #d2eee4; }
+.batch-bar { min-height: 38px; padding: 6px 10px; background: var(--el-fill-color-lighter); border-radius: 4px; span { margin-right: auto; color: var(--el-text-color-secondary); } }
+.question-cell { display: flex; flex-direction: column; gap: 5px; strong { color: var(--el-text-color-primary); font-weight: 600; } span { color: var(--el-text-color-secondary); font-size: 12px; } }
+.detail-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--el-border-color-lighter); padding-bottom: 12px; h3 { margin: 0 0 5px; font-size: 16px; } span { color: var(--el-text-color-secondary); font-size: 12px; } }
+.source-section { margin: 16px 0; label { display: block; color: var(--el-text-color-secondary); font-size: 13px; margin: 10px 0 6px; } }
+.message { padding: 10px 12px; border-radius: 4px; font-size: 13px; line-height: 1.65; white-space: pre-wrap; max-height: 150px; overflow: auto; }
+.user-message { background: var(--el-fill-color-light); } .assistant-message { background: var(--el-color-success-light-9); border: 1px solid var(--el-color-success-light-7); }
 .review-form { max-height: calc(100vh - 540px); min-height: 210px; overflow: auto; padding-right: 4px; }
-.score-line { display: flex; gap: 18px; padding: 9px 0; color: #64748b; font-size: 12px; }
-.detail-actions { display: flex; align-items: center; border-top: 1px solid #edf0f5; padding-top: 14px; } .review-reason { margin-left: 12px; color: #64748b; }
+.score-line { display: flex; gap: 18px; padding: 9px 0; color: #909399; font-size: 12px; }
+.detail-actions { display: flex; align-items: center; border-top: 1px solid #ebeef5; padding-top: 14px; } .review-reason { margin-left: 12px; color: #909399; }
 @media (max-width: 1300px) { .review-layout { grid-template-columns: 1fr; } .candidate-panel, .detail-panel { height: auto; } }
 </style>

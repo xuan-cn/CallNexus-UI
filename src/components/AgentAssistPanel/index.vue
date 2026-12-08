@@ -363,7 +363,7 @@ onBeforeUnmount(() => {
   margin-bottom: 10px;
 
   strong {
-    color: #17345f;
+    color: #303133;
     font-size: 15px;
   }
 }
@@ -379,10 +379,10 @@ onBeforeUnmount(() => {
   scrollbar-color: #b9c5d6 transparent;
   scrollbar-width: thin;
   padding: 12px 10px;
-  border: 1px solid #e5eaf2;
+  border: 1px solid #ebeef5;
   border-radius: 10px;
   background:
-    linear-gradient(180deg, #f7fafc 0%, #f1f5f9 100%);
+    linear-gradient(180deg, #f7fafc 0%, #f5f7fa 100%);
 
   &::-webkit-scrollbar {
     width: 6px;
@@ -410,7 +410,7 @@ onBeforeUnmount(() => {
   max-height: 560px;
   overflow: auto;
   padding: 8px;
-  border: 1px solid #e5eaf2;
+  border: 1px solid #ebeef5;
   border-radius: 8px;
   background: #fff;
 }
@@ -422,12 +422,12 @@ onBeforeUnmount(() => {
   padding: 12px 14px;
   border: 1px solid #dbeafe;
   border-radius: 12px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #ffffff 100%);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .assist-card-q {
   margin: 0 0 10px;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
   line-height: 1.55;
 }
@@ -515,14 +515,14 @@ onBeforeUnmount(() => {
   font-size: 11px;
   font-weight: 700;
   color: #fff;
-  background: #64748b;
+  background: #909399;
 }
 
 .dialogue-turn.speaker-customer .speaker-avatar {
   background: #0f766e;
 }
 .dialogue-turn.speaker-agent .speaker-avatar {
-  background: #1d4ed8;
+  background: var(--el-color-primary);
 }
 .dialogue-turn.speaker-ai .speaker-avatar {
   background: #0369a1;
@@ -543,7 +543,7 @@ onBeforeUnmount(() => {
 }
 
 .speaker-label {
-  color: #64748b;
+  color: #909399;
   font-size: 11px;
   font-weight: 600;
 }
@@ -566,7 +566,7 @@ onBeforeUnmount(() => {
 .dialogue-turn.speaker-agent .dialogue-bubble,
 .dialogue-turn.speaker-ai .dialogue-bubble {
   border-color: #bfdbfe;
-  background: #eff6ff;
+  background: #ecf5ff;
   border-radius: 12px 4px 12px 12px;
 }
 
@@ -577,8 +577,8 @@ onBeforeUnmount(() => {
   padding: 3px 10px;
   border: 1px solid #93c5fd;
   border-radius: 999px;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: #ecf5ff;
+  color: var(--el-color-primary);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -603,13 +603,13 @@ onBeforeUnmount(() => {
   padding: 10px 12px;
   border: 1px solid #bfdbfe;
   border-radius: 12px;
-  background: linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%);
+  background: linear-gradient(180deg, #f5f7fa 0%, #ecf5ff 100%);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
 .segment-suggestion.is-open {
   border-color: #93c5fd;
-  background: linear-gradient(180deg, #ffffff 0%, #eff6ff 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #ecf5ff 100%);
 }
 
 .suggestion-badge {
@@ -620,7 +620,7 @@ onBeforeUnmount(() => {
   padding: 0 8px;
   border-radius: 999px;
   background: #dbeafe;
-  color: #1d4ed8;
+  color: var(--el-color-primary);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -661,7 +661,7 @@ onBeforeUnmount(() => {
 
 .suggestion-heading-meta {
   flex: none;
-  color: #64748b;
+  color: #909399;
   font-size: 11px;
 }
 
@@ -698,7 +698,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  color: #7d899b;
+  color: #909399;
   font-size: 11px;
 }
 
@@ -706,7 +706,7 @@ onBeforeUnmount(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #aeb8c7;
+  background: #c0c4cc;
   animation: assist-dot 1.1s ease-in-out infinite;
 
   &:nth-child(2) {

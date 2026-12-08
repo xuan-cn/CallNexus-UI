@@ -120,7 +120,7 @@ function toggleFullscreen() {
   place-items: center;
   padding: 4px 7px;
   border-radius: 8px;
-  background: linear-gradient(160deg, #ffffff 0%, #eef6ff 100%);
+  background: linear-gradient(160deg, #ffffff 0%, #ecf5ff 100%);
   box-shadow:
     inset 0 0 0 1px rgba(228, 194, 122, 0.85),
     0 0 0 1px rgba(90, 190, 255, 0.28),

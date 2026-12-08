@@ -317,7 +317,7 @@ onBeforeUnmount(abort);
   padding: 8px 10px;
   border: 1px solid #e4ecf6;
   border-radius: 12px;
-  background: #f7faff;
+  background: #f5f7fa;
 }
 
 .message-box {
@@ -330,7 +330,7 @@ onBeforeUnmount(abort);
   border-radius: 14px 14px 0 0;
   background:
     radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.08), transparent 36%),
-    linear-gradient(180deg, #f8fbff, #f4f7fb);
+    linear-gradient(180deg, #ffffff, #f5f7fa);
 }
 
 .message {
@@ -358,7 +358,7 @@ onBeforeUnmount(abort);
 
 .message-content {
   padding: 11px 13px;
-  border: 1px solid #e8eef6;
+  border: 1px solid #ebeef5;
   border-radius: 14px;
   background: #fff;
   box-shadow: 0 6px 14px rgba(28, 48, 78, 0.04);
@@ -404,7 +404,7 @@ onBeforeUnmount(abort);
 .user .message-content {
   color: #fff;
   border-color: transparent;
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  background: var(--el-color-primary);
   box-shadow: 0 10px 18px rgba(37, 99, 235, 0.18);
 }
 
@@ -418,9 +418,9 @@ onBeforeUnmount(abort);
   height: 40px;
   padding: 0 12px;
   color: #33598f;
-  border: 1px solid #d7e6fb;
+  border: 1px solid #d9ecff;
   border-radius: 10px;
-  background: #f2f7ff;
+  background: #ecf5ff;
 }
 
 .retrieval-panel :deep(.el-collapse-item__wrap) {
@@ -446,7 +446,7 @@ onBeforeUnmount(abort);
 
 .citation {
   padding: 10px 12px;
-  border: 1px solid #e8eef6;
+  border: 1px solid #ebeef5;
   border-radius: 10px;
   margin-bottom: 8px;
   background: #fff;
@@ -463,7 +463,7 @@ onBeforeUnmount(abort);
 }
 
 .citation-heading span {
-  color: #64748b;
+  color: #909399;
 }
 
 .citation-heading small {
@@ -490,9 +490,9 @@ onBeforeUnmount(abort);
 .composer :deep(.el-textarea__inner) {
   min-height: 56px !important;
   padding: 10px 12px;
-  border: 1px solid #e8eef6;
+  border: 1px solid #ebeef5;
   border-radius: 10px;
-  background: #f7faff;
+  background: #f5f7fa;
   box-shadow: none;
 }
 
@@ -505,7 +505,7 @@ onBeforeUnmount(abort);
   align-items: center;
   justify-content: space-between;
   margin-top: 8px;
-  color: #8b97aa;
+  color: #909399;
   font-size: 12px;
 }
 </style>

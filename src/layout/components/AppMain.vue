@@ -45,9 +45,8 @@ function addIframe() {
 .app-main {
   /*
    * 主内容区固定为视口高度：
-   * - 普通 CRUD 页内容超出时，在这里滚动（恢复可看全）
-   * - 需要「铺满 + 表内滚动」的页面自行 height: calc(100vh - 84px) + overflow: hidden
-   *   会刚好占满本区域，不会再叠一层外层滚动
+   * - 普通 CRUD 页内容超出时，在这里滚动
+   * - 顶部用 padding-top 避开 fixed-header（比 margin-top 更稳）
    */
   box-sizing: border-box;
   width: 100%;
@@ -55,16 +54,7 @@ function addIframe() {
   position: relative;
   overflow-x: hidden;
   overflow-y: auto;
-}
-
-.fixed-header + .app-main {
-  padding-top: 50px;
-}
-
-.hasTagsView {
-  .fixed-header + .app-main {
-    padding-top: 84px;
-  }
+  background: #ffffff !important;
 }
 
 .route-fade-enter-active {
@@ -75,8 +65,17 @@ function addIframe() {
   opacity: 0;
 }
 </style>
+
 <style lang="scss">
-// fix css style bug in open el-dialog
+/* 非 scoped：fixed-header / hasTagsView 在父组件，必须全局才能选中 */
+.fixed-header + .app-main {
+  padding-top: 50px;
+}
+
+.hasTagsView .fixed-header + .app-main {
+  padding-top: 84px;
+}
+
 .el-popup-parent--hidden {
   .fixed-header {
     padding-right: 6px;

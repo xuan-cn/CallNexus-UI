@@ -1,6 +1,6 @@
 <template>
-  <div class="area-code-page p-2">
-    <el-card class="mb-2" shadow="hover">
+  <div class="app-container area-code-page">
+    <el-card class="mb-2" shadow="never">
       <el-form ref="queryFormRef" :model="queryParams" :inline="true">
         <el-form-item label="国家码" prop="countryCode">
           <el-input v-model="queryParams.countryCode" clearable placeholder="默认 86" style="width: 120px" @keyup.enter="handleQuery" />
@@ -28,7 +28,7 @@
     </el-card>
 
     <div class="content-grid">
-      <el-card shadow="hover">
+      <el-card shadow="never">
         <template #header>
           <div class="card-header">
             <div>
@@ -60,7 +60,7 @@
         <pagination v-show="total > 0" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" :total="total" @pagination="getList" />
       </el-card>
 
-      <el-card shadow="hover">
+      <el-card shadow="never">
         <template #header>
           <div class="card-title">号码规范化测试</div>
           <div class="card-subtitle">验证外线号码进入 IVR 转外线号码组前，会被处理成什么拨号号码。</div>

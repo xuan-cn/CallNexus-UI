@@ -1,5 +1,5 @@
 <template>
-  <div class="p-2">
+  <div class="app-container">
     <el-card shadow="never">
       <div class="page-header">
         <div>
@@ -692,7 +692,7 @@ onMounted(load);
 }
 .page-header p {
   margin: 0;
-  color: #7b8798;
+  color: #909399;
   font-size: 13px;
 }
 .designer-header {
@@ -720,7 +720,7 @@ onMounted(load);
   max-width: 280px;
 }
 .workflow-code {
-  color: #94a3b8;
+  color: #909399;
   font-size: 12px;
 }
 .designer-actions {
@@ -774,7 +774,7 @@ onMounted(load);
 }
 .validation-issue {
   padding: 8px 0;
-  border-bottom: 1px solid #edf1f6;
+  border-bottom: 1px solid #ebeef5;
 }
 .validation-list p {
   margin: 6px 0;

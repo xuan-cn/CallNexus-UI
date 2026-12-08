@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card class="mb-2" shadow="hover">
+  <div class="app-container">
+    <el-card class="mb-2" shadow="never">
       <el-form ref="queryFormRef" :model="queryParams" :inline="true">
         <el-form-item label="节点" prop="nodeId">
           <el-select v-model="queryParams.nodeId" clearable filterable style="width: 180px">
@@ -31,7 +31,7 @@
       </el-form>
     </el-card>
 
-    <el-card shadow="hover">
+    <el-card shadow="never">
       <template #header>
         <el-button v-hasPermi="['callcenter:phone-number:create']" type="primary" plain icon="Plus" @click="handleAdd">新增号码</el-button>
       </template>

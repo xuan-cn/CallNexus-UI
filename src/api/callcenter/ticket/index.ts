@@ -124,6 +124,8 @@ export type TicketKind = 'formal' | 'simple' | 'feedback' | 'ALL';
 export interface TicketQuery extends PageQuery {
   ticketNo?: string;
   callerNumber?: string;
+  /** 来源业务通话号：一通通话可对应多张工单 */
+  sourceCallId?: string;
   ticketStatus?: TicketStatus;
   deadlineStatus?: TicketDeadlineStatus;
   urgencyCode?: string;
@@ -187,6 +189,10 @@ export const resolveTicketDirectly = (id: string | number, data?: TicketCloseFor
 /** 咨询/简易工单开启回访后：登记号码并入智能体自动回访 */
 export const armSimpleTicketCallback = (id: string | number) =>
   request({ url: `/api/v1/tickets/${id}/callbacks/arm-simple`, method: 'post' });
+
+/** 工单处理页：智能体回访自动取号入队 */
+export const armTicketAiCallback = (id: string | number) =>
+  request({ url: `/api/v1/tickets/${id}/callbacks/arm`, method: 'post' });
 
 export const closeTicket = (id: string | number) => request({ url: `/api/v1/tickets/${id}/close`, method: 'post' });
 

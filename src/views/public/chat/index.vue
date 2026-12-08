@@ -357,7 +357,7 @@ onBeforeUnmount(() => {
   color: var(--el-text-color-secondary);
   font-size: 12px;
   border-radius: 14px;
-  background: #e8edf3;
+  background: #ebeef5;
 }
 .waiting {
   margin: 40px auto;

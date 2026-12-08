@@ -3,7 +3,8 @@ import { AxiosPromise } from 'axios';
 import { AiGeneratedMediaVO } from '@/api/callcenter/ai-speech/types';
 import { AgentForm, AgentPresenceStatus, AgentQuery, AgentVO, AgentWebRtcConfigVO, CurrentAgentVO } from './types';
 
-export const listAgents = (query: AgentQuery): AxiosPromise<AgentVO[]> => request({ url: '/api/v1/agents', method: 'get', params: query });
+export const listAgents = (query: AgentQuery, options?: { silent?: boolean }): AxiosPromise<any> =>
+  request({ url: '/api/v1/agents', method: 'get', params: query, skipErrorNotify: options?.silent } as any);
 
 export const getAgent = (id: string | number): AxiosPromise<AgentVO> => request({ url: `/api/v1/agents/${id}`, method: 'get' });
 

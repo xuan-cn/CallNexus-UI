@@ -174,8 +174,8 @@ const saveAndApply = async () => {
   margin-right: 0;
   margin-bottom: 0;
   padding: 18px 24px 16px;
-  border-bottom: 1px solid #e8eef6;
-  background: linear-gradient(180deg, #ffffff, #f7fbff);
+  border-bottom: 1px solid #ebeef5;
+  background: linear-gradient(180deg, #ffffff, #ffffff);
 }
 
 :global(.ai-agent-test-drawer .el-drawer__body) {
@@ -204,7 +204,7 @@ const saveAndApply = async () => {
 
   strong {
     overflow: hidden;
-    color: #15233d;
+    color: #303133;
     font-size: 20px;
     line-height: 1.25;
     text-overflow: ellipsis;
@@ -261,12 +261,12 @@ const saveAndApply = async () => {
 
   strong {
     display: block;
-    color: #15233d;
+    color: #303133;
     font-size: 16px;
   }
 
   small {
-    color: #7b8798;
+    color: #909399;
     font-size: 12px;
   }
 }
@@ -286,9 +286,9 @@ const saveAndApply = async () => {
 
 .config-block {
   padding: 12px 12px 2px;
-  border: 1px solid #e8eef6;
+  border: 1px solid #ebeef5;
   border-radius: 12px;
-  background: linear-gradient(180deg, #fbfcff, #f7faff);
+  background: linear-gradient(180deg, #ffffff, #f5f7fa);
 }
 
 .block-title {
@@ -305,7 +305,7 @@ const saveAndApply = async () => {
 }
 
 .muted {
-  color: #8b97aa;
+  color: #909399;
   font-size: 13px;
 }
 

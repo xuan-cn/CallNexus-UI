@@ -16,7 +16,7 @@
       type="warning"
       :closable="false"
       show-icon
-      :title="`停水通知：${outage.outageType || ''} ${outage.reason || ''}，预计 ${outage.expectedRestoreTime || '-'} 恢复`"
+      :title="outageAlertTitle"
     />
 
     <el-form :label-position="compact ? 'left' : 'top'" :label-width="compact ? '48px' : undefined" class="bind-form" @submit.prevent>
@@ -82,16 +82,18 @@
       </el-tab-pane>
       <el-tab-pane label="停水" name="outage">
         <p v-if="!outage" class="quiet-empty">认户后显示停水信息</p>
-        <el-descriptions v-else :column="compact ? 2 : 1" border size="small">
-          <el-descriptions-item label="是否停水">{{ outage.hasOutage ? '是' : '否' }}</el-descriptions-item>
-          <el-descriptions-item label="类型">{{ outage.outageType || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="原因">{{ outage.reason || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="开始时间">{{ outage.startTime || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="预计恢复">{{ outage.expectedRestoreTime || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="影响范围">{{ outage.impactScope || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="应急取水点">{{ outage.emergencyWaterPoints || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="来源单位">{{ outage.sourceUnit || '-' }}</el-descriptions-item>
-        </el-descriptions>
+        <template v-else>
+          <el-descriptions :column="compact ? 2 : 1" border size="small">
+            <el-descriptions-item label="是否停水">{{ outage.hasOutage ? '是' : '否' }}</el-descriptions-item>
+            <el-descriptions-item label="类型">{{ outage.outageType || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="原因">{{ outage.reason || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="开始时间">{{ outage.startTime || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="预计恢复">{{ outage.expectedRestoreTime || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="影响范围">{{ outage.impactScope || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="应急取水点">{{ outage.emergencyWaterPoints || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="来源单位">{{ outage.sourceUnit || '-' }}</el-descriptions-item>
+          </el-descriptions>
+        </template>
       </el-tab-pane>
     </el-tabs>
   </div>
@@ -125,6 +127,15 @@ const outage = ref<WaterOutageResult>();
 const lookingUp = ref(false);
 const binding = ref(false);
 const loading = ref(false);
+
+const outageAlertTitle = computed(() => {
+  const o = outage.value;
+  if (!o?.hasOutage) return '';
+  const type = o.outageType || '停水';
+  const reason = o.reason ? ` ${o.reason}` : '';
+  const restore = o.expectedRestoreTime || '-';
+  return `停水通知：${type}${reason}，预计 ${restore} 恢复`;
+});
 
 const modeLabel = ref('正式对接');
 getWaterRuntimeMode()
@@ -341,13 +352,13 @@ defineExpose({
 }
 .water-tabs :deep(.el-tabs__nav-wrap::after) {
   height: 1px;
-  background: #e8eef6;
+  background: #ebeef5;
 }
 .quiet-empty {
   margin: 4px 0 2px;
   padding: 8px 10px;
   border-radius: 6px;
-  background: #f5f8fc;
+  background: #f5f7fa;
   color: #7a889f;
   font-size: 12px;
   line-height: 1.5;

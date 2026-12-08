@@ -1,6 +1,6 @@
 <template>
-  <div class="inbound-did-page" :class="{ 'p-2': !embedded, 'inbound-did-page--embedded': embedded }">
-    <el-card v-if="!embedded" class="mb-2" shadow="hover">
+  <div class="app-container inbound-did-page" :class="{ 'inbound-did-page--embedded': embedded }">
+    <el-card v-if="!embedded" class="mb-2" shadow="never">
       <el-form ref="queryFormRef" :model="queryParams" :inline="true" class="query-form">
         <el-form-item label="节点" prop="nodeId">
           <el-select v-model="queryParams.nodeId" clearable filterable placeholder="请选择节点" style="width: 190px" @change="handleQueryNodeChange">
@@ -41,7 +41,7 @@
       </el-form>
     </el-card>
 
-    <el-card shadow="hover">
+    <el-card shadow="never">
       <template #header>
         <div class="card-header">
           <div>

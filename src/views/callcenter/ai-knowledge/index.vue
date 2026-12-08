@@ -793,15 +793,13 @@ onUnmounted(() => timer && clearInterval(timer));
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid #dce8f6;
-  border-radius: 16px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   background: #fff;
-  box-shadow: 0 10px 24px rgba(28, 48, 78, 0.05);
 }
 
 .knowledge-side {
-  background: linear-gradient(180deg, rgba(247, 251, 255, 0.95), rgba(255, 255, 255, 0.98)),
-  #fff;
+  background: #fff;
 }
 
 .knowledge-side :deep(.el-card__header) {
@@ -838,7 +836,7 @@ onUnmounted(() => timer && clearInterval(timer));
 
   strong {
     display: block;
-    color: #15233d;
+    color: #303133;
     font-size: 15px;
     line-height: 1.3;
   }
@@ -846,7 +844,7 @@ onUnmounted(() => timer && clearInterval(timer));
   small {
     display: block;
     margin-top: 2px;
-    color: #7b8798;
+    color: #909399;
     font-size: 12px;
   }
 }
@@ -870,21 +868,21 @@ onUnmounted(() => timer && clearInterval(timer));
   padding: 10px 10px 10px 12px;
   text-align: left;
   cursor: pointer;
-  border: 1px solid #e4ecf6;
-  border-radius: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
   background: #fff;
   transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
 
 .base-item:hover {
-  border-color: #c9dbf8;
-  background: #f8fbff;
+  border-color: var(--el-border-color);
+  background: #ffffff;
 }
 
 .base-item.active {
-  border-color: #c9ddf7;
-  background: linear-gradient(90deg, #eef6ff, #f7fbff);
-  box-shadow: inset 3px 0 0 #3b82f6;
+  border-color: var(--el-color-primary-light-7);
+  background: var(--el-color-primary-light-9);
+  box-shadow: inset 3px 0 0 var(--el-color-primary);
 }
 
 .base-avatar {
@@ -892,15 +890,15 @@ onUnmounted(() => timer && clearInterval(timer));
   place-items: center;
   width: 36px;
   height: 36px;
-  color: #3f5270;
+  color: var(--el-text-color-regular);
   font-size: 14px;
   font-weight: 700;
-  border-radius: 10px;
-  background: #eef3f9;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
 
   .base-item.active & {
-    color: #1d4ed8;
-    background: #dbeafe;
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-8);
   }
 }
 
@@ -911,7 +909,7 @@ onUnmounted(() => timer && clearInterval(timer));
 
   strong {
     overflow: hidden;
-    color: #15233d;
+    color: #303133;
     font-size: 13px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -919,7 +917,7 @@ onUnmounted(() => timer && clearInterval(timer));
 
   small {
     overflow: hidden;
-    color: #8b97aa;
+    color: #909399;
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -978,10 +976,9 @@ onUnmounted(() => timer && clearInterval(timer));
   gap: 12px;
   margin-bottom: 12px;
   padding: 14px 16px;
-  border: 1px solid #dce8f8;
-  border-radius: 14px;
-  background: radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.12), transparent 42%),
-  linear-gradient(135deg, #f4f9ff, #eef5ff);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  background: var(--el-fill-color-blank);
 }
 
 .hero-eyebrow {
@@ -997,7 +994,7 @@ onUnmounted(() => timer && clearInterval(timer));
   min-width: 0;
 
   strong {
-    color: #15233d;
+    color: #303133;
     font-size: 18px;
     line-height: 1.25;
   }
@@ -1010,7 +1007,7 @@ onUnmounted(() => timer && clearInterval(timer));
 
   span {
     padding: 3px 10px;
-    color: #5b6b82;
+    color: #909399;
     font-size: 12px;
     border: 1px solid #d7e4f5;
     border-radius: 999px;
@@ -1066,13 +1063,13 @@ onUnmounted(() => timer && clearInterval(timer));
   gap: 8px;
   align-items: center;
   padding: 10px 12px;
-  border: 1px solid #e8eef6;
+  border: 1px solid #ebeef5;
   border-radius: 12px;
-  background: #f7faff;
+  background: #f5f7fa;
 }
 
 .task-toolbar {
-  color: #7b8798;
+  color: #909399;
   font-size: 12px;
 }
 

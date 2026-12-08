@@ -6,17 +6,7 @@
       <span class="app-hint">表单模板中配置；与工单「人工/智能体」分流不同</span>
     </div>
 
-    <el-alert
-      v-if="!canStart"
-      class="mb-4"
-      type="warning"
-      :closable="false"
-      show-icon
-      title="工单尚未办结，暂不能加入智能体外呼队列"
-      description="请先完成办理并点「办结」。办结后可在此确认号码并入队；也可在处理页改为人工回访并登记结果。"
-    />
-
-    <el-form v-if="options?.mode === 'AUTO'" label-position="top" class="mb-4 border-b pb-4">
+    <el-form v-if="isAutoEnqueueMode" label-position="top" class="mb-4 border-b pb-4">
       <el-form-item label="自动回访号码">
         <el-select v-model="automaticPhone" class="w-full" placeholder="请选择已向客户核实的回访号码">
           <el-option v-for="item in options.automaticPhones" :key="item.phone" :label="`${item.phone} · ${item.source}`" :value="item.phone" />
@@ -34,7 +24,7 @@
       <el-button v-if="options.confirmedPhone" :loading="savingContact" @click="saveContact(false)">撤销确认</el-button>
     </el-form>
 
-    <el-form v-if="canStart && options && options.mode !== 'OFF'" v-loading="loading" label-position="top">
+    <el-form v-if="options && options.mode !== 'OFF'" v-loading="loading" label-position="top">
       <el-form-item label="回访号码">
         <el-select v-model="phone" class="w-full" placeholder="请选择并核对回访号码" @change="confirmed = false">
           <el-option v-for="item in options?.phones || []" :key="item.phone" :label="`${item.phone} · ${item.source}`" :value="item.phone" />
@@ -109,7 +99,6 @@ type History = {
 const visible = ref(false);
 const loading = ref(false);
 const submitting = ref(false);
-const canStart = ref(false);
 const canExecute = checkPermi(['callcenter:auto-outbound-task:execute']);
 const ticketId = ref<Id>();
 const options = ref<Options>();
@@ -119,7 +108,16 @@ const taskId = ref<string>();
 const confirmed = ref(false);
 const readOnlyMode = ref<TicketCallbackMode>();
 const callbackMode = computed(() => options.value?.mode ?? readOnlyMode.value);
-const modeLabels: Record<TicketCallbackMode, string> = { OFF: '关闭', MANUAL: '仅手动', AUTO: '办结后自动' };
+const modeLabels: Record<TicketCallbackMode, string> = {
+  OFF: '关闭',
+  MANUAL: '坐席分流（旧）',
+  AUTO: '办结后自动补访（旧）',
+  BOTH: '正式+简易共用'
+};
+const isAutoEnqueueMode = computed(() => {
+  const mode = callbackMode.value;
+  return mode === 'AUTO' || mode === 'BOTH';
+});
 const automaticPhone = ref<string>();
 const automaticPhoneHint = computed(() => {
   const number = options.value?.confirmedPhone;
@@ -171,7 +169,7 @@ const reloadHistory = async () => {
     loading.value = false;
   }
 };
-const open = async (id: Id, resolved: boolean) => {
+const open = async (id: Id, _resolved = true) => {
   ticketId.value = id;
   history.value = [];
   options.value = undefined;
@@ -180,7 +178,6 @@ const open = async (id: Id, resolved: boolean) => {
   confirmed.value = false;
   readOnlyMode.value = undefined;
   automaticPhone.value = undefined;
-  canStart.value = resolved;
   visible.value = true;
   await Promise.all([reloadHistory(), canExecute ? reloadOptions(id) : loadMode(id)]);
 };
@@ -247,7 +244,7 @@ defineExpose({ open });
   margin: 4px 0 10px;
 }
 .app-hint {
-  color: #94a3b8;
+  color: #909399;
   font-size: 12px;
 }
 </style>

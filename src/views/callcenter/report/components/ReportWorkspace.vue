@@ -570,10 +570,10 @@ const handleAgentDetailTabChange = (name: string | number) => {
   if (name === 'presence') loadAgentPresence();
   if (name === 'calls') loadAgentCalls();
 };
-const chartPalette = ['#2563eb', '#0ea5e9', '#14b8a6', '#6366f1', '#f59e0b'];
+const chartPalette = ['#409EFF', '#0ea5e9', '#14b8a6', '#6366f1', '#f59e0b'];
 const chartBase = () => ({
   color: chartPalette,
-  textStyle: { fontFamily: 'inherit', fontSize: 11, color: '#64748b' },
+  textStyle: { fontFamily: 'inherit', fontSize: 11, color: '#909399' },
   tooltip: {
     trigger: 'axis',
     backgroundColor: 'rgba(15, 23, 42, 0.92)',
@@ -589,19 +589,19 @@ const renderTrend = () => {
   trendChart = echarts.init(trendChartRef.value);
   trendChart.setOption({
     ...chartBase(),
-    legend: { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { fontSize: 11, color: '#64748b' } },
+    legend: { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { fontSize: 11, color: '#909399' } },
     xAxis: {
       type: 'category',
       boundaryGap: false,
       data: trend.value.map((i) => trendBucketLabel(i.bucket)),
       axisLine: { lineStyle: { color: '#e2e8f0' } },
-      axisLabel: { color: '#94a3b8' }
+      axisLabel: { color: '#909399' }
     },
     yAxis: {
       type: 'value',
       minInterval: 1,
-      axisLabel: { color: '#94a3b8' },
-      splitLine: { lineStyle: { color: '#edf1f6', type: 'dashed' } }
+      axisLabel: { color: '#909399' },
+      splitLine: { lineStyle: { color: '#ebeef5', type: 'dashed' } }
     },
     series: [
       {
@@ -644,13 +644,13 @@ const renderDistribution = () => {
       type: 'category',
       data: distribution.value.map((i) => resultLabel(i.category)),
       axisLine: { lineStyle: { color: '#e2e8f0' } },
-      axisLabel: { color: '#94a3b8' }
+      axisLabel: { color: '#909399' }
     },
     yAxis: {
       type: 'value',
       minInterval: 1,
-      axisLabel: { color: '#94a3b8' },
-      splitLine: { lineStyle: { color: '#edf1f6', type: 'dashed' } }
+      axisLabel: { color: '#909399' },
+      splitLine: { lineStyle: { color: '#ebeef5', type: 'dashed' } }
     },
     series: [
       {
@@ -660,8 +660,8 @@ const renderDistribution = () => {
         itemStyle: {
           borderRadius: [6, 6, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#60a5fa' },
-            { offset: 1, color: '#2563eb' }
+            { offset: 0, color: 'var(--el-color-primary-light-3)' },
+            { offset: 1, color: '#409EFF' }
           ])
         }
       }
@@ -678,8 +678,8 @@ const renderRank = (names: string[], values: number[]) => {
     xAxis: {
       type: 'value',
       minInterval: 1,
-      axisLabel: { color: '#94a3b8' },
-      splitLine: { lineStyle: { color: '#edf1f6', type: 'dashed' } }
+      axisLabel: { color: '#909399' },
+      splitLine: { lineStyle: { color: '#ebeef5', type: 'dashed' } }
     },
     yAxis: { type: 'category', inverse: true, data: names, axisLabel: { color: '#475569' } },
     series: [
@@ -691,10 +691,10 @@ const renderRank = (names: string[], values: number[]) => {
           borderRadius: [0, 6, 6, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
             { offset: 0, color: '#93c5fd' },
-            { offset: 1, color: '#2563eb' }
+            { offset: 1, color: '#409EFF' }
           ])
         },
-        label: { show: true, position: 'right', color: '#64748b', fontSize: 11 }
+        label: { show: true, position: 'right', color: '#909399', fontSize: 11 }
       }
     ]
   });

@@ -177,8 +177,8 @@ const trendMetricLabel = computed(() => {
   return hit?.name || '主指标'
 })
 
-const kpiTones = ['#3b82f6', '#f59e0b', '#ea580c', '#f97316', '#38bdf8', '#ef4444', '#fb923c', '#2563eb']
-const kpiSoft = ['#eff6ff', '#fffbeb', '#fff7ed', '#fff7ed', '#f0f9ff', '#fef2f2', '#fff7ed', '#eff6ff']
+const kpiTones = ['#409EFF', '#f59e0b', '#ea580c', '#f97316', 'var(--el-color-primary-light-3)', '#ef4444', '#fb923c', '#409EFF']
+const kpiSoft = ['#ecf5ff', '#fffbeb', '#fff7ed', '#fff7ed', '#f0f9ff', '#fef2f2', '#fff7ed', '#ecf5ff']
 const kpiIcons = [DataLine, Phone, CircleCheck, Document, ChatDotRound, Warning, TrendCharts, Headset]
 
 const periodLabel = computed(() => {
@@ -280,19 +280,19 @@ function renderTrend() {
   }
   chart.setOption(
     {
-      color: ['#2563eb', '#94a3b8', '#f59e0b'],
+      color: ['#409EFF', '#909399', '#f59e0b'],
       tooltip: { trigger: 'axis' },
       legend: { data: ['本期', '同比', '环比'], top: 0, right: 0, textStyle: { fontSize: 11 } },
       grid: { left: 36, right: 16, top: 28, bottom: 28 },
       xAxis: {
         type: 'category',
         data: points.map((p) => p.bucket),
-        axisLabel: { fontSize: 11, color: '#64748b' }
+        axisLabel: { fontSize: 11, color: '#909399' }
       },
       yAxis: {
         type: 'value',
         splitLine: { lineStyle: { color: '#eef2f7' } },
-        axisLabel: { fontSize: 11, color: '#64748b' }
+        axisLabel: { fontSize: 11, color: '#909399' }
       },
       series: [
         { name: '本期', type: 'line', smooth: true, showSymbol: false, data: points.map((p) => p.current) },
@@ -449,22 +449,22 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 12px;
   color: #1e293b;
-  background: #f5f7fb;
+  background: #ffffff;
 }
 
 .toolbar-card,
 .sheet-card,
 .trend-card,
 .ai-summary-card {
-  border: 1px solid #e5eaf2;
-  border-radius: 10px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
   background: #fff;
 }
 
 .ai-summary-card {
   padding: 12px 16px;
-  border-color: #c7d7f5;
-  background: linear-gradient(180deg, #f5f8ff 0%, #ffffff 70%);
+  border-color: #ebeef5;
+  background: #fff;
 }
 
 .ai-summary-card__head {
@@ -516,7 +516,7 @@ onBeforeUnmount(() => {
   p {
     margin: 6px 0 0;
     font-size: 12px;
-    color: #64748b;
+    color: #909399;
   }
 }
 
@@ -534,9 +534,9 @@ onBeforeUnmount(() => {
   margin: 8px 0 0;
   padding: 6px 10px;
   border-radius: 6px;
-  background: #f8fafc;
+  background: #f5f7fa;
   border: 1px solid #e2e8f0;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
   line-height: 1.4;
 }
@@ -575,10 +575,10 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 78px;
   padding: 10px 10px 10px 12px;
-  border-radius: 10px;
-  border: 1px solid #e8eef5;
-  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  border-radius: 6px;
+  border: 1px solid #ebeef5;
+  background: #ffffff;
+  box-shadow: none;
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 
@@ -628,7 +628,7 @@ onBeforeUnmount(() => {
 .kpi-card__name {
   min-width: 0;
   flex: 1;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
@@ -658,7 +658,7 @@ onBeforeUnmount(() => {
 
   small {
     margin-left: 2px;
-    color: #94a3b8;
+    color: #909399;
     font-size: 11px;
     font-weight: 600;
   }
@@ -674,8 +674,8 @@ onBeforeUnmount(() => {
   span {
     padding: 0 5px;
     border-radius: 999px;
-    background: #f1f5f9;
-    color: #64748b;
+    background: #f5f7fa;
+    color: #909399;
     font-size: 10px;
     line-height: 1.4;
     white-space: nowrap;
@@ -692,7 +692,7 @@ onBeforeUnmount(() => {
   }
 
   .flat {
-    color: #64748b;
+    color: #909399;
   }
 }
 
@@ -712,7 +712,7 @@ onBeforeUnmount(() => {
 
 .sheet-sub {
   margin: 4px 0 0;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
 }
 
@@ -755,7 +755,7 @@ onBeforeUnmount(() => {
 
   p {
     margin: 4px 0 0;
-    color: #64748b;
+    color: #909399;
     font-size: 12px;
     line-height: 1.5;
   }
@@ -763,13 +763,13 @@ onBeforeUnmount(() => {
 
 .report-table {
   --el-table-border-color: #e8eef5;
-  --el-table-header-bg-color: #f1f5f9;
+  --el-table-header-bg-color: #f5f7fa;
   --el-table-header-text-color: #334155;
-  --el-table-row-hover-bg-color: #f8fafc;
+  --el-table-row-hover-bg-color: #f5f7fa;
   --el-table-text-color: #1e293b;
 
   :deep(th.el-table__cell) {
-    background: #f1f5f9 !important;
+    background: #f5f7fa !important;
     color: #334155 !important;
     font-weight: 600;
   }
@@ -779,7 +779,7 @@ onBeforeUnmount(() => {
   }
 
   :deep(.is-dim-col) {
-    background: #f8fafc !important;
+    background: #f5f7fa !important;
     color: #475569;
     font-weight: 500;
   }
@@ -806,13 +806,13 @@ onBeforeUnmount(() => {
   }
 
   :deep(.is-meta td.el-table__cell) {
-    color: #64748b;
-    background: #f8fafc !important;
+    color: #909399;
+    background: #f5f7fa !important;
   }
 }
 
 .metric-collapse {
-  border: 1px solid #e5eaf2;
+  border: 1px solid #ebeef5;
   border-radius: 10px;
   overflow: hidden;
   background: #fff;
@@ -823,7 +823,7 @@ onBeforeUnmount(() => {
     font-size: 13px;
     font-weight: 600;
     color: #475569;
-    background: #f8fafc;
+    background: #f5f7fa;
   }
 
   :deep(.el-collapse-item__content) {

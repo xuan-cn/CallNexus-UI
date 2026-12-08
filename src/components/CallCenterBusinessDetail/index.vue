@@ -72,7 +72,26 @@
             placement="top"
           >
             <span class="ticket-action-bar__visit">
-              <template v-if="!hasVisitPlan">
+              <!-- 简易单只看回访进度，不切换人工/智能体 -->
+              <template v-if="!isFormalTicket">
+                <el-button
+                  v-if="hasVisitPlan"
+                  size="small"
+                  link
+                  type="primary"
+                  :disabled="processBusy"
+                  @click="openVisitRecords"
+                >查看回访</el-button>
+                <el-button
+                  v-if="hasVisitPlan && !visitDone && !isManualVisit"
+                  size="small"
+                  type="primary"
+                  :disabled="processBusy || !canVisitOrSatisfaction"
+                  @click="continueAiVisit"
+                >继续回访</el-button>
+                <span v-if="!hasVisitPlan" class="ticket-flow-block__hint">未开启自动回访</span>
+              </template>
+              <template v-else-if="!hasVisitPlan">
                 <el-button size="small" :disabled="processBusy || !canVisitOrSatisfaction" @click="applyVisitMode('MANUAL')">人工回访</el-button>
                 <el-button size="small" :disabled="processBusy || !canVisitOrSatisfaction" @click="applyVisitMode('AI')">智能体回访</el-button>
               </template>
@@ -162,12 +181,15 @@
           </el-descriptions-item>
         </el-descriptions>
 
-        <div v-if="businessType === 'TICKET' && isFormalTicket" class="water-dispatch-panel">
+        <div v-if="businessType === 'TICKET' && isFormalTicket" class="water-dispatch-panel" :class="{ 'is-empty': !waterDispatch && !waterStatusLoading }">
           <div class="section-title row-between">
             <span>二级办理详情</span>
             <span v-if="waterDispatch?.updatedAt" class="dispatch-updated">更新 {{ waterDispatch.updatedAt }}</span>
           </div>
-          <el-empty v-if="!waterDispatch && !waterStatusLoading" description="尚未推送或暂无回调数据" :image-size="52" />
+          <div v-if="!waterDispatch && !waterStatusLoading" class="dispatch-empty">
+            <span class="dispatch-empty__dot" aria-hidden="true" />
+            <p>尚未推送二级，暂无签收 / 派工 / 上报回写</p>
+          </div>
           <el-descriptions v-else-if="waterDispatch" class="detail-summary" :column="2" border>
             <el-descriptions-item label="外部工单号">{{ waterDispatch.externalTicketNo || '-' }}</el-descriptions-item>
             <el-descriptions-item label="处置状态">
@@ -502,7 +524,7 @@
                     </el-card>
                   </el-timeline-item>
                 </el-timeline>
-                <el-empty v-else description="暂无过程/跟进记录" :image-size="70" />
+                <el-empty v-else description="暂无过程/跟进记录" :image-size="48" />
               </div>
             </el-tab-pane>
             <el-tab-pane label="通话记录" name="calls">
@@ -700,6 +722,7 @@ import { getFormTemplate, listFormTemplates } from '@/api/callcenter/form-templa
 import { FormBusinessType, FormField, FormTemplate } from '@/api/callcenter/form-template/types';
 import {
   applyTicketProcess,
+  armTicketAiCallback,
   getTicket,
   listTicketEvents,
   type TicketProcessAction,
@@ -1431,7 +1454,7 @@ const ticketResolved = computed(() => ['RESOLVED', 'CLOSED'].includes(String(tic
 const openCallbackDrawer = (id?: string | number, resolved?: boolean) => {
   const ticketId = id ?? props.businessId;
   if (ticketId == null) return;
-  callbackDrawerRef.value?.open(ticketId, resolved ?? ticketResolved.value);
+  callbackDrawerRef.value?.open(ticketId, resolved ?? true);
 };
 const openVisitRecords = () => {
   if (!props.businessId) return;
@@ -1439,32 +1462,38 @@ const openVisitRecords = () => {
     openProcessDialog('SATISFACTION', { edit: false });
     return;
   }
-  openCallbackDrawer(props.businessId, ticketResolved.value);
+  openCallbackDrawer(props.businessId, true);
 };
-const continueAiVisit = () => {
-  if (!props.businessId || (!canVisitOrSatisfaction.value && !visitDone.value && !visitFailed.value)) return;
-  if (!ticketResolved.value && !visitDone.value && !visitFailed.value) {
-    ElMessage.info('智能体回访需工单办结后才能加入外呼队列。请先完成办理并办结，或改为人工回访登记结果。');
-    return;
+const continueAiVisit = async () => {
+  if (!props.businessId || processBusy.value) return;
+  if (!canVisitOrSatisfaction.value && !visitDone.value && !visitFailed.value) return;
+  processBusy.value = true;
+  try {
+    await armTicketAiCallback(props.businessId);
+    ElMessage.success('已自动取号并加入外呼队列');
+    await reload();
+  } catch (error: any) {
+    ElMessage.error(error?.message || '自动入队失败，请确认工单有有效联系电话');
+  } finally {
+    processBusy.value = false;
   }
-  openCallbackDrawer(props.businessId, ticketResolved.value || visitDone.value || visitFailed.value);
 };
 const applyVisitMode = async (mode: 'MANUAL' | 'AI') => {
   if (!props.businessId || processBusy.value || !canVisitOrSatisfaction.value) return;
   const isManual = mode === 'MANUAL';
   const switching = hasVisitPlan.value && currentVisitMode.value !== mode;
+  const title = switching ? (isManual ? '改为人工回访' : '改为智能体回访') : isManual ? '确认人工回访' : '确认智能体回访';
+  const message = switching
+    ? `当前为「${visitModeLabel(currentVisitMode.value)}」，确认改为「${visitModeLabel(mode)}」？`
+    : isManual
+      ? '将本工单标记为「人工回访」。确定后请登记回访结果（满意度/客户意见）。是否继续？'
+      : '将本工单标记为「智能体回访」，并自动取号加入外呼队列。回访完成后再办结。是否继续？';
   try {
-    await ElMessageBox.confirm(
-      switching
-        ? `当前为「${visitModeLabel(currentVisitMode.value)}」，确认改为「${visitModeLabel(mode)}」？`
-        : isManual
-          ? '将本工单标记为「人工回访」。确定后请登记回访结果（满意度/客户意见）。是否继续？'
-          : ticketResolved.value
-            ? '将本工单标记为「智能体回访」，并打开回访抽屉以便确认号码、加入外呼队列。是否继续？'
-            : '将本工单标记为「智能体回访」。工单办结后可在回访抽屉确认号码并加入外呼队列。是否继续？',
-      switching ? (isManual ? '改为人工回访' : '改为智能体回访') : isManual ? '确认人工回访' : '确认智能体回访',
-      { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' }
-    );
+    await ElMessageBox.confirm(message, title, {
+      type: 'warning',
+      confirmButtonText: '确定',
+      cancelButtonText: '取消'
+    });
   } catch {
     return;
   }
@@ -1472,12 +1501,14 @@ const applyVisitMode = async (mode: 'MANUAL' | 'AI') => {
   try {
     const { data } = await applyTicketProcess(props.businessId, { action: 'VISIT', visitMode: mode });
     detail.value = data;
-    ElMessage.success(isManual ? '已标记人工回访，请登记回访结果' : '已标记智能体回访');
     await loadProcessEvents();
     if (isManual) {
+      ElMessage.success('已标记人工回访，请登记回访结果');
       openProcessDialog('SATISFACTION', { edit: true });
     } else {
-      callbackDrawerRef.value?.open(props.businessId, ticketResolved.value);
+      await armTicketAiCallback(props.businessId);
+      ElMessage.success('已标记智能体回访，并自动加入外呼队列');
+      await reload();
     }
   } catch (error: any) {
     ElMessage.error(error?.message || '回访操作失败');
@@ -1713,8 +1744,8 @@ defineExpose({
   width: 100%;
   margin: 0 0 12px;
   padding: 10px 14px;
-  border: 1px solid #e2eaf4;
-  border-radius: 10px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
   background: #fff;
 }
 
@@ -1737,13 +1768,13 @@ defineExpose({
   gap: 8px;
 
   strong {
-    color: #16324f;
+    color: #303133;
     font-size: 13px;
   }
 }
 
 .ticket-flow-block__hint {
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
 }
 
@@ -1755,7 +1786,7 @@ defineExpose({
 
 .flow-note {
   margin-bottom: 8px;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
 
   &--warn {
@@ -1781,7 +1812,7 @@ defineExpose({
   align-items: center;
   min-width: 56px;
   gap: 4px;
-  color: #94a3b8;
+  color: #909399;
   font-size: 12px;
   line-height: 1.2;
 
@@ -1810,12 +1841,12 @@ defineExpose({
 
   &.is-current,
   &.is-finished {
-    color: #1d4ed8;
+    color: var(--el-color-primary);
     font-weight: 600;
 
     .flow-strip__dot {
-      background: #3b82f6;
-      border-color: #3b82f6;
+      background: var(--el-color-primary);
+      border-color: var(--el-color-primary);
       box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
     }
   }
@@ -1857,7 +1888,7 @@ defineExpose({
 
 .ticket-action-bar__label {
   margin-right: 2px;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
 }
 
@@ -1879,10 +1910,41 @@ defineExpose({
 .water-dispatch-panel {
   margin-top: 14px;
   padding-top: 8px;
+
+  &.is-empty {
+    padding-bottom: 2px;
+  }
+}
+
+.dispatch-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px dashed #dcdfe6;
+  background: #fafafa;
+  color: #909399;
+  font-size: 13px;
+  line-height: 1.45;
+
+  p {
+    margin: 0;
+  }
+}
+
+.dispatch-empty__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c0c4cc;
+  flex: 0 0 auto;
 }
 
 .dispatch-updated {
-  color: #7a93a3;
+  color: #909399;
   font-size: 12px;
   font-weight: 400;
 }
@@ -1935,7 +1997,7 @@ defineExpose({
   border: 1px solid #e5e7eb;
   overflow: hidden;
   cursor: pointer;
-  background: #f8fafc;
+  background: #f5f7fa;
 }
 .dispatch-attach__files {
   display: flex;
@@ -1948,7 +2010,7 @@ defineExpose({
   word-break: break-all;
 }
 .text-muted {
-  color: #94a3b8;
+  color: #909399;
 }
 .row-between {
   display: flex;
@@ -1987,7 +2049,7 @@ defineExpose({
 :deep(.customer-detail-drawer .el-drawer__body) {
   padding: 16px 20px 20px;
   overflow: hidden;
-  background: linear-gradient(180deg, #f7faff 0%, #ffffff 28%);
+  background: #fafafa;
 }
 
 :deep(.ticket-detail-drawer .el-drawer__body) {
@@ -2016,8 +2078,8 @@ defineExpose({
   gap: 8px;
   margin-top: 12px;
   padding: 12px 4px 4px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, #fff 28%);
-  border-top: 1px solid #e8eef6;
+  background: #fff;
+  border-top: 1px solid #ebeef5;
 }
 
 .detail-left {
@@ -2050,12 +2112,12 @@ defineExpose({
   }
 
   strong {
-    color: #17345f;
+    color: #303133;
     font-size: 15px;
   }
 
   span {
-    color: #8391a7;
+    color: #909399;
     font-size: 12px;
   }
 }
@@ -2070,9 +2132,9 @@ defineExpose({
 .assist-transcript,
 .assist-recommendation {
   min-width: 0;
-  border: 1px solid #e3eaf4;
-  border-radius: 12px;
-  background: #f7f9fc;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fafafa;
 }
 
 .assist-transcript {
@@ -2092,7 +2154,7 @@ defineExpose({
   padding: 9px 12px;
   border: 1px solid transparent;
   border-radius: 12px;
-  color: #243552;
+  color: #303133;
   font: inherit;
   text-align: left;
   cursor: default;
@@ -2108,18 +2170,18 @@ defineExpose({
   &.speaker-agent,
   &.speaker-ai {
     justify-self: end;
-    background: #edf6ff;
+    background: var(--el-color-primary-light-9);
   }
 
   &.selected {
-    border-color: #5c9ee8;
-    box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.1);
+    border-color: var(--el-color-primary-light-5);
+    box-shadow: 0 0 0 2px var(--el-color-primary-light-8);
   }
 }
 
 .assist-speaker {
   margin-bottom: 3px;
-  color: #8190a6;
+  color: #909399;
   font-size: 11px;
 }
 
@@ -2133,7 +2195,7 @@ defineExpose({
   align-self: start;
   min-height: 210px;
   padding: 14px;
-  background: linear-gradient(155deg, #f6fbff, #eef6ff);
+  background: #fafafa;
 }
 
 .recommendation-title,
@@ -2147,13 +2209,13 @@ defineExpose({
 .live-ticket-draft {
   margin-top: 12px;
   padding: 14px 16px;
-  border: 1px solid #d9e7fb;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #f7fbff, #eef6ff);
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
 
   p {
     margin: 10px 0;
-    color: #46566f;
+    color: #606266;
     font-size: 12px;
     line-height: 1.7;
     white-space: pre-wrap;
@@ -2201,7 +2263,7 @@ defineExpose({
   justify-content: space-between;
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid #dce8f8;
+  border-top: 1px solid #ebeef5;
 
   > div {
     display: flex;
@@ -2214,8 +2276,8 @@ defineExpose({
   margin-top: 12px;
   padding: 14px;
   overflow-y: auto;
-  border: 1px solid #dce8f8;
-  border-radius: 10px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
   background: #fff;
 
   :deep(.el-form-item) {
@@ -2223,7 +2285,7 @@ defineExpose({
   }
 
   :deep(.el-form-item__label) {
-    color: #53637a;
+    color: #606266;
     font-size: 12px;
   }
 }
@@ -2235,15 +2297,15 @@ defineExpose({
   gap: 12px;
   margin: 4px 0 12px;
   padding-top: 12px;
-  border-top: 1px solid #edf1f6;
+  border-top: 1px solid #ebeef5;
 
   strong {
-    color: #27364d;
+    color: #303133;
     font-size: 13px;
   }
 
   span {
-    color: #8391a7;
+    color: #909399;
     font-size: 11px;
   }
 }
@@ -2253,7 +2315,7 @@ defineExpose({
 }
 
 .recommendation-title {
-  color: #17345f;
+  color: #303133;
   font-size: 14px;
   font-weight: 700;
 }
@@ -2261,20 +2323,20 @@ defineExpose({
 .recommendation-content {
   margin-top: 12px;
   padding: 12px;
-  border-radius: 10px;
-  color: #1d3557;
+  border-radius: 8px;
+  color: #303133;
   font-size: 13px;
   line-height: 1.75;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: #fff;
-  box-shadow: 0 6px 18px rgba(45, 96, 158, 0.08);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
 }
 
 .recommendation-actions {
   justify-content: flex-end;
   margin-top: 8px;
-  color: #97a3b6;
+  color: #909399;
   font-size: 11px;
 }
 
@@ -2284,7 +2346,7 @@ defineExpose({
   align-items: center;
   gap: 6px;
   min-height: 120px;
-  color: #7d899b;
+  color: #909399;
   font-size: 12px;
 }
 
@@ -2292,7 +2354,7 @@ defineExpose({
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #aeb8c7;
+  background: #c0c4cc;
   animation: assist-dot 1.1s ease-in-out infinite;
 
   &:nth-child(2) {
@@ -2329,9 +2391,9 @@ defineExpose({
   gap: 14px;
   margin-bottom: 14px;
   padding: 14px 16px;
-  border: 1px solid #dce8f8;
-  border-radius: 14px;
-  background: radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.16), transparent 42%), linear-gradient(135deg, #f4f9ff, #eef5ff);
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fafafa;
 }
 
 .customer-avatar {
@@ -2342,9 +2404,9 @@ defineExpose({
   color: #fff;
   font-size: 18px;
   font-weight: 700;
-  border-radius: 14px;
-  background: linear-gradient(145deg, #38bdf8, #2563eb);
-  box-shadow: 0 8px 16px rgba(37, 99, 235, 0.22);
+  border-radius: 8px;
+  background: var(--el-color-primary);
+  box-shadow: none;
 }
 
 .customer-hero-copy {
@@ -2355,14 +2417,14 @@ defineExpose({
 
   strong {
     overflow: hidden;
-    color: #15233d;
+    color: #303133;
     font-size: 16px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   small {
-    color: #6b7c94;
+    color: #909399;
     font-size: 12px;
   }
 }
@@ -2370,8 +2432,8 @@ defineExpose({
 .detail-summary {
   width: 100%;
   overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid #e2ebf5;
+  border-radius: 8px;
+  border: 1px solid #ebeef5;
   background: #fff;
 
   :deep(.el-descriptions__table) {
@@ -2396,9 +2458,9 @@ defineExpose({
   padding: 10px 12px;
   white-space: nowrap;
   word-break: keep-all;
-  color: #5b6b82;
+  color: #909399;
   font-weight: 600;
-  background: #f5f8fc;
+  background: #fafafa;
   vertical-align: top;
 }
 
@@ -2406,7 +2468,7 @@ defineExpose({
 .detail-summary :deep(.el-descriptions__cell.is-bordered-content) {
   min-width: 120px;
   padding: 10px 14px;
-  color: #24324c;
+  color: #303133;
   font-weight: 500;
   word-break: break-word;
   overflow-wrap: anywhere;
@@ -2417,17 +2479,17 @@ defineExpose({
 
 .section-title {
   margin-bottom: 12px;
-  color: #15233d;
+  color: #303133;
   font-weight: 700;
 }
 
 .side-panel {
   height: 100%;
   padding: 0 14px 14px;
-  border: 1px solid #dce8f8;
-  border-radius: 14px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
   background: #fff;
-  box-shadow: 0 10px 24px rgba(28, 48, 78, 0.05);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -2491,13 +2553,13 @@ defineExpose({
   gap: 12px;
   margin-bottom: 12px;
   padding: 10px 12px;
-  border: 1px solid #e8eef6;
-  border-radius: 10px;
-  background: #f7faff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fafafa;
 }
 
 .phone-tip {
-  color: #7b8798;
+  color: #909399;
   font-size: 12px;
   line-height: 18px;
 }
@@ -2528,31 +2590,31 @@ defineExpose({
   white-space: pre-line;
   line-height: 1.8;
   overflow-wrap: anywhere;
-  color: #24324c;
+  color: #303133;
 }
 
 .follow-up-user {
   margin-top: 8px;
   font-size: 12px;
-  color: #7b8798;
+  color: #909399;
 }
 
 :deep(.el-timeline-item__timestamp) {
-  color: #8b97aa;
+  color: #909399;
 }
 
 :deep(.el-timeline .el-card) {
-  border: 1px solid #e8eef6;
-  border-radius: 12px;
-  background: #fafcff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
   box-shadow: none;
 }
 
 .call-record-item {
   margin-bottom: 12px;
-  border: 1px solid #e8eef6;
-  border-radius: 12px;
-  background: #fafcff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
 }
 
 .call-record-item :deep(.el-card__body) {
@@ -2563,13 +2625,13 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #7b8798;
+  color: #909399;
   font-size: 12px;
 }
 
 .call-record-number {
   margin: 12px 0;
-  color: #15233d;
+  color: #303133;
   font-size: 16px;
   font-weight: 700;
 }
@@ -2578,7 +2640,7 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: #5f6e86;
+  color: #606266;
   font-size: 13px;
 }
 

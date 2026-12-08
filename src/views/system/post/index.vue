@@ -1,9 +1,9 @@
 <template>
-  <div class="p-2">
+  <div class="app-container">
     <el-row :gutter="20">
       <!-- 部门树 -->
       <el-col :lg="4" :xs="24" style="">
-        <el-card shadow="hover">
+        <el-card shadow="never">
           <el-input v-model="deptName" placeholder="请输入部门名称" prefix-icon="Search" clearable />
           <el-tree
             ref="deptTreeRef"
@@ -22,7 +22,7 @@
       <el-col :lg="20" :xs="24">
         <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
           <div v-show="showSearch" class="mb-[10px]">
-            <el-card shadow="hover">
+            <el-card shadow="never">
               <el-form ref="queryFormRef" :model="queryParams" :inline="true">
 
                 <el-form-item label="类别编码" prop="postCategory">
@@ -60,7 +60,7 @@
             </el-card>
           </div>
         </transition>
-        <el-card shadow="hover">
+        <el-card shadow="never">
           <template #header>
             <el-row :gutter="10" class="mb8">
               <el-col :span="1.5">

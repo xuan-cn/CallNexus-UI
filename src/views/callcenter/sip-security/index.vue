@@ -1,5 +1,5 @@
 <template>
-  <div class="p-2 sip-security-page">
+  <div class="app-container sip-security-page">
     <el-card shadow="never">
       <el-tabs v-model="activeTab" @tab-change="handleTabChange">
         <el-tab-pane label="安全事件" name="events">

@@ -420,7 +420,7 @@ onBeforeUnmount(() => {
 
   strong {
     overflow: hidden;
-    color: #15233d;
+    color: #303133;
     font-size: 15px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
 
   span {
     overflow: hidden;
-    color: #7b8798;
+    color: #909399;
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -462,14 +462,14 @@ onBeforeUnmount(() => {
 }
 
 .record-item:hover {
-  border-color: #c9dbf8;
-  background: #f8fbff;
+  border-color: #d9ecff;
+  background: #ffffff;
 }
 
 .record-item.active {
   border-color: #c9ddf7;
-  background: linear-gradient(90deg, #eef6ff, #f7fbff);
-  //box-shadow: inset 3px 0 0 #3b82f6;
+  background: linear-gradient(90deg, #ecf5ff, #ffffff);
+  //box-shadow: inset 3px 0 0 var(--el-color-primary);
 }
 
 .record-main {
@@ -490,7 +490,7 @@ onBeforeUnmount(() => {
     min-width: 0;
     flex: 1;
     overflow: hidden;
-    color: #15233d;
+    color: #303133;
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -498,7 +498,7 @@ onBeforeUnmount(() => {
 
   .number-arrow {
     flex: none;
-    color: #7b8798;
+    color: #909399;
     font-size: 12px;
   }
 }
@@ -508,7 +508,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: #7b8798;
+  color: #909399;
   font-size: 11px;
   line-height: 16px;
 }
@@ -526,7 +526,7 @@ onBeforeUnmount(() => {
   padding: 10px 12px;
   border: 1px solid #e4ecf6;
   border-radius: 12px;
-  background: #f7faff;
+  background: #f5f7fa;
 }
 
 .conversation-list {
@@ -539,7 +539,7 @@ onBeforeUnmount(() => {
   padding: 14px;
   border: 1px solid #e4ecf6;
   border-radius: 14px;
-  background: radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.08), transparent 36%), linear-gradient(180deg, #f8fbff, #f4f7fb);
+  background: radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.08), transparent 36%), linear-gradient(180deg, #ffffff, #f5f7fa);
 }
 
 .conversation-empty {
@@ -581,7 +581,7 @@ onBeforeUnmount(() => {
 }
 
 .is-customer .avatar {
-  background: #2563eb;
+  background: var(--el-color-primary);
 }
 
 .is-agent .avatar {
@@ -612,7 +612,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #8b97aa;
+  color: #909399;
   font-size: 11px;
 }
 

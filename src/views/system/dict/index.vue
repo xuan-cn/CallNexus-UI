@@ -1,9 +1,9 @@
 ﻿<template>
-  <div class="p-2 dict-page">
+  <div class="app-container">
     <el-row :gutter="16" class="dict-grid">
       <!-- 字典类型 -->
       <el-col :xs="24" :lg="12">
-        <el-card shadow="hover" class="dict-card">
+        <el-card shadow="never" class="dict-card">
           <template #header>
             <div class="dict-card__header">
               <div class="dict-card__title">字典管理</div>
@@ -98,7 +98,7 @@
 
       <!-- 字典数据 -->
       <el-col :xs="24" :lg="12">
-        <el-card shadow="hover" class="dict-card">
+        <el-card shadow="never" class="dict-card">
           <template #header>
             <div class="dict-card__header">
               <div class="dict-card__title">

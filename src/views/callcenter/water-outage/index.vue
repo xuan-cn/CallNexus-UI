@@ -1,0 +1,1219 @@
+<template>
+  <div class="app-container outage-page">
+    <div class="outage-shell">
+      <div class="outage-shell__header">
+        <div class="page-heading">
+          <h3>停水管理</h3>
+          <p>计划 / 临时 / 欠费三类模板 · 计划停水用二级天地图画范围</p>
+        </div>
+        <div class="page-actions">
+          <el-button @click="reload">刷新</el-button>
+          <el-button type="primary" icon="Plus" @click="openCreate">新增停水通知</el-button>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="type-tabs">
+          <button
+            v-for="item in typeFilterOptions"
+            :key="item.value"
+            type="button"
+            class="type-tab"
+            :class="{ active: query.templateCode === item.value }"
+            @click="switchType(item.value)"
+          >
+            <span class="type-dot" :class="`type-dot--${item.value || 'all'}`" />
+            {{ item.label }}
+          </button>
+        </div>
+        <div class="filter-right">
+          <el-select v-model="query.status" clearable placeholder="状态" class="filter-status" @change="reload">
+            <el-option v-for="item in OUTAGE_STATUS_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+          <el-input
+            v-model="query.keyword"
+            clearable
+            placeholder="标题 / 事由 / 范围"
+            class="filter-keyword"
+            @keyup.enter="reload"
+          >
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
+          </el-input>
+          <el-button type="primary" @click="reload">查询</el-button>
+        </div>
+      </div>
+
+      <div class="table-panel">
+        <el-table
+          v-loading="loading"
+          :data="rows"
+          size="small"
+          class="outage-table"
+          empty-text="暂无停水通知，点击右上角新增"
+        >
+          <el-table-column label="类型" width="96">
+            <template #default="{ row }">
+              <span class="type-chip" :class="`type-chip--${row.templateCode}`">
+                {{ row.templateLabel || templateLabel(row.templateCode) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="标题" min-width="160" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="notice-title">{{ row.title || '未命名通知' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="影响范围" min-width="160" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="scope-text">{{ row.impactScope || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="停水时段" width="210">
+            <template #default="{ row }">
+              <span class="time-text">{{ shortTime(row.startTime) || '—' }} ~ {{ shortTime(row.endTime) || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="84" align="center">
+            <template #default="{ row }">
+              <span class="status-dot" :class="`status-dot--${row.status}`">
+                {{ row.statusLabel || statusLabel(row.status) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="170" align="right">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-button
+                  v-if="row.status === 'DRAFT' || row.status === 'ACTIVE'"
+                  link
+                  type="primary"
+                  @click="openEdit(row)"
+                  >编辑</el-button
+                >
+                <el-button v-else link type="primary" @click="openView(row)">查看</el-button>
+                <el-button v-if="row.status === 'DRAFT'" link type="success" @click="doActivate(row)">生效</el-button>
+                <el-button v-if="row.status === 'ACTIVE'" link type="warning" @click="doRestore(row)">通水</el-button>
+                <el-dropdown trigger="click" @command="(cmd) => onMoreCommand(cmd, row)">
+                  <el-button link>更多</el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="view">查看</el-dropdown-item>
+                      <el-dropdown-item
+                        v-if="row.status === 'DRAFT' || row.status === 'ACTIVE'"
+                        command="void"
+                        divided
+                      >
+                        作废
+                      </el-dropdown-item>
+                      <el-dropdown-item v-if="row.status !== 'ACTIVE'" command="remove" divided>
+                        删除
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="pager">
+          <el-pagination
+            v-model:current-page="query.pageNum"
+            v-model:page-size="query.pageSize"
+            background
+            small
+            layout="total, sizes, prev, pager, next"
+            :total="total"
+            :page-sizes="[10, 20, 50]"
+            @current-change="reload"
+            @size-change="reload"
+          />
+        </div>
+      </div>
+    </div>
+
+    <el-drawer
+      v-model="dialog.visible"
+      :title="dialog.title"
+      size="560px"
+      destroy-on-close
+      append-to-body
+      class="outage-drawer"
+    >
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" :disabled="dialog.readonly" class="outage-form">
+        <section class="form-section">
+          <div class="section-label">停水类型</div>
+          <el-form-item prop="templateCode" required class="mb-0">
+            <div class="template-cards">
+              <button
+                v-for="item in OUTAGE_TEMPLATE_OPTIONS"
+                :key="item.value"
+                type="button"
+                class="template-card"
+                :class="{
+                  active: form.templateCode === item.value,
+                  locked: dialog.mode !== 'create'
+                }"
+                :disabled="dialog.mode !== 'create' && form.templateCode !== item.value"
+                @click="pickTemplate(item.value)"
+              >
+                <strong>{{ item.label }}</strong>
+                <span>{{ templateHint(item.value) }}</span>
+              </button>
+            </div>
+          </el-form-item>
+        </section>
+
+        <section class="form-section">
+          <div class="section-label">基本信息</div>
+          <el-row :gutter="16">
+            <el-col :span="24">
+              <el-form-item label="标题" prop="title">
+                <el-input v-model="form.title" maxlength="100" show-word-limit placeholder="可留空，按类型自动生成" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+
+          <template v-if="form.templateCode === 'PLANNED'">
+            <el-row :gutter="16">
+              <el-col :span="24">
+                <el-form-item label="停水事由">
+                  <el-input v-model="form.reason" type="textarea" :rows="2" maxlength="500" show-word-limit />
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :md="14">
+                <el-form-item label="起止时间">
+                  <el-date-picker
+                    v-model="timeRange"
+                    type="datetimerange"
+                    value-format="YYYY-MM-DD HH:mm:ss"
+                    start-placeholder="开始"
+                    end-placeholder="预计恢复"
+                    style="width: 100%"
+                  />
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :md="10">
+                <el-form-item label="发布单位">
+                  <el-input v-model="form.sourceUnit" placeholder="如：城北分公司" />
+                </el-form-item>
+              </el-col>
+            </el-row>
+          </template>
+
+          <template v-else-if="form.templateCode === 'TEMPORARY'">
+            <el-form-item label="子模板" prop="subTemplate" required>
+              <el-radio-group v-model="form.subTemplate" class="sub-radio">
+                <el-radio-button v-for="item in TEMPORARY_SUB_OPTIONS" :key="item.value" :value="item.value">{{
+                  item.label
+                }}</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+            <el-row :gutter="16">
+              <el-col :span="24">
+                <el-form-item label="停水事由">
+                  <el-input v-model="form.reason" type="textarea" :rows="2" />
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :md="8">
+                <el-form-item label="预计小时">
+                  <el-input-number v-model="form.expectedHours" :min="0" :max="720" :step="0.5" style="width: 100%" />
+                </el-form-item>
+              </el-col>
+              <el-col :xs="24" :md="16">
+                <el-form-item label="起止时间">
+                  <el-date-picker
+                    v-model="timeRange"
+                    type="datetimerange"
+                    value-format="YYYY-MM-DD HH:mm:ss"
+                    start-placeholder="开始"
+                    end-placeholder="预计恢复"
+                    style="width: 100%"
+                  />
+                </el-form-item>
+              </el-col>
+              <el-col v-if="form.subTemplate === 'REPAIR_VALVE'" :xs="24" :md="12">
+                <el-form-item label="关阀位置">
+                  <el-input v-model="form.extra.valveLocation" placeholder="如：某某路某某号阀门" />
+                </el-form-item>
+              </el-col>
+              <el-col v-if="form.subTemplate === 'REPAIR_VALVE'" :xs="24" :md="12">
+                <el-form-item label="影响片区">
+                  <el-input v-model="form.impactScope" placeholder="文字描述影响片区" />
+                </el-form-item>
+              </el-col>
+              <el-col v-if="form.subTemplate === 'BOOSTER_CLEAN'" :xs="24" :md="12">
+                <el-form-item label="加压站名称">
+                  <el-input v-model="form.extra.boosterName" />
+                </el-form-item>
+              </el-col>
+              <el-col v-if="form.subTemplate === 'BOOSTER_CLEAN'" :xs="24" :md="12">
+                <el-form-item label="影响范围">
+                  <el-input v-model="form.impactScope" />
+                </el-form-item>
+              </el-col>
+            </el-row>
+          </template>
+
+          <template v-else-if="form.templateCode === 'ARREARS'">
+            <el-row :gutter="16">
+              <el-col :span="24">
+                <el-form-item label="批次备注">
+                  <el-input v-model="form.reason" type="textarea" :rows="2" placeholder="欠费停水批次说明" />
+                </el-form-item>
+              </el-col>
+              <el-col :span="24">
+                <el-form-item label="起止时间">
+                  <el-date-picker
+                    v-model="timeRange"
+                    type="datetimerange"
+                    value-format="YYYY-MM-DD HH:mm:ss"
+                    start-placeholder="停水开始"
+                    end-placeholder="预计恢复（可空）"
+                    style="width: 100%"
+                  />
+                </el-form-item>
+              </el-col>
+            </el-row>
+          </template>
+        </section>
+
+        <section v-if="form.templateCode === 'PLANNED'" class="form-section">
+          <div class="section-label">影响范围 · 二级天地图</div>
+          <div class="map-panel">
+            <div class="map-panel__toolbar">
+              <div>
+                <strong>画范围</strong>
+                <p>{{ mapUrl ? '打开地图后圈选，完成后回传摘要、几何与户号' : '尚未配置地图入口，可先手填影响区域摘要' }}</p>
+              </div>
+              <el-button type="primary" plain size="small" :disabled="!mapUrl || dialog.readonly" @click="reloadMap">
+                {{ mapVisible ? '重新加载地图' : '加载地图' }}
+              </el-button>
+            </div>
+            <iframe v-if="mapUrl && mapVisible" :src="mapUrl" class="map-frame" title="outage-map" />
+            <div v-else class="map-placeholder">
+              <el-icon :size="28"><Location /></el-icon>
+              <span>{{ mapUrl ? '点击右上角加载二级天地图' : '请在「供水对接」配置计划停水地图 URL' }}</span>
+            </div>
+            <el-form-item label="影响区域摘要" class="map-fields mb-0">
+              <el-input
+                v-model="form.impactScope"
+                type="textarea"
+                :rows="2"
+                maxlength="1000"
+                show-word-limit
+                placeholder="地图回填后可再改；也可直接手填"
+              />
+            </el-form-item>
+            <div v-if="form.geomJson" class="map-meta">已接收范围几何 · {{ form.accounts.length }} 户</div>
+          </div>
+          <el-form-item label="应急取水点" class="mt-3">
+            <el-select
+              v-model="form.emergencyPoints"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              placeholder="输入后回车添加，如：城北营业厅、某某加压站"
+              style="width: 100%"
+            />
+          </el-form-item>
+          <div v-if="form.accounts.length" class="account-preview">
+            <div class="account-preview__head">
+              <strong>地图回传户号</strong>
+              <span>共 {{ form.accounts.length }} 户{{ form.accounts.length > 50 ? '（预览前 50）' : '' }}</span>
+            </div>
+            <el-table :data="form.accounts.slice(0, 50)" size="small" max-height="200">
+              <el-table-column prop="accountNo" label="户号" min-width="120" />
+              <el-table-column prop="accountName" label="户名" min-width="100" />
+              <el-table-column prop="address" label="地址" min-width="160" show-overflow-tooltip />
+            </el-table>
+          </div>
+        </section>
+
+        <section v-if="form.templateCode === 'TEMPORARY'" class="form-section">
+          <div class="section-label">影响范围 · GIS 辅助</div>
+          <p class="section-hint">地图用于辅助圈选影响户号，供热线解答。</p>
+          <div class="map-panel">
+            <div class="map-panel__toolbar">
+              <div>
+                <strong>辅助画范围</strong>
+                <p>{{ mapUrl ? '可选：圈选后回传摘要与户号' : '未配置地图时可手填影响范围' }}</p>
+              </div>
+              <el-button type="primary" plain size="small" :disabled="!mapUrl || dialog.readonly" @click="reloadMap">
+                {{ mapVisible ? '重新加载地图' : '加载地图' }}
+              </el-button>
+            </div>
+            <iframe v-if="mapUrl && mapVisible" :src="mapUrl" class="map-frame" title="outage-map-temp" />
+            <div v-else class="map-placeholder">
+              <el-icon :size="28"><Location /></el-icon>
+              <span>{{ mapUrl ? '点击加载地图辅助圈选' : '未配置地图 URL，可在上方手填影响范围' }}</span>
+            </div>
+            <div v-if="form.geomJson || form.accounts.length" class="map-meta">
+              {{ form.geomJson ? '已接收范围几何' : '已回传户号' }} · {{ form.accounts.length }} 户
+            </div>
+          </div>
+          <div v-if="form.accounts.length" class="account-preview">
+            <div class="account-preview__head">
+              <strong>地图回传户号</strong>
+              <span>共 {{ form.accounts.length }} 户</span>
+            </div>
+            <el-table :data="form.accounts.slice(0, 50)" size="small" max-height="200">
+              <el-table-column prop="accountNo" label="户号" min-width="120" />
+              <el-table-column prop="accountName" label="户名" min-width="100" />
+              <el-table-column prop="address" label="地址" min-width="160" show-overflow-tooltip />
+            </el-table>
+          </div>
+        </section>
+
+        <section v-if="form.templateCode === 'ARREARS'" class="form-section">
+          <div class="section-label">户号名单</div>
+          <div class="import-panel">
+            <div class="import-panel__toolbar">
+              <div>
+                <strong>Excel 导入</strong>
+                <p>已导入 {{ form.accounts.length }} 户，保存时写入名单</p>
+              </div>
+              <div class="import-actions">
+                <el-upload
+                  :auto-upload="false"
+                  :limit="1"
+                  accept=".xlsx,.xls"
+                  :on-change="onImportFile"
+                  :show-file-list="false"
+                  :disabled="dialog.readonly"
+                >
+                  <el-button plain icon="Upload" :disabled="dialog.readonly">选择 Excel</el-button>
+                </el-upload>
+                <el-button plain icon="Download" @click="downloadTemplate">下载模板</el-button>
+              </div>
+            </div>
+            <el-table v-if="form.accounts.length" :data="form.accounts.slice(0, 50)" size="small" max-height="260">
+              <el-table-column prop="accountNo" label="户号" min-width="120" />
+              <el-table-column prop="accountName" label="户名" min-width="100" />
+              <el-table-column prop="address" label="地址" min-width="160" show-overflow-tooltip />
+            </el-table>
+            <div v-else class="import-empty">上传 Excel 后在此预览户号</div>
+            <div v-if="form.accounts.length > 50" class="map-hint">仅预览前 50 条</div>
+          </div>
+        </section>
+      </el-form>
+
+      <template #footer>
+        <div class="drawer-footer">
+          <el-button @click="dialog.visible = false">关闭</el-button>
+          <template v-if="!dialog.readonly">
+            <el-button :loading="saving" @click="submit('DRAFT')">保存草稿</el-button>
+            <el-button type="primary" :loading="saving" @click="submit('ACTIVE')">保存并生效</el-button>
+          </template>
+        </div>
+      </template>
+    </el-drawer>
+  </div>
+</template>
+
+<script setup lang="ts" name="WaterOutage">
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadFile } from 'element-plus';
+import { Location, Search } from '@element-plus/icons-vue';
+import {
+  OUTAGE_STATUS_OPTIONS,
+  OUTAGE_TEMPLATE_OPTIONS,
+  TEMPORARY_SUB_OPTIONS,
+  activateWaterOutageNotice,
+  createWaterOutageNotice,
+  downloadWaterOutageImportTemplate,
+  getWaterOutageMapUrl,
+  getWaterOutageNotice,
+  listWaterOutageNotices,
+  previewWaterOutageImport,
+  removeWaterOutageNotice,
+  restoreWaterOutageNotice,
+  updateWaterOutageNotice,
+  voidWaterOutageNotice,
+  type WaterOutageAccountItem,
+  type WaterOutageNotice,
+  type WaterOutageSaveRequest
+} from '@/api/callcenter/water-outage';
+
+const loading = ref(false);
+const saving = ref(false);
+const rows = ref<WaterOutageNotice[]>([]);
+const total = ref(0);
+const formRef = ref<FormInstance>();
+const mapUrl = ref('');
+const mapVisible = ref(false);
+
+const typeFilterOptions = [{ value: '', label: '全部' }, ...OUTAGE_TEMPLATE_OPTIONS];
+
+const query = reactive({
+  templateCode: '',
+  status: '',
+  keyword: '',
+  pageNum: 1,
+  pageSize: 20
+});
+
+const dialog = reactive({
+  visible: false,
+  title: '',
+  mode: 'create' as 'create' | 'edit' | 'view',
+  readonly: false,
+  id: undefined as number | string | undefined
+});
+
+const emptyForm = (): WaterOutageSaveRequest & {
+  emergencyPoints: string[];
+  accounts: WaterOutageAccountItem[];
+  extra: Record<string, any>;
+} => ({
+  templateCode: 'PLANNED',
+  subTemplate: 'REPAIR_VALVE',
+  title: '',
+  reason: '',
+  sourceUnit: '西宁供水（集团）有限责任公司',
+  startTime: undefined,
+  endTime: undefined,
+  expectedHours: undefined,
+  impactScope: '',
+  geomJson: '',
+  emergencyPoints: [],
+  accounts: [],
+  extra: {}
+});
+
+const form = reactive(emptyForm());
+
+const timeRange = computed({
+  get: () => (form.startTime || form.endTime ? [form.startTime || '', form.endTime || ''] : null),
+  set: (val: string[] | null) => {
+    form.startTime = val?.[0] || undefined;
+    form.endTime = val?.[1] || undefined;
+  }
+});
+
+const rules: FormRules = {
+  templateCode: [{ required: true, message: '请选择停水类型', trigger: 'change' }],
+  subTemplate: [
+    {
+      validator: (_r, _v, cb) => {
+        if (form.templateCode === 'TEMPORARY' && !form.subTemplate) cb(new Error('请选择子模板'));
+        else cb();
+      },
+      trigger: 'change'
+    }
+  ]
+};
+
+const templateLabel = (code?: string) => OUTAGE_TEMPLATE_OPTIONS.find((i) => i.value === code)?.label || code || '-';
+const statusLabel = (code?: string) => OUTAGE_STATUS_OPTIONS.find((i) => i.value === code)?.label || code || '-';
+const templateHint = (code: string) => {
+  if (code === 'PLANNED') return '天地图画范围';
+  if (code === 'TEMPORARY') return '维修 / 加压站';
+  return 'Excel 导入户号';
+};
+const shortTime = (value?: string) => {
+  if (!value) return '';
+  return value.length >= 16 ? value.slice(0, 16) : value;
+};
+const onMoreCommand = (command: string, row: WaterOutageNotice) => {
+  if (command === 'view') openView(row);
+  else if (command === 'void') doVoid(row);
+  else if (command === 'remove') doRemove(row);
+};
+
+const switchType = (value: string) => {
+  query.templateCode = value;
+  query.pageNum = 1;
+  reload();
+};
+
+const pickTemplate = (value: string) => {
+  if (dialog.mode !== 'create' || dialog.readonly) return;
+  form.templateCode = value;
+  onTemplateChange();
+};
+
+const reload = async () => {
+  loading.value = true;
+  try {
+    const data = await listWaterOutageNotices({ ...query });
+    rows.value = data.rows;
+    total.value = data.total;
+  } finally {
+    loading.value = false;
+  }
+};
+
+const loadMapUrl = async () => {
+  try {
+    const data = await getWaterOutageMapUrl();
+    mapUrl.value = data?.mapUrl || '';
+  } catch {
+    mapUrl.value = '';
+  }
+};
+
+const resetForm = () => {
+  Object.assign(form, emptyForm());
+};
+
+const openCreate = async () => {
+  resetForm();
+  dialog.mode = 'create';
+  dialog.readonly = false;
+  dialog.id = undefined;
+  dialog.title = '新增停水通知';
+  dialog.visible = true;
+  mapVisible.value = false;
+  await loadMapUrl();
+};
+
+const fillForm = (detail: WaterOutageNotice) => {
+  resetForm();
+  form.templateCode = detail.templateCode as any;
+  form.subTemplate = (detail.subTemplate as any) || 'REPAIR_VALVE';
+  form.title = detail.title || '';
+  form.reason = detail.reason || '';
+  form.sourceUnit = detail.sourceUnit || '';
+  form.startTime = detail.startTime;
+  form.endTime = detail.endTime;
+  form.expectedHours = detail.expectedHours;
+  form.impactScope = detail.impactScope || '';
+  form.geomJson = detail.geomJson || '';
+  form.emergencyPoints = [...(detail.emergencyPoints || [])];
+  form.accounts = [...(detail.accounts || [])];
+  form.extra = { ...(detail.extra || {}) };
+};
+
+const openEdit = async (row: WaterOutageNotice) => {
+  const detail = await getWaterOutageNotice(row.id);
+  fillForm(detail);
+  dialog.mode = 'edit';
+  dialog.readonly = false;
+  dialog.id = row.id;
+  dialog.title = '编辑停水通知';
+  dialog.visible = true;
+  mapVisible.value = false;
+  await loadMapUrl();
+};
+
+const openView = async (row: WaterOutageNotice) => {
+  const detail = await getWaterOutageNotice(row.id);
+  fillForm(detail);
+  dialog.mode = 'view';
+  dialog.readonly = true;
+  dialog.id = row.id;
+  dialog.title = '查看停水通知';
+  dialog.visible = true;
+  mapVisible.value = Boolean(detail.geomJson || detail.impactScope);
+  await loadMapUrl();
+};
+
+const onTemplateChange = () => {
+  form.accounts = [];
+  form.geomJson = '';
+  mapVisible.value = false;
+  if (form.templateCode !== 'TEMPORARY') form.subTemplate = undefined;
+  else if (!form.subTemplate) form.subTemplate = 'REPAIR_VALVE';
+  if (form.templateCode !== 'PLANNED') {
+    form.emergencyPoints = [];
+  }
+};
+
+const reloadMap = () => {
+  if (!mapUrl.value) {
+    ElMessage.warning('未配置地图入口');
+    return;
+  }
+  mapVisible.value = true;
+};
+
+const onMapMessage = (event: MessageEvent) => {
+  const data = event?.data;
+  if (!data || data.type !== 'OUTAGE_MAP_RESULT') return;
+  if (typeof data.impactScope === 'string') form.impactScope = data.impactScope;
+  if (typeof data.geomJson === 'string') form.geomJson = data.geomJson;
+  if (Array.isArray(data.accounts)) {
+    form.accounts = data.accounts
+      .filter((a: any) => a?.accountNo)
+      .map((a: any) => ({
+        accountNo: String(a.accountNo),
+        accountName: a.accountName,
+        address: a.address,
+        remark: a.remark
+      }));
+  }
+  ElMessage.success('已接收地图范围');
+};
+
+const onImportFile = async (file: UploadFile) => {
+  if (!file.raw) return;
+  try {
+    const result = await previewWaterOutageImport(file.raw);
+    form.accounts = result.accounts || [];
+    ElMessage.success(`有效 ${result.validCount} 户，跳过 ${result.skippedCount}`);
+  } catch (e: any) {
+    ElMessage.error(e?.message || '导入失败');
+  }
+};
+
+const downloadTemplate = async () => {
+  const blob = (await downloadWaterOutageImportTemplate()) as any;
+  const url = window.URL.createObjectURL(blob?.data || blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '停水户号导入模板.xlsx';
+  a.click();
+  window.URL.revokeObjectURL(url);
+};
+
+const buildPayload = (status: 'DRAFT' | 'ACTIVE'): WaterOutageSaveRequest => ({
+  templateCode: form.templateCode,
+  subTemplate: form.templateCode === 'TEMPORARY' ? form.subTemplate : undefined,
+  title: form.title || undefined,
+  reason: form.reason || undefined,
+  sourceUnit: form.sourceUnit || undefined,
+  startTime: form.startTime || undefined,
+  endTime: form.endTime || undefined,
+  expectedHours: form.expectedHours ?? undefined,
+  impactScope: form.impactScope || undefined,
+  geomJson: form.geomJson || undefined,
+  emergencyPoints: form.emergencyPoints || [],
+  extra: form.extra || {},
+  accounts: form.accounts || [],
+  status
+});
+
+const submit = async (status: 'DRAFT' | 'ACTIVE') => {
+  await formRef.value?.validate().catch(() => Promise.reject());
+  saving.value = true;
+  try {
+    const payload = buildPayload(status);
+    if (dialog.mode === 'create') {
+      await createWaterOutageNotice(payload);
+    } else if (dialog.id != null) {
+      await updateWaterOutageNotice(dialog.id, payload);
+    }
+    ElMessage.success(status === 'ACTIVE' ? '已保存并生效' : '草稿已保存');
+    dialog.visible = false;
+    await reload();
+  } finally {
+    saving.value = false;
+  }
+};
+
+const doActivate = async (row: WaterOutageNotice) => {
+  await ElMessageBox.confirm(`确认生效「${row.title}」？`, '生效', { type: 'warning' });
+  await activateWaterOutageNotice(row.id);
+  ElMessage.success('已生效');
+  await reload();
+};
+
+const doRestore = async (row: WaterOutageNotice) => {
+  await ElMessageBox.confirm(`确认标记「${row.title}」已通水？`, '通水', { type: 'warning' });
+  await restoreWaterOutageNotice(row.id);
+  ElMessage.success('已标记通水');
+  await reload();
+};
+
+const doVoid = async (row: WaterOutageNotice) => {
+  await ElMessageBox.confirm(`确认作废「${row.title}」？`, '作废', { type: 'warning' });
+  await voidWaterOutageNotice(row.id);
+  ElMessage.success('已作废');
+  await reload();
+};
+
+const doRemove = async (row: WaterOutageNotice) => {
+  await ElMessageBox.confirm(`确认删除「${row.title}」？`, '删除', { type: 'warning' });
+  await removeWaterOutageNotice(row.id);
+  ElMessage.success('已删除');
+  await reload();
+};
+
+onMounted(() => {
+  window.addEventListener('message', onMapMessage);
+  reload();
+  loadMapUrl();
+});
+
+onUnmounted(() => {
+  window.removeEventListener('message', onMapMessage);
+});
+</script>
+
+<style scoped>
+.outage-page {
+  --ink: #1f2a37;
+  --muted: #8a94a6;
+  --line: #e8edf3;
+  --panel: #fff;
+  --soft: #f5f8fc;
+  --brand: var(--el-color-primary);
+}
+
+.outage-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: calc(100vh - 120px);
+}
+
+.outage-shell__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.page-heading h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.page-heading p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.page-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.type-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.type-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: #4b5563;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.type-tab:hover {
+  border-color: var(--el-color-primary-light-5);
+  color: var(--brand);
+}
+
+.type-tab.active {
+  border-color: var(--brand);
+  background: var(--el-color-primary-light-9);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.type-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c0c4cc;
+}
+
+.type-dot--all {
+  background: var(--brand);
+}
+.type-dot--PLANNED {
+  background: #3b82f6;
+}
+.type-dot--TEMPORARY {
+  background: #f59e0b;
+}
+.type-dot--ARREARS {
+  background: #ef4444;
+}
+
+.filter-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.filter-status {
+  width: 110px;
+}
+
+.filter-keyword {
+  width: 180px;
+}
+
+.table-panel {
+  flex: 1;
+  padding: 8px 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.outage-table {
+  width: 100%;
+}
+
+.outage-table :deep(.el-table__header th.el-table__cell) {
+  background: #f7f9fc;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.notice-title {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.scope-text,
+.time-text {
+  color: #4b5563;
+  font-size: 12px;
+}
+
+.type-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.type-chip--PLANNED {
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+.type-chip--TEMPORARY {
+  color: #b45309;
+  background: #fff7ed;
+}
+.type-chip--ARREARS {
+  color: #b91c1c;
+  background: #fef2f2;
+}
+
+.status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #4b5563;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-dot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c0c4cc;
+}
+
+.status-dot--DRAFT::before {
+  background: #f59e0b;
+}
+.status-dot--ACTIVE::before {
+  background: #ef4444;
+}
+.status-dot--RESTORED::before {
+  background: #22c55e;
+}
+.status-dot--VOID::before {
+  background: #9ca3af;
+}
+
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+  padding: 2px 2px 6px;
+}
+
+.outage-form {
+  padding-right: 2px;
+}
+
+.outage-form :deep(.el-form-item) {
+  margin-bottom: 10px;
+}
+
+.outage-form :deep(.el-form-item__label) {
+  margin-bottom: 4px !important;
+  color: #606266;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.form-section {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fafbfc;
+}
+
+.section-label {
+  margin-bottom: 8px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.section-hint {
+  margin: -4px 0 10px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.map-meta {
+  margin: 0 10px 10px;
+  color: #2563eb;
+  font-size: 11px;
+}
+
+.template-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.template-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  min-height: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.template-card strong {
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.template-card span {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.template-card:hover:not(:disabled) {
+  border-color: var(--el-color-primary-light-5);
+}
+
+.template-card.active {
+  border-color: var(--brand);
+  background: var(--el-color-primary-light-9);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+
+.template-card.locked:not(.active) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sub-radio {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.map-panel,
+.import-panel {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.map-panel__toolbar,
+.import-panel__toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: #f8fbff;
+}
+
+.map-panel__toolbar strong,
+.import-panel__toolbar strong {
+  display: block;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.map-panel__toolbar p,
+.import-panel__toolbar p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.map-frame {
+  width: 100%;
+  height: 220px;
+  border: 0;
+  background: #eef2f7;
+}
+
+.map-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 96px;
+  color: var(--muted);
+  background: #f3f6fa;
+  font-size: 12px;
+}
+
+.map-fields {
+  margin: 8px 10px 0;
+}
+
+.map-fields.mb-0 {
+  margin-bottom: 10px;
+}
+
+.account-preview {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.account-preview__head {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  font-size: 12px;
+}
+
+.account-preview__head span,
+.map-hint {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.import-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.import-empty {
+  padding: 16px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--soft);
+}
+
+.drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mb-0 {
+  margin-bottom: 0 !important;
+}
+
+.mt-3 {
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .outage-shell__header,
+  .filter-bar,
+  .map-panel__toolbar,
+  .import-panel__toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .template-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-keyword,
+  .filter-status {
+    width: 100%;
+  }
+}
+</style>
+
+<style>
+.outage-drawer .el-drawer__header {
+  margin-bottom: 12px;
+  padding: 12px 16px 0;
+}
+
+.outage-drawer .el-drawer__body {
+  padding: 0 16px 12px;
+}
+
+.outage-drawer .el-drawer__footer {
+  padding: 10px 16px;
+}
+</style>

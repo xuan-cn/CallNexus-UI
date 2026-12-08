@@ -1,9 +1,9 @@
 <template>
-  <div class="p-2">
+  <div class="app-container">
     <el-row :gutter="20">
       <!-- 流程分类树 -->
       <el-col :lg="4" :xs="24" style="">
-        <el-card shadow="hover">
+        <el-card shadow="never">
           <el-input v-model="categoryName" placeholder="请输入流程分类名" prefix-icon="Search" clearable />
           <el-tree
             ref="categoryTreeRef"
@@ -22,7 +22,7 @@
       <el-col :lg="20" :xs="24">
         <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
           <div v-show="showSearch" class="mb-[10px]">
-            <el-card shadow="hover">
+            <el-card shadow="never">
               <el-form v-show="showSearch" ref="queryFormRef" :model="queryParams" :inline="true" label-width="120px">
                 <el-form-item label="流程定义名称" prop="flowName">
                   <el-input v-model="queryParams.flowName" placeholder="请输入流程定义名称" clearable @keyup.enter="handleQuery" />
@@ -36,7 +36,7 @@
             </el-card>
           </div>
         </transition>
-        <el-card shadow="hover">
+        <el-card shadow="never">
           <template #header>
             <el-row :gutter="10" class="mb8">
               <el-col :span="1.5">

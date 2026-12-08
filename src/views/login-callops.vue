@@ -286,7 +286,7 @@ $panel: #1a2d52;
 $line: #3d547a;
 $text: #f3f6fb;
 $muted: #9aacc6;
-$blue: #3b82f6;
+$blue: var(--el-color-primary);
 
 @keyframes pulse-dot {
   0%,
@@ -465,13 +465,13 @@ $blue: #3b82f6;
   --el-text-color-primary: #f3f6fb;
   --el-text-color-regular: #c5d0e6;
   --el-border-color: #3d547a;
-  --el-border-color-hover: #60a5fa;
-  --el-color-primary: #3b82f6;
+  --el-border-color-hover: var(--el-color-primary-light-3);
+  --el-color-primary: var(--el-color-primary);
   --el-input-bg-color: #15274a;
   --el-input-text-color: #f3f6fb;
   --el-input-border-color: #3d547a;
-  --el-input-hover-border-color: #60a5fa;
-  --el-input-focus-border-color: #3b82f6;
+  --el-input-hover-border-color: var(--el-color-primary-light-3);
+  --el-input-focus-border-color: var(--el-color-primary);
 }
 
 .material-symbols-outlined {
@@ -1135,7 +1135,7 @@ $blue: #3b82f6;
   font-weight: 600;
   letter-spacing: 0.28em;
   color: #fff !important;
-  background: linear-gradient(90deg, #22d3ee 0%, #3b82f6 100%) !important;
+  background: linear-gradient(90deg, #22d3ee 0%, var(--el-color-primary) 100%) !important;
   box-shadow: 0 8px 20px rgba(34, 211, 238, 0.22);
 }
 .submit::after {
@@ -1148,7 +1148,7 @@ $blue: #3b82f6;
 }
 .submit:hover {
   filter: brightness(1.08);
-  background: linear-gradient(90deg, #22d3ee 0%, #3b82f6 100%) !important;
+  background: linear-gradient(90deg, #22d3ee 0%, var(--el-color-primary) 100%) !important;
 }
 
 .foot {
@@ -1172,7 +1172,7 @@ $blue: #3b82f6;
     width: 3px;
     height: 100%;
     border-radius: 3px;
-    background: linear-gradient(180deg, #93b0ff, #60a5fa);
+    background: linear-gradient(180deg, #93b0ff, var(--el-color-primary-light-3));
     transform-origin: bottom;
     animation: wave 1.2s ease-in-out infinite;
   }

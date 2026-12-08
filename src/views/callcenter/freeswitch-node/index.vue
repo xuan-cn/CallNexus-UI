@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <el-card class="mb-2" shadow="hover">
+  <div class="app-container">
+    <el-card class="mb-2" shadow="never">
       <el-form ref="queryFormRef" :model="queryParams" :inline="true">
 
         <el-form-item label="节点名称" prop="nodeName"><el-input v-model="queryParams.nodeName" clearable @keyup.enter="handleQuery" /></el-form-item>
@@ -16,7 +16,7 @@
       </el-form>
     </el-card>
 
-    <el-card shadow="hover">
+    <el-card shadow="never">
       <template #header>
         <el-button v-hasPermi="['callcenter:freeswitch-node:create']" type="primary" plain icon="Plus" @click="handleAdd">新增节点</el-button>
       </template>

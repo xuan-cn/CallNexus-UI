@@ -1,76 +1,61 @@
 <template>
-  <div class="p-2 template-page">
-    <el-card class="mb-2 hero-card" shadow="never">
-      <div class="page-header">
-        <div>
-          <div class="page-title">表单模板</div>
-          <div class="page-description">
-            配置业务表单字段，并决定客户或工单列表中的可查询字段和自定义列。工单加字段：设计器保存后详情自动展示；若需列表筛选/转派/供水，再到「工单转派配置」勾选投影 fieldCode，无需改代码。
-          </div>
-        </div>
-        <div class="header-actions">
-          <el-button type="primary" @click="openCreate">
-            <el-icon><Plus /></el-icon>
-            新增模板
-          </el-button>
-        </div>
-      </div>
-    </el-card>
+  <div class="app-container">
+    <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button type="primary" plain icon="Plus" @click="openCreate">新增模板</el-button>
+      </el-col>
+      <el-col :span="1.5">
+        <el-button icon="Refresh" @click="load">刷新</el-button>
+      </el-col>
+      <el-col :span="1.5">
+        <span class="list-total">共 {{ templates.length }} 个模板</span>
+      </el-col>
+    </el-row>
 
-    <el-card class="table-card" shadow="never">
-      <div class="table-toolbar">
-        <span class="stat-pill"
-          >共 <b>{{ templates.length }}</b> 个模板</span
-        >
-        <el-button circle size="small" :icon="Refresh" title="刷新" @click="load" />
-      </div>
-      <el-table v-loading="loading" :data="templates" class="template-table" size="small" stripe>
-        <el-table-column label="模板" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }">
-            <strong class="template-name">{{ row.templateName }}</strong>
-          </template>
-        </el-table-column>
-        <el-table-column label="业务类型" width="90">
-          <template #default="{ row }">
-            <el-tag effect="plain" round size="small" :type="row.businessType === 'CUSTOMER' ? 'primary' : 'warning'">
-              {{ row.businessType === 'CUSTOMER' ? '客户' : '工单' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="工单流程" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span v-if="row.businessType === 'TICKET'">{{ workflowLabel(row.workflowCode) }}</span>
-            <span v-else class="empty-chip">-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="办结时限" width="100" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span v-if="row.businessType === 'TICKET' && row.deadlineEnabled">{{ deadlineDurationLabel(row.resolutionLimitMinutes) }}</span>
-            <span v-else class="empty-chip">-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="字段 / 列表列" width="160" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="count-cell">{{ row.fields.length }} 字段 · {{ listVisibleCount(row) }} 列 · {{ queryEnabledCount(row) }} 条件</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="72">
-          <template #default="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'" effect="plain" round size="small">
-              {{ row.enabled ? '启用' : '停用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="96" fixed="right" align="center">
-          <template #default="{ row }">
-            <div class="row-actions">
-              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-              <el-button link type="danger" @click="remove(row)">删除</el-button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+    <el-table v-loading="loading" :data="templates">
+      <el-table-column label="模板" min-width="160" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span>{{ row.templateName }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="业务类型" width="90" align="center">
+        <template #default="{ row }">
+          <el-tag size="small" :type="row.businessType === 'CUSTOMER' ? 'primary' : 'warning'">
+            {{ row.businessType === 'CUSTOMER' ? '客户' : '工单' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="工单流程" min-width="150" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span v-if="row.businessType === 'TICKET'">{{ workflowLabel(row.workflowCode) }}</span>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="办结时限" width="100" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span v-if="row.businessType === 'TICKET' && row.deadlineEnabled">{{ deadlineDurationLabel(row.resolutionLimitMinutes) }}</span>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="字段 / 列表列" width="200" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span>{{ row.fields.length }} 字段 · {{ listVisibleCount(row) }} 列 · {{ queryEnabledCount(row) }} 条件</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" width="80" align="center">
+        <template #default="{ row }">
+          <el-tag size="small" :type="row.enabled ? 'success' : 'info'">
+            {{ row.enabled ? '启用' : '停用' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="120" align="center" class-name="small-padding fixed-width">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button link type="danger" @click="remove(row)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
 
     <el-drawer
       v-model="visible"
@@ -129,7 +114,11 @@
           <el-form-item v-if="canConfigureCallback" label="回访策略">
             <el-button v-if="savedTicketTemplate" size="small" @click="openCallbackPolicy">配置回访策略</el-button>
             <div class="workflow-tip">
-              {{ savedTicketTemplate ? '对使用本模板、之后办结的工单生效。' : '请先保存工单模板，再配置回访策略。' }}
+              {{
+                savedTicketTemplate
+                  ? '绑定智能体回访任务：正式单上报后回访；简易单办结后再回访。'
+                  : '请先保存工单模板，再配置回访策略。'
+              }}
             </div>
           </el-form-item>
         </el-form>
@@ -453,7 +442,7 @@ import AutoInternalCode from '@/components/AutoInternalCode';
 import { createInternalCode, ensureInternalCode } from '@/utils/internalCode';
 import { checkPermi } from '@/utils/permission';
 
-import { Plus, Rank, Refresh } from '@element-plus/icons-vue';
+import { Plus, Rank } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { createFormTemplate, deleteFormTemplate, listFormTemplates, updateFormTemplate } from '@/api/callcenter/form-template';
 import { FormField, FormFieldOption, FormFieldType, FormQueryMode, FormTemplate } from '@/api/callcenter/form-template/types';
@@ -790,101 +779,12 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
-.template-page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.hero-card {
-  border-color: #e4ecf6;
-  background: radial-gradient(circle at 0% 0%, rgba(56, 189, 248, 0.08), transparent 42%), linear-gradient(180deg, #ffffff, #f7fbff);
-}
-
-.hero-card :deep(.el-card__body) {
-  padding: 16px 18px !important;
-}
-
-.table-card :deep(.el-card__body) {
-  padding: 8px 12px !important;
-}
-
-.table-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-  padding: 4px 8px;
-  border: 1px solid #e8eef6;
-  border-radius: 8px;
-  background: #f7faff;
-}
-
-.stat-pill {
+.list-total {
   display: inline-flex;
   align-items: center;
-  min-height: 20px;
-  padding: 0 8px;
-  border: 1px solid #e4ecf6;
-  border-radius: 999px;
-  background: #fff;
-  color: #64748b;
-  font-size: 11px;
-
-  b {
-    margin: 0 2px;
-    color: #153b60;
-    font-weight: 600;
-  }
-}
-
-.template-table :deep(.el-table__header th) {
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.template-table :deep(.el-table__cell) {
-  padding: 4px 0;
-  font-size: 12px;
-}
-
-.template-table :deep(.cell) {
-  line-height: 20px;
-}
-
-.template-table :deep(.el-tag) {
-  height: 18px;
-  padding: 0 6px;
-  font-size: 11px;
-}
-
-.template-table :deep(.el-button) {
-  font-size: 12px;
-}
-
-.template-name {
-  color: #17324d;
-  font-weight: 500;
-}
-
-.count-cell {
-  color: #475569;
-  font-size: 11px;
-}
-
-.row-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-
-  :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-}
-
-.empty-chip {
-  color: #94a3b8;
+  height: 32px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
 }
 
 .editor-shell {
@@ -900,16 +800,16 @@ onMounted(async () => {
   gap: 10px;
   align-items: center;
   padding: 12px;
-  border: 1px solid #e8eef6;
+  border: 1px solid #ebeef5;
   border-radius: 12px;
-  background: #f7faff;
+  background: #f5f7fa;
 }
 
 .meta-switch {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #64748b;
+  color: #909399;
   font-size: 13px;
   white-space: nowrap;
 }
@@ -921,14 +821,14 @@ onMounted(async () => {
 .workflow-form {
   margin: 0;
   padding: 10px 12px 2px;
-  border: 1px solid #e8eef6;
+  border: 1px solid #ebeef5;
   border-radius: 12px;
   background: #fff;
 }
 
 .workflow-tip {
   margin-top: 4px;
-  color: #94a3b8;
+  color: #909399;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -965,7 +865,7 @@ onMounted(async () => {
   margin-bottom: 10px;
 
   strong {
-    color: #15233d;
+    color: #303133;
     font-size: 14px;
     font-weight: 600;
   }
@@ -973,7 +873,7 @@ onMounted(async () => {
   small {
     display: block;
     margin-top: 2px;
-    color: #94a3b8;
+    color: #909399;
     font-size: 12px;
   }
 }
@@ -1011,7 +911,7 @@ onMounted(async () => {
   align-items: center;
   min-height: 76px;
   padding: 9px 8px;
-  border: 1px solid #e8eef6;
+  border: 1px solid #ebeef5;
   border-radius: 9px;
   background: #fff;
   cursor: pointer;
@@ -1023,7 +923,7 @@ onMounted(async () => {
 
 .field-list-item:hover {
   border-color: #c5d8ff;
-  background: #fafcff;
+  background: #ffffff;
 }
 
 .field-list-item.is-active {
@@ -1049,15 +949,15 @@ onMounted(async () => {
   padding: 0;
   border: 0;
   border-radius: 6px;
-  color: #94a3b8;
+  color: #909399;
   background: transparent;
   cursor: grab;
   user-select: none;
 }
 
 .field-drag-handle:hover {
-  color: #2563eb;
-  background: #eff6ff;
+  color: var(--el-color-primary);
+  background: #ecf5ff;
 }
 
 .field-drag-handle:active {
@@ -1072,7 +972,7 @@ onMounted(async () => {
   height: 24px;
   border-radius: 6px;
   background: #eef2f7;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
   font-weight: 500;
 }
@@ -1094,7 +994,7 @@ onMounted(async () => {
   display: flex;
   gap: 6px;
   min-width: 0;
-  color: #94a3b8;
+  color: #909399;
   font-size: 11px;
 }
 
@@ -1131,7 +1031,7 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #edf1f6;
+  border-bottom: 1px solid #ebeef5;
 }
 
 .property-heading strong,
@@ -1147,7 +1047,7 @@ onMounted(async () => {
 
 .property-heading small {
   margin-top: 2px;
-  color: #94a3b8;
+  color: #909399;
   font-size: 11px;
 }
 
@@ -1179,7 +1079,7 @@ onMounted(async () => {
 
 .property-help {
   margin-top: 6px;
-  color: #94a3b8;
+  color: #909399;
   font-size: 11px;
   line-height: 1.5;
 }
@@ -1197,9 +1097,9 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 20px;
   padding: 13px 14px;
-  border: 1px solid #e8eef6;
+  border: 1px solid #ebeef5;
   border-radius: 9px;
-  background: #fafcff;
+  background: #ffffff;
 }
 
 .setting-item strong,
@@ -1215,7 +1115,7 @@ onMounted(async () => {
 
 .setting-item small {
   margin-top: 3px;
-  color: #94a3b8;
+  color: #909399;
   font-size: 11px;
 }
 
@@ -1223,7 +1123,7 @@ onMounted(async () => {
   margin-top: 10px;
   padding: 12px 14px 0;
   border-radius: 9px;
-  background: #f8fafc;
+  background: #f5f7fa;
 }
 
 .option-heading {
@@ -1232,7 +1132,7 @@ onMounted(async () => {
   justify-content: space-between;
   margin-bottom: 8px;
   padding: 8px 2px;
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
 }
 
@@ -1254,13 +1154,13 @@ onMounted(async () => {
 }
 
 .option-index {
-  color: #94a3b8;
+  color: #909399;
   font-size: 12px;
   text-align: center;
 }
 
 .option-empty {
-  color: #94a3b8;
+  color: #909399;
   font-size: 12px;
 }
 
@@ -1281,8 +1181,8 @@ onMounted(async () => {
 .preview-counts span {
   padding: 3px 8px;
   border-radius: 999px;
-  background: #f1f5f9;
-  color: #64748b;
+  background: #f5f7fa;
+  color: #909399;
   font-size: 11px;
 }
 
@@ -1304,14 +1204,14 @@ onMounted(async () => {
   padding: 0 10px;
   border: 1px solid rgba(37, 99, 235, 0.2);
   border-radius: 999px;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: #ecf5ff;
+  color: var(--el-color-primary);
   font-size: 12px;
   font-weight: 500;
 }
 
 .preview-empty {
-  color: #94a3b8;
+  color: #909399;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1353,12 +1253,12 @@ onMounted(async () => {
 .form-template-drawer .el-drawer__body {
   padding: 16px 18px 28px;
   overflow-y: auto;
-  background: linear-gradient(180deg, #f8fbff, #f4f7fb 140px, #f4f7fb);
+  background: linear-gradient(180deg, #ffffff, #f5f7fa 140px, #f5f7fa);
 }
 
 .form-template-drawer .el-drawer__footer {
   padding: 12px 18px;
-  border-top: 1px solid #e8eef6;
+  border-top: 1px solid #ebeef5;
   background: #fff;
 }
 </style>

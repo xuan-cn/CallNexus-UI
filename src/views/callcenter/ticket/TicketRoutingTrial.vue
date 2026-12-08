@@ -28,7 +28,7 @@
         </template>
         <el-button v-else link type="primary" :disabled="busy" @click="refreshIndex">读取索引状态</el-button>
       </section>
-      <section v-if="indexStatus?.enabled" v-loading="indexBusy" class="border rounded p-3 mb-4">
+      <section v-if="indexStatus?.enabled" v-loading="indexBusy" class="app-container border rounded">
         <p class="mb-2 font-medium">草稿自动分类：{{ indexStatus.classification ? '已开启' : '已关闭' }}</p>
         <p class="app-hint">后台用脱敏摘要检索样本，再由助手聊天模型判断。请确认模型可处理这类数据，建议使用内网模型。结果仅供人工审核。</p>
         <el-form-item label="自动填写的类别字段">

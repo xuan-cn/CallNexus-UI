@@ -493,7 +493,7 @@ onMounted(() => {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #60a5fa, #2563eb);
+    background: linear-gradient(135deg, var(--el-color-primary-light-3), var(--el-color-primary));
     flex-shrink: 0;
     box-shadow: 0 0 8px rgba(37, 99, 235, 0.5);
   }
@@ -530,7 +530,7 @@ onMounted(() => {
   transform: translate(-50%, -50%);
   width: 16px;
   height: 16px;
-  background: linear-gradient(135deg, #60a5fa, #2563eb);
+  background: linear-gradient(135deg, var(--el-color-primary-light-3), var(--el-color-primary));
   border-radius: 50%;
   box-shadow: 0 0 12px rgba(37, 99, 235, 0.6);
 }
@@ -587,7 +587,7 @@ onMounted(() => {
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, #1e40af, #2563eb, #60a5fa, #1e40af);
+  background: linear-gradient(90deg, #1e40af, var(--el-color-primary), var(--el-color-primary-light-3), #1e40af);
   background-size: 200% 100%;
   animation: gradient-shift 4s ease infinite;
 }
@@ -769,8 +769,8 @@ onMounted(() => {
   }
 
   :deep(.el-checkbox__input.is-checked .el-checkbox__inner) {
-    background: #2563eb;
-    border-color: #2563eb;
+    background: var(--el-color-primary);
+    border-color: var(--el-color-primary);
   }
 }
 
@@ -793,7 +793,7 @@ onMounted(() => {
   letter-spacing: 1px;
   border-radius: 12px;
   border: none;
-  background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%);
+  background: linear-gradient(135deg, #1e40af 0%, var(--el-color-primary) 100%);
   color: #fff;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   animation: glow 3s ease-in-out infinite;
@@ -809,7 +809,7 @@ onMounted(() => {
   }
 
   &:hover {
-    background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%);
+    background: var(--el-color-primary);
     transform: translateY(-2px);
     box-shadow: 0 8px 24px rgba(37, 99, 235, 0.35);
   }

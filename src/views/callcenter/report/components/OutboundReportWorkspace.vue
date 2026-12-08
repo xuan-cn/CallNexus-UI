@@ -254,20 +254,20 @@ const renderCharts = () => {
     trendChart = echarts.init(trendChartRef.value);
     trendChart.setOption({
       ...chartBase(),
-      color: ['#2563eb', '#0ea5e9', '#14b8a6'],
-      legend: { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { fontSize: 11, color: '#64748b' } },
+      color: ['#409EFF', '#0ea5e9', '#14b8a6'],
+      legend: { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { fontSize: 11, color: '#909399' } },
       xAxis: {
         type: 'category',
         boundaryGap: false,
         data: trendRows.value.map((i) => (i.bucket.length > 10 ? i.bucket.slice(11) : i.bucket.slice(5))),
         axisLine: { lineStyle: { color: '#e2e8f0' } },
-        axisLabel: { color: '#94a3b8' }
+        axisLabel: { color: '#909399' }
       },
       yAxis: {
         type: 'value',
         minInterval: 1,
-        axisLabel: { color: '#94a3b8' },
-        splitLine: { lineStyle: { color: '#edf1f6', type: 'dashed' } }
+        axisLabel: { color: '#909399' },
+        splitLine: { lineStyle: { color: '#ebeef5', type: 'dashed' } }
       },
       series: [
         {
@@ -308,14 +308,14 @@ const renderCharts = () => {
       xAxis: {
         type: 'category',
         data: distributionRows.value.map((i) => resultLabel(i.category)),
-        axisLabel: { interval: 0, rotate: distributionRows.value.length > 5 ? 25 : 0, color: '#94a3b8' },
+        axisLabel: { interval: 0, rotate: distributionRows.value.length > 5 ? 25 : 0, color: '#909399' },
         axisLine: { lineStyle: { color: '#e2e8f0' } }
       },
       yAxis: {
         type: 'value',
         minInterval: 1,
-        axisLabel: { color: '#94a3b8' },
-        splitLine: { lineStyle: { color: '#edf1f6', type: 'dashed' } }
+        axisLabel: { color: '#909399' },
+        splitLine: { lineStyle: { color: '#ebeef5', type: 'dashed' } }
       },
       series: [
         {
@@ -325,8 +325,8 @@ const renderCharts = () => {
           itemStyle: {
             borderRadius: [6, 6, 0, 0],
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: '#60a5fa' },
-              { offset: 1, color: '#2563eb' }
+              { offset: 0, color: 'var(--el-color-primary-light-3)' },
+              { offset: 1, color: '#409EFF' }
             ])
           }
         }

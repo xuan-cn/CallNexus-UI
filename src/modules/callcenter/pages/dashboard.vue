@@ -41,8 +41,8 @@
           <svg viewBox="0 0 760 245" preserveAspectRatio="none" aria-label="今日呼叫趋势图">
             <defs>
               <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#2f6bff" stop-opacity=".22" />
-                <stop offset="100%" stop-color="#2f6bff" stop-opacity="0" />
+                <stop offset="0%" stop-color="var(--el-color-primary)" stop-opacity=".22" />
+                <stop offset="100%" stop-color="var(--el-color-primary)" stop-opacity="0" />
               </linearGradient>
             </defs>
             <line v-for="y in [35, 85, 135, 185, 235]" :key="y" x1="0" :y1="y" x2="760" :y2="y" class="grid-line" />
@@ -174,7 +174,7 @@ const metrics = [
 ];
 
 const agentStatuses = [
-  { label: '通话中', value: 18, color: '#2f6bff' },
+  { label: '通话中', value: 18, color: 'var(--el-color-primary)' },
   { label: '空闲', value: 9, color: '#18b78c' },
   { label: '话后处理', value: 4, color: '#f59e0b' },
   { label: '离线', value: 11, color: '#d8dee9' }
@@ -210,7 +210,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   min-height: calc(100vh - 84px);
   padding: 22px;
   color: #172033;
-  background: #f4f7fb;
+  background: #f5f7fa;
 }
 
 .hero-panel {
@@ -311,7 +311,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
 }
 
 .blue {
-  color: #2563eb;
+  color: var(--el-color-primary);
   background: #eaf1ff;
 }
 .cyan {
@@ -384,7 +384,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   border-radius: 4px;
 }
 .legend-line.incoming {
-  background: #2f6bff;
+  background: var(--el-color-primary);
 }
 .legend-line.answered {
   background: #14b88b;
@@ -398,7 +398,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   }
 }
 .grid-line {
-  stroke: #edf1f6;
+  stroke: #ebeef5;
   stroke-width: 1;
 }
 .chart-line {
@@ -407,7 +407,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   stroke-linecap: round;
 }
 .incoming-line {
-  stroke: #2f6bff;
+  stroke: var(--el-color-primary);
 }
 .answered-line {
   stroke: #14b88b;
@@ -431,7 +431,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   height: 150px;
   margin: 3px auto 22px;
   border-radius: 50%;
-  background: conic-gradient(#2f6bff 0 43%, #18b78c 43% 65%, #f59e0b 65% 74%, #e5e9f0 74% 100%);
+  background: conic-gradient(var(--el-color-primary) 0 43%, #18b78c 43% 65%, #f59e0b 65% 74%, #e5e9f0 74% 100%);
   position: relative;
 }
 .agent-ring::after {
@@ -545,7 +545,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
     font: inherit;
     font-size: 10px;
     cursor: pointer;
-    border: 1px solid #edf0f5;
+    border: 1px solid #ebeef5;
     border-radius: 10px;
     background: #fff;
     transition: 0.2s;
@@ -576,7 +576,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   cursor: pointer;
   border: 0;
   border-radius: 16px;
-  background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+  background: linear-gradient(135deg, #1e3a8a 0%, var(--el-color-primary) 100%);
   box-shadow:
     0 8px 32px rgba(30, 58, 138, 0.35),
     0 0 0 1px rgba(255, 255, 255, 0.1) inset;
@@ -610,7 +610,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #94a3b8;
+    background: #909399;
     transition: all 0.3s ease;
   }
   i.online {
@@ -673,7 +673,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   justify-content: space-between;
   padding: 16px 18px;
   color: #fff;
-  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #3b82f6 100%);
+  background: var(--el-color-primary);
   > div {
     display: flex;
     align-items: center;
@@ -723,8 +723,8 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   align-items: center;
   gap: 12px;
   padding: 14px 18px;
-  background: linear-gradient(180deg, #f8fafc 0%, #fff 100%);
-  border-bottom: 1px solid #f1f5f9;
+  background: linear-gradient(180deg, #f5f7fa 0%, #fff 100%);
+  border-bottom: 1px solid #f5f7fa;
   > div:nth-child(2) {
     display: grid;
     flex: 1;
@@ -736,7 +736,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
     color: #1e293b;
   }
   small {
-    color: #64748b;
+    color: #909399;
     font-size: 10px;
     display: flex;
     align-items: center;
@@ -768,7 +768,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   place-items: center;
   width: 40px;
   height: 40px;
-  color: #2563eb;
+  color: var(--el-color-primary);
   font-size: 11px;
   font-weight: 700;
   border-radius: 12px;
@@ -818,9 +818,9 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   min-height: 72px;
   place-items: center;
   padding: 14px 48px;
-  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
+  background: linear-gradient(180deg, #fff 0%, #f5f7fa 100%);
   span {
-    color: #94a3b8;
+    color: #909399;
     font-size: 10px;
     font-weight: 500;
     text-transform: uppercase;
@@ -840,7 +840,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
     position: absolute;
     right: 18px;
     bottom: 18px;
-    color: #94a3b8;
+    color: #909399;
     cursor: pointer;
     border: 0;
     background: none;
@@ -850,7 +850,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   }
   button:hover {
     color: #475569;
-    background: #f1f5f9;
+    background: #f5f7fa;
   }
 }
 .dial-pad {
@@ -858,7 +858,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   padding: 16px 20px;
-  background: #f8fafc;
+  background: #f5f7fa;
   button {
     display: grid;
     min-height: 48px;
@@ -872,7 +872,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   }
   button:hover:not(:disabled) {
     border-color: #93c5fd;
-    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+    background: linear-gradient(135deg, #ecf5ff 0%, #dbeafe 100%);
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(59, 130, 246, 0.15);
   }
@@ -891,7 +891,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
   }
   small {
     min-height: 10px;
-    color: #94a3b8;
+    color: #909399;
     font-size: 7px;
     font-weight: 600;
     letter-spacing: 1.5px;
@@ -921,11 +921,11 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
 .secondary-action {
   width: 40px;
   height: 40px;
-  color: #64748b;
-  background: #f1f5f9;
+  color: #909399;
+  background: #f5f7fa;
 }
 .secondary-action:not(:disabled):hover {
-  color: #3b82f6;
+  color: var(--el-color-primary);
   background: #dbeafe;
   transform: scale(1.08);
 }
@@ -963,7 +963,7 @@ const handleQuickAction = (label: string) => ElMessage.info(`${label}功能将�
 .sign-in {
   color: #fff;
   border: 0;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  background: var(--el-color-primary);
   box-shadow: 0 4px 14px rgba(59, 130, 246, 0.35);
 }
 .sign-in:hover {

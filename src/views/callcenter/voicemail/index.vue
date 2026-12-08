@@ -1,8 +1,8 @@
 <template>
-  <div class="p-2">
+  <div class="app-container">
     <el-tabs v-model="activeTab">
       <el-tab-pane label="语音留言" name="messages">
-        <el-card class="mb-2" shadow="hover">
+        <el-card class="mb-2" shadow="never">
           <el-form :model="messageQuery" :inline="true">
             <el-form-item label="留言箱">
               <el-select v-model="messageQuery.voicemailBoxId" clearable filterable style="width: 180px">
@@ -27,7 +27,7 @@
           </el-form>
         </el-card>
 
-        <el-card shadow="hover">
+        <el-card shadow="never">
           <el-table v-loading="messageLoading" :data="messageList">
             <el-table-column label="留言箱" min-width="140">
               <template #default="{ row }">{{ boxName(row.voicemailBoxId) }}</template>
@@ -81,7 +81,7 @@
       </el-tab-pane>
 
       <el-tab-pane label="留言箱配置" name="boxes">
-        <el-card shadow="hover">
+        <el-card shadow="never">
           <template #header>
             <el-button type="primary" plain icon="Plus" @click="openBoxForm()">新增留言箱</el-button>
           </template>
@@ -348,7 +348,8 @@ const markHandled = async (id: string | number) => {
   await loadMessages();
 };
 
-const openBoxForm = (row?: VoiceMailBoxVO) => {
+const openBoxForm = async (row?: VoiceMailBoxVO) => {
+  await Promise.allSettled([loadPrompts(), loadVoicemailDefaults()]);
   boxForm.value = row ? { ...row } : initialBoxForm();
   boxDialog.title = row ? '修改留言箱' : '新增留言箱';
   boxDialog.visible = true;
@@ -381,7 +382,7 @@ watch(
 
 onMounted(async () => {
   applyRouteMessageStatus();
-  await Promise.all([loadBoxes(), loadPrompts(), loadVoicemailDefaults()]);
+  await loadBoxes();
   await loadMessages();
 });
 </script>
@@ -408,6 +409,6 @@ onMounted(async () => {
   padding: 14px;
   border: 1px solid #e5edf7;
   border-radius: 10px;
-  background: #f8fbff;
+  background: #ffffff;
 }
 </style>

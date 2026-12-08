@@ -72,8 +72,8 @@ const isActive = (r: RouteLocationNormalized): boolean => {
 const activeStyle = (tag: RouteLocationNormalized) => {
   if (!isActive(tag)) return {};
   return {
-    'background-color': 'var(--tags-view-active-bg)',
-    'border-color': 'var(--tags-view-active-border-color)'
+    'background-color': theme.value,
+    'border-color': theme.value
   };
 };
 const isAffix = (tag: RouteLocationNormalized) => {
@@ -242,8 +242,8 @@ onMounted(() => {
 .tags-view-container {
   height: 34px;
   width: 100%;
-  background: #f7f9fc;
-  border-bottom: 1px solid #e8eef6;
+  background: #fff;
+  border-bottom: 1px solid #d8dce5;
 
   .tags-view-wrapper {
     .tags-view-item {
@@ -251,64 +251,57 @@ onMounted(() => {
       align-items: center;
       position: relative;
       box-sizing: border-box;
-      height: 24px;
-      margin: 0 0 0 6px;
-      padding: 0 10px;
-      color: #66758c;
+      height: 26px;
+      margin-left: 5px;
+      padding: 0 8px;
+      color: #495060;
       font-size: 12px;
-      font-weight: 500;
-      line-height: 1;
+      font-weight: 400;
+      line-height: 26px;
       vertical-align: middle;
       cursor: pointer;
-      border: 1px solid #e7edf5;
-      border-radius: 999px;
+      border: 1px solid #d8dce5;
+      border-radius: 3px;
       background: #fff;
-      transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      text-decoration: none;
 
       &:hover {
-        color: var(--el-color-primary);
-        border-color: #c9dbf8;
-        background: #f4f8ff;
+        color: #495060;
+        background: #fff;
       }
 
       &:first-of-type {
-        margin-left: 12px;
+        margin-left: 15px;
       }
 
       &:last-of-type {
-        margin-right: 12px;
+        margin-right: 15px;
       }
 
       &.active {
-        padding-left: 22px;
-        color: var(--el-color-primary);
-        font-weight: 600;
-        border-color: var(--tags-view-active-border-color);
-        background: var(--tags-view-active-bg);
-        box-shadow: none;
+        color: #fff;
+        background-color: var(--current-color, var(--el-color-primary, #409eff));
+        border-color: var(--current-color, var(--el-color-primary, #409eff));
 
         &:hover {
-          color: var(--el-color-primary-dark-2);
-          border-color: var(--el-color-primary-light-6);
-          background: var(--el-color-primary-light-8);
+          color: #fff;
+          background-color: var(--current-color, var(--el-color-primary, #409eff));
+          border-color: var(--current-color, var(--el-color-primary, #409eff));
         }
 
         &::before {
-          position: absolute;
-          top: 50%;
-          left: 9px;
-          width: 6px;
-          height: 6px;
+          display: inline-block;
+          width: 8px;
+          height: 8px;
+          margin-right: 5px;
           content: '';
           border-radius: 50%;
-          background: var(--el-color-primary);
-          transform: translateY(-50%);
-          box-shadow: 0 0 0 3px var(--el-color-primary-light-8);
+          background: #fff;
         }
       }
 
       &.active.has-icon {
-        padding-left: 10px;
+        padding-left: 8px;
       }
 
       &.active.has-icon::before {
@@ -337,15 +330,16 @@ onMounted(() => {
 
   .contextmenu {
     margin: 0;
-    background: var(--el-bg-color);
+    background: #fff;
     z-index: 3000;
     position: absolute;
     list-style-type: none;
-    padding: 6px 0;
-    border-radius: 10px;
+    padding: 5px 0;
+    border-radius: 4px;
     font-size: 12px;
     font-weight: 400;
-    box-shadow: var(--app-shadow-md);
+    color: #333;
+    box-shadow: 2px 2px 3px 0 rgba(0, 0, 0, 0.3);
 
     li {
       margin: 0;

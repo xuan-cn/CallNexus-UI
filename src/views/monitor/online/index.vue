@@ -1,7 +1,7 @@
 <template>
-  <div class="p-2">
+  <div class="app-container">
     <div class="mb-[10px]">
-      <el-card shadow="hover">
+      <el-card shadow="never">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
           <el-form-item label="登录地址" prop="ipaddr">
             <el-input v-model="queryParams.ipaddr" placeholder="请输入登录地址" clearable @keyup.enter="handleQuery" />
@@ -16,7 +16,7 @@
         </el-form>
       </el-card>
     </div>
-    <el-card shadow="hover">
+    <el-card shadow="never">
       <el-table
         v-loading="loading"
         border

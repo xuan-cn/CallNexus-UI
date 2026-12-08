@@ -64,7 +64,7 @@
           <template v-if="isFormal">
             <span v-if="dispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</span>
             <span v-else-if="dispatchStatus === '未推送'" class="flow-note">
-              未推送 · 请点右上角「推送第三方」，推送后从「待签收」开始
+              未推送 · 先点右上角「推送第三方」
             </span>
             <ol v-else class="flow-strip" aria-label="办理环节">
               <li
@@ -89,94 +89,120 @@
           <span class="ops-label">操作</span>
           <span class="ops-btns">
             <el-button size="small" :disabled="opsDisabled" @click="runProcess('FOLLOW')">跟进</el-button>
-            <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
-              <span class="ops-btn-wrap">
-                <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('URGE')">催办</el-button>
-              </span>
-            </el-tooltip>
-            <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
-              <span class="ops-btn-wrap">
-                <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('RESEND')">重发</el-button>
-              </span>
-            </el-tooltip>
-            <el-tooltip :disabled="canTerminate" :content="secondaryOpsHint || '当前不可终止'" placement="top">
-              <span class="ops-btn-wrap">
-                <el-button size="small" type="danger" plain :disabled="!canTerminate" @click="runProcess('TERMINATE')">终止</el-button>
-              </span>
-            </el-tooltip>
+            <template v-if="!isNotPushed">
+              <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
+                <span class="ops-btn-wrap">
+                  <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('URGE')">催办</el-button>
+                </span>
+              </el-tooltip>
+              <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
+                <span class="ops-btn-wrap">
+                  <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('RESEND')">重发</el-button>
+                </span>
+              </el-tooltip>
+              <el-tooltip :disabled="canTerminate" :content="secondaryOpsHint || '当前不可终止'" placement="top">
+                <span class="ops-btn-wrap">
+                  <el-button size="small" type="danger" plain :disabled="!canTerminate" @click="runProcess('TERMINATE')">终止</el-button>
+                </span>
+              </el-tooltip>
+            </template>
           </span>
-          <span class="ops-divider" aria-hidden="true" />
-          <el-tooltip
-            :disabled="canVisitOrSatisfaction"
-            content="二级报到「上报」后方可回访/登记满意度"
-            placement="top"
-          >
-            <span class="ops-visit">
-              <el-tag v-if="hasVisitPlan" size="small" effect="plain" round type="info">{{ visitPlanShort }}</el-tag>
-              <template v-if="!hasVisitPlan">
-                <el-button
-                  size="small"
-                  type="primary"
-                  plain
-                  :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                  :loading="visitBusy === 'MANUAL'"
-                  @click="startVisit('MANUAL')"
-                >人工回访</el-button>
-                <el-button
-                  size="small"
-                  type="primary"
-                  :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                  :loading="visitBusy === 'AI'"
-                  @click="startVisit('AI')"
-                >智能体回访</el-button>
-              </template>
-              <template v-else-if="visitFailed">
-                <el-button size="small" link type="primary" @click="openVisitRecords">查看回访</el-button>
-                <el-button
-                  v-if="isManualVisit"
-                  size="small"
-                  type="primary"
-                  :disabled="!canVisitOrSatisfaction"
-                  @click="openSatisfaction(true)"
-                >登记结果</el-button>
-                <el-button
-                  v-else
-                  size="small"
-                  type="primary"
-                  :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                  @click="continueAiVisit"
-                >继续回访</el-button>
-                <el-button
-                  v-if="isManualVisit"
-                  size="small"
-                  link
-                  type="primary"
-                  :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                  @click="startVisit('AI')"
-                >改智能体</el-button>
-                <el-button
-                  v-else
-                  size="small"
-                  link
-                  type="primary"
-                  :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                  @click="startVisit('MANUAL')"
-                >改人工</el-button>
-              </template>
-              <template v-else-if="visitDone">
-                <el-button size="small" link type="primary" @click="openVisitRecords">查看回访</el-button>
-                <el-button size="small" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">补结果</el-button>
-              </template>
-              <template v-else-if="isManualVisit">
-                <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">登记结果</el-button>
-                <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('AI')">改智能体</el-button>
-              </template>
-              <template v-else>
-                <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="continueAiVisit">继续回访</el-button>
-                <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('MANUAL')">改人工</el-button>
-              </template>
-            </span>
-          </el-tooltip>
+          <template v-if="isNotPushed">
+            <span class="ops-divider" aria-hidden="true" />
+            <span class="ops-locked">推送后可用催办 / 重发 / 终止 / 回访</span>
+          </template>
+          <template v-else>
+            <span class="ops-divider" aria-hidden="true" />
+            <el-tooltip
+              :disabled="canVisitOrSatisfaction"
+              content="二级报到「上报」后方可回访/登记满意度"
+              placement="top"
+            >
+              <span class="ops-visit">
+                <el-tag v-if="hasVisitPlan" size="small" effect="plain" round type="info">{{ visitPlanShort }}</el-tag>
+                <!-- 简易单：办结后按统一策略自动回访，不做正式单的人工/智能体分流切换 -->
+                <template v-if="!isFormal">
+                  <el-button
+                    v-if="hasVisitPlan"
+                    size="small"
+                    link
+                    type="primary"
+                    @click="openVisitRecords"
+                  >查看回访</el-button>
+                  <el-button
+                    v-if="hasVisitPlan && !visitDone && !isManualVisit"
+                    size="small"
+                    type="primary"
+                    :disabled="!!visitBusy"
+                    @click="continueAiVisit"
+                  >继续回访</el-button>
+                  <span v-if="!hasVisitPlan" class="ops-locked">未开启自动回访</span>
+                </template>
+                <template v-else-if="!hasVisitPlan">
+                  <el-button
+                    size="small"
+                    type="primary"
+                    plain
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    :loading="visitBusy === 'MANUAL'"
+                    @click="startVisit('MANUAL')"
+                  >人工回访</el-button>
+                  <el-button
+                    size="small"
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    :loading="visitBusy === 'AI'"
+                    @click="startVisit('AI')"
+                  >智能体回访</el-button>
+                </template>
+                <template v-else-if="visitFailed">
+                  <el-button size="small" link type="primary" @click="openVisitRecords">查看回访</el-button>
+                  <el-button
+                    v-if="isManualVisit"
+                    size="small"
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction"
+                    @click="openSatisfaction(true)"
+                  >登记结果</el-button>
+                  <el-button
+                    v-else
+                    size="small"
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    @click="continueAiVisit"
+                  >继续回访</el-button>
+                  <el-button
+                    v-if="isManualVisit"
+                    size="small"
+                    link
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    @click="startVisit('AI')"
+                  >改智能体</el-button>
+                  <el-button
+                    v-else
+                    size="small"
+                    link
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    @click="startVisit('MANUAL')"
+                  >改人工</el-button>
+                </template>
+                <template v-else-if="visitDone">
+                  <el-button size="small" link type="primary" @click="openVisitRecords">查看回访</el-button>
+                  <el-button size="small" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">补结果</el-button>
+                </template>
+                <template v-else-if="isManualVisit">
+                  <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">登记结果</el-button>
+                  <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('AI')">改智能体</el-button>
+                </template>
+                <template v-else>
+                  <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="continueAiVisit">继续回访</el-button>
+                  <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('MANUAL')">改人工</el-button>
+                </template>
+              </span>
+            </el-tooltip>
+          </template>
           <el-button class="ops-refresh" link type="primary" :loading="waterStatusLoading" @click="refreshDispatch">刷新</el-button>
         </div>
       </div>
@@ -329,6 +355,7 @@
 import {
   applyTicketProcess,
   closeTicket,
+  armTicketAiCallback,
   getTicket,
   resolveTicketDirectly,
   type TicketCloseForm,
@@ -399,7 +426,7 @@ const headTitle = computed(() => {
   return parts.length ? parts.join(' / ') : '工单处理';
 });
 const bannerAccentStyle = computed(() => {
-  const color = ticket.value?.urgencyColor || '#3b82f6';
+  const color = ticket.value?.urgencyColor || '#409EFF';
   return { '--banner-accent': color };
 });
 const waterStatusLoading = ref(false);
@@ -413,6 +440,7 @@ const canSecondarySync = computed(() => {
 });
 const canUrgeOrResend = computed(() => canSecondarySync.value);
 const canTerminate = computed(() => (isFormal.value ? canSecondarySync.value : isTicketActive.value));
+const isNotPushed = computed(() => isFormal.value && dispatchStatus.value === '未推送');
 const secondaryOpsHint = computed(() => {
   if (dispatchStatus.value === '未推送') return '尚未推送二级，无法催办/重发/终止';
   if (!canSecondarySync.value) return '当前节点不可催办/重发/终止';
@@ -556,7 +584,7 @@ const openVisitRecords = async () => {
     await openSatisfaction(false);
     return;
   }
-  detailRef.value?.openCallbackDrawer?.(ticket.value.id, ticketResolved.value);
+  detailRef.value?.openCallbackDrawer?.(ticket.value.id, true);
 };
 
 const openSatisfaction = async (edit = true) => {
@@ -572,13 +600,19 @@ const openSatisfaction = async (edit = true) => {
   });
 };
 
-const continueAiVisit = () => {
-  if (!ticket.value?.id || !canVisitOrSatisfaction.value) return;
-  if (!ticketResolved.value) {
-    ElMessage.info('智能体回访需工单办结后才能加入外呼队列。请先完成办理并办结，或改为人工回访登记结果。');
-    return;
+const continueAiVisit = async () => {
+  if (!ticket.value?.id || !canVisitOrSatisfaction.value || visitBusy.value) return;
+  visitBusy.value = 'AI';
+  try {
+    await armTicketAiCallback(ticket.value.id);
+    ElMessage.success('已自动取号并加入外呼队列');
+    await detailRef.value?.reload();
+    await reload();
+  } catch (error: any) {
+    ElMessage.error(error?.message || '自动入队失败，请确认工单有有效联系电话');
+  } finally {
+    visitBusy.value = false;
   }
-  detailRef.value?.openCallbackDrawer?.(ticket.value.id, true);
 };
 
 const consumeVisitAction = async () => {
@@ -610,9 +644,7 @@ const startVisit = async (mode: 'MANUAL' | 'AI') => {
     ? `当前为「${visitModeLabel(currentVisitMode.value)}」，确认改为「${visitModeLabel(mode)}」？`
     : isManual
       ? '将本工单标记为「人工回访」。确定后请登记回访结果（满意度/客户意见）。是否继续？'
-      : ticketResolved.value
-        ? '将本工单标记为「智能体回访」，并打开回访抽屉以便确认号码、加入外呼队列。是否继续？'
-        : '将本工单标记为「智能体回访」。工单办结后可在回访抽屉确认号码并加入外呼队列。是否继续？';
+      : '将本工单标记为「智能体回访」，并自动取号加入外呼队列。回访完成后再办结。是否继续？';
   try {
     await ElMessageBox.confirm(message, title, {
       type: 'warning',
@@ -627,12 +659,14 @@ const startVisit = async (mode: 'MANUAL' | 'AI') => {
   try {
     const { data } = await applyTicketProcess(ticket.value.id, { action: 'VISIT', visitMode: mode });
     ticket.value = data;
-    ElMessage.success(isManual ? '已标记人工回访，请登记回访结果' : '已标记智能体回访');
     await detailRef.value?.reload();
     if (isManual) {
+      ElMessage.success('已标记人工回访，请登记回访结果');
       detailRef.value?.openProcessDialog('SATISFACTION');
     } else {
-      detailRef.value?.openCallbackDrawer?.(ticket.value.id, ticketResolved.value);
+      await armTicketAiCallback(ticket.value.id);
+      ElMessage.success('已标记智能体回访，并自动加入外呼队列');
+      await reload();
     }
   } catch (error: any) {
     ElMessage.error(error?.message || '回访操作失败');
@@ -702,9 +736,12 @@ const assertVisitBeforeClose = async (actionLabel: string) => {
     ElMessage.warning(`当前策略要求正式单先完成回访分流（人工/智能），再${actionLabel}`);
     return false;
   }
-  // 人工须先登记结果；智能体在办结后外呼，办结前仅要求已分流
-  if (mode === 'MANUAL' && status !== 'DONE') {
-    ElMessage.warning(`当前策略要求正式单人工回访先登记结果，再${actionLabel}`);
+  if (status !== 'DONE') {
+    ElMessage.warning(
+      mode === 'AI'
+        ? `当前策略要求正式单智能体回访完成后再${actionLabel}`
+        : `当前策略要求正式单人工回访先登记结果，再${actionLabel}`
+    );
     return false;
   }
   return true;
@@ -752,16 +789,17 @@ watch(ticketId, () => {
 
 <style scoped lang="scss">
 .ticket-process-page {
-  --ink: #0f3a4d;
-  --muted: #4f6b7a;
-  --line: #c9e0ea;
-  --brand: #0e8fad;
-  --brand-soft: #e6f6fa;
-  --brand-deep: #087a96;
-  --ok: #1a9a5c;
-  --ok-soft: #e8f8ef;
-  --warn: #d97706;
-  --danger: #dc5a4a;
+  /* 对齐 call-dispatch-front / Element 灰白体系，强调色走主题 primary */
+  --ink: #303133;
+  --muted: #909399;
+  --line: #ebeef5;
+  --brand: var(--el-color-primary);
+  --brand-soft: var(--el-color-primary-light-9);
+  --brand-deep: var(--el-color-primary-dark-2);
+  --ok: #67c23a;
+  --ok-soft: #f0f9eb;
+  --warn: #e6a23c;
+  --danger: #f56c6c;
   --panel: #ffffff;
   box-sizing: border-box;
   display: flex;
@@ -769,27 +807,23 @@ watch(ticketId, () => {
   gap: 12px;
   min-height: calc(100vh - 84px);
   padding: 12px 14px 18px;
-  background:
-    radial-gradient(900px 260px at 0% -20%, rgba(14, 143, 173, 0.16), transparent 55%),
-    radial-gradient(700px 220px at 100% 0%, rgba(26, 154, 92, 0.08), transparent 50%),
-    linear-gradient(180deg, #e8f4f8 0%, #eef3f6 100%);
+  background: #ffffff;
 }
 
 .process-banner {
   position: relative;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--brand) 22%, #fff);
-  border-radius: 12px;
-  background:
-    linear-gradient(115deg, rgba(14, 143, 173, 0.1) 0%, rgba(255, 255, 255, 0.92) 38%, #fff 100%);
-  box-shadow: 0 2px 8px rgba(14, 90, 110, 0.06);
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
 
   &::before {
     content: '';
     position: absolute;
     inset: 0 auto 0 0;
-    width: 4px;
-    background: linear-gradient(180deg, var(--banner-accent, var(--brand)), color-mix(in srgb, var(--banner-accent, var(--brand)) 40%, #1a9a5c));
+    width: 3px;
+    background: var(--banner-accent, var(--brand));
   }
 }
 
@@ -874,10 +908,10 @@ watch(ticketId, () => {
   align-items: center;
   height: 22px;
   padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--brand) 18%, #d7e8ef);
+  border: 1px solid #ebeef5;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  color: #2b5568;
+  background: #fff;
+  color: #606266;
   font-size: 12px;
   line-height: 20px;
 
@@ -889,19 +923,19 @@ watch(ticketId, () => {
 
   &[data-tone='info'] {
     color: var(--brand-deep);
-    border-color: #9fd4e4;
+    border-color: var(--el-color-primary-light-5);
     background: var(--brand-soft);
   }
 
   &[data-tone='ok'] {
-    color: #15803d;
-    border-color: #a7e4c2;
+    color: #529b2e;
+    border-color: #c2e7b0;
     background: var(--ok-soft);
   }
 
   &--muted {
-    color: #4f6b7a;
-    background: #f2f8fb;
+    color: #909399;
+    background: #fafafa;
   }
 }
 
@@ -919,13 +953,13 @@ watch(ticketId, () => {
   :deep(.el-button--primary.is-plain) {
     --el-button-bg-color: var(--brand-soft);
     --el-button-text-color: var(--brand-deep);
-    --el-button-border-color: #9fd4e4;
-    --el-button-hover-bg-color: #d7eff5;
+    --el-button-border-color: var(--el-color-primary-light-5);
+    --el-button-hover-bg-color: var(--el-color-primary-light-8);
   }
 
   :deep(.el-button--warning) {
-    --el-button-bg-color: #f59e0b;
-    --el-button-border-color: #f59e0b;
+    --el-button-bg-color: #e6a23c;
+    --el-button-border-color: #e6a23c;
   }
 }
 
@@ -935,8 +969,8 @@ watch(ticketId, () => {
   align-items: stretch;
   gap: 8px;
   padding: 8px 10px 10px 12px;
-  border-top: 1px solid color-mix(in srgb, var(--brand) 14%, #e8f0f4);
-  background: linear-gradient(180deg, rgba(14, 143, 173, 0.06), rgba(14, 143, 173, 0.03));
+  border-top: 1px solid #f0f0f0;
+  background: #fafafa;
 }
 
 .process-banner__flow,
@@ -955,8 +989,8 @@ watch(ticketId, () => {
 
 .process-banner__flow {
   flex: 0 1 auto;
-  border: 1px solid #b7e3c8;
-  background: linear-gradient(180deg, #f3fbf6 0%, #ffffff 100%);
+  border: 1px solid #e1f3d8;
+  background: #fff;
 }
 
 .process-banner__ops {
@@ -964,8 +998,8 @@ watch(ticketId, () => {
   flex-wrap: nowrap;
   gap: 8px;
   overflow-x: auto;
-  border: 1px solid #9fd4e4;
-  background: linear-gradient(180deg, #eef8fb 0%, #ffffff 100%);
+  border: 1px solid #ebeef5;
+  background: #fff;
 
   :deep(.el-button) {
     margin: 0;
@@ -974,8 +1008,8 @@ watch(ticketId, () => {
 
   :deep(.el-button--danger.is-plain) {
     --el-button-text-color: var(--danger);
-    --el-button-border-color: #f0b4ad;
-    --el-button-bg-color: #fff5f4;
+    --el-button-border-color: #fbc4c4;
+    --el-button-bg-color: #fef0f0;
   }
 }
 
@@ -1002,8 +1036,17 @@ watch(ticketId, () => {
 .ops-divider {
   width: 1px;
   height: 22px;
-  background: #b7dbe6;
+  background: #dcdfe6;
   flex: 0 0 auto;
+}
+
+.ops-locked {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .ops-refresh {
@@ -1025,13 +1068,13 @@ watch(ticketId, () => {
 }
 
 .flow-label {
-  color: #0f7a45;
-  background: #d8f3e4;
+  color: #529b2e;
+  background: #f0f9eb;
 }
 
 .ops-label {
   color: var(--brand-deep);
-  background: #d5eef5;
+  background: var(--brand-soft);
 }
 
 .flow-note {
@@ -1063,7 +1106,7 @@ watch(ticketId, () => {
   align-items: center;
   width: 46px;
   gap: 2px;
-  color: #8aa0ab;
+  color: #c0c4cc;
   font-size: 10px;
   line-height: 1.15;
 
@@ -1074,19 +1117,19 @@ watch(ticketId, () => {
     left: calc(50% + 5px);
     width: 36px;
     height: 2px;
-    background: #d7e4ea;
+    background: #ebeef5;
   }
 
   &.is-done {
     color: var(--ok);
 
     .flow-strip__dot {
-      background: #22c55e;
-      border-color: #22c55e;
+      background: #67c23a;
+      border-color: #67c23a;
     }
 
     &:not(:last-child)::after {
-      background: #86efac;
+      background: #b3e19d;
     }
   }
 
@@ -1097,7 +1140,7 @@ watch(ticketId, () => {
     .flow-strip__dot {
       background: var(--brand);
       border-color: var(--brand);
-      box-shadow: 0 0 0 3px rgba(14, 143, 173, 0.18);
+      box-shadow: 0 0 0 3px var(--el-color-primary-light-8);
     }
   }
 
@@ -1106,8 +1149,8 @@ watch(ticketId, () => {
     font-weight: 700;
 
     .flow-strip__dot {
-      background: #22c55e;
-      border-color: #22c55e;
+      background: #67c23a;
+      border-color: #67c23a;
     }
   }
 }
@@ -1117,7 +1160,7 @@ watch(ticketId, () => {
   z-index: 1;
   width: 7px;
   height: 7px;
-  border: 1.5px solid #b7c9d2;
+  border: 1.5px solid #dcdfe6;
   border-radius: 50%;
   background: #fff;
 }
@@ -1144,12 +1187,10 @@ watch(ticketId, () => {
 :deep(.detail-body) {
   flex: 1;
   padding: 14px 16px;
-  border: 1px solid color-mix(in srgb, var(--brand) 20%, #d7e3ef);
-  border-radius: 12px;
-  background:
-    linear-gradient(180deg, rgba(14, 143, 173, 0.04), transparent 48px),
-    #fff;
-  box-shadow: 0 2px 8px rgba(14, 90, 110, 0.04);
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
 }
 
 :deep(.detail-container.is-page) {
@@ -1157,31 +1198,31 @@ watch(ticketId, () => {
 }
 
 :deep(.detail-summary) {
-  --el-descriptions-item-bordered-label-background: #eef7fa;
+  --el-descriptions-item-bordered-label-background: #fafafa;
 }
 
 :deep(.detail-left .section-title) {
-  color: var(--brand-deep);
+  color: #303133;
 }
 
 :deep(.water-dispatch-panel),
 :deep(.ticket-process-panel),
 :deep(.custom-detail) {
-  border: 1px solid #d5eaf1 !important;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #f5fbfd 0%, #fff 70%) !important;
+  border: 1px solid #ebeef5 !important;
+  border-radius: 8px;
+  background: #fff !important;
   padding: 10px 12px;
 }
 
 :deep(.side-panel) {
-  border: 1px solid #d5eaf1;
-  border-radius: 10px;
-  background: #f8fcfd;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
   padding: 8px 10px;
 }
 
 :deep(.el-tabs__item.is-active) {
-  color: var(--brand-deep) !important;
+  color: var(--brand) !important;
 }
 
 :deep(.el-tabs__active-bar) {
@@ -1202,20 +1243,20 @@ watch(ticketId, () => {
 
 <style lang="scss">
 .ticket-close-dialog.el-dialog {
-  --close-brand: #0e8fad;
-  --close-brand-deep: #087a96;
-  --close-ink: #0f3a4d;
-  --close-muted: #5b7482;
-  --close-line: #d5e8ef;
-  border-radius: 14px;
+  --close-brand: var(--el-color-primary);
+  --close-brand-deep: var(--el-color-primary-dark-2);
+  --close-ink: #303133;
+  --close-muted: #909399;
+  --close-line: #ebeef5;
+  border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 18px 48px rgba(8, 70, 90, 0.18);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 
   .el-dialog__header {
     margin: 0;
     padding: 16px 20px 12px;
     border-bottom: 1px solid var(--close-line);
-    background: linear-gradient(180deg, #eef8fb 0%, #fff 100%);
+    background: #fff;
   }
 
   .el-dialog__headerbtn {
@@ -1225,7 +1266,7 @@ watch(ticketId, () => {
 
   .el-dialog__body {
     padding: 14px 20px 6px;
-    background: #f7fbfd;
+    background: #fafafa;
   }
 
   .el-dialog__footer {
@@ -1257,8 +1298,8 @@ watch(ticketId, () => {
   height: 22px;
   padding: 0 8px;
   border-radius: 999px;
-  background: rgba(14, 143, 173, 0.12);
-  color: var(--close-brand-deep, #087a96);
+  background: var(--el-color-primary-light-9);
+  color: var(--close-brand-deep, var(--el-color-primary-dark-2));
   font-size: 12px;
   font-weight: 700;
 }
@@ -1277,7 +1318,7 @@ watch(ticketId, () => {
 
   .el-form-item__label {
     margin-bottom: 4px !important;
-    color: #3d5a68;
+    color: #606266;
     font-size: 12px;
     font-weight: 600;
     line-height: 1.2;
@@ -1299,12 +1340,12 @@ watch(ticketId, () => {
 }
 
 .close-section--flags {
-  background: linear-gradient(180deg, #f3fafc 0%, #fff 55%);
+  background: #fafafa;
 }
 
 .close-section__label {
   margin: 0 0 10px;
-  color: var(--close-brand-deep, #087a96);
+  color: var(--close-brand-deep, var(--el-color-primary-dark-2));
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -1348,9 +1389,9 @@ watch(ticketId, () => {
   }
 
   .el-radio-button__original-radio:checked + .el-radio-button__inner {
-    background: var(--close-brand, #0e8fad);
-    border-color: var(--close-brand, #0e8fad);
-    box-shadow: -1px 0 0 0 var(--close-brand, #0e8fad);
+    background: var(--close-brand, var(--el-color-primary));
+    border-color: var(--close-brand, var(--el-color-primary));
+    box-shadow: -1px 0 0 0 var(--close-brand, var(--el-color-primary));
   }
 }
 
@@ -1362,8 +1403,8 @@ watch(ticketId, () => {
 
 .close-confirm {
   min-width: 104px;
-  background: linear-gradient(180deg, #12a0c0 0%, #0e8fad 100%) !important;
-  border-color: #0e8fad !important;
+  background: var(--el-color-primary) !important;
+  border-color: var(--el-color-primary) !important;
 }
 
 @media (max-width: 720px) {

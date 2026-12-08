@@ -12,11 +12,12 @@ export const useAppStore = defineStore('app', () => {
     hide: false
   });
   const device = ref<string>('desktop');
-  const size = useStorage<'large' | 'default' | 'small'>('size', 'small');
-  const compactSizeMigrated = useStorage('compactSizeV1', '0');
-  if (compactSizeMigrated.value !== '1') {
-    size.value = 'small';
-    compactSizeMigrated.value = '1';
+  const size = useStorage<'large' | 'default' | 'small'>('size', 'default');
+  // 从自定义 compact/small 迁回经典 RuoYi default
+  const ruoyiSizeMigrated = useStorage('ruoyiDefaultSizeV1', '0');
+  if (ruoyiSizeMigrated.value !== '1') {
+    size.value = 'default';
+    ruoyiSizeMigrated.value = '1';
   }
 
   // 语言

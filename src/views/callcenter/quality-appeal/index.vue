@@ -1,86 +1,71 @@
 <template>
-  <div class="p-2 quality-appeal-page">
-    <el-card shadow="never" class="mb-2">
-      <el-form :model="query" inline size="small">
-        <el-form-item label="关键词"><el-input v-model="query.keyword" clearable placeholder="坐席/申诉理由" @keyup.enter="search" /></el-form-item>
-        <el-form-item label="状态"
-          ><el-select v-model="query.status" clearable style="width: 150px"
-            ><el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select
-        ></el-form-item>
-        <el-form-item
-          ><el-button type="primary" icon="Search" @click="search">查询</el-button
-          ><el-button icon="Refresh" @click="reset">重置</el-button></el-form-item
-        >
-      </el-form>
-    </el-card>
-    <el-card shadow="never">
-      <template #header
-        ><div class="page-head">
-          <div>
-            <h3>申诉复核</h3>
-            <span>核对原始证据，维持结果、重新评分或退回重新质检</span>
-          </div>
-        </div></template
-      >
-      <el-table v-loading="loading" :data="rows">
-        <el-table-column label="任务编号" prop="taskCode" min-width="155" /><el-table-column
-          label="申诉坐席"
-          prop="appellantName"
-          width="110"
-        /><el-table-column label="原得分" width="105"
-          ><template #default="{ row }"
-            ><strong>{{ row.originalScore }}</strong
-            ><el-tag class="ml-1" size="small" :type="row.originalQualified ? 'success' : 'danger'">{{
-              row.originalQualified ? '合格' : '不合格'
-            }}</el-tag></template
-          ></el-table-column
-        >
-        <el-table-column label="申诉理由" prop="appealReason" min-width="260" show-overflow-tooltip /><el-table-column
-          label="提交时间"
-          prop="appealedAt"
-          width="170"
-        /><el-table-column label="状态" width="120"
-          ><template #default="{ row }"
-            ><el-tag :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template
-          ></el-table-column
-        ><el-table-column label="复核人" prop="reviewerName" width="110"
-          ><template #default="{ row }">{{ row.reviewerName || '-' }}</template></el-table-column
-        >
-        <el-table-column label="操作" width="100" fixed="right"
-          ><template #default="{ row }"
-            ><el-button link type="primary" @click="open(row)">{{ row.status === 'SUBMITTED' ? '复核' : '查看' }}</el-button></template
-          ></el-table-column
-        >
-      </el-table>
-      <pagination
-        v-show="total > 0"
-        v-model:page="query.pageNum"
-        v-model:limit="query.pageSize"
-        :total="total"
-        :auto-scroll="false"
-        @pagination="load"
-      />
-    </el-card>
-    <el-card shadow="never" class="mt-2 calibration-card">
-      <template #header>
-        <div class="page-head">
-          <div>
-            <h3>评分一致性校准</h3>
-            <span>调整率用于发现评分口径偏差，需结合申诉样本人工复盘</span>
-          </div>
-        </div>
-      </template>
-      <el-table :data="calibrationRows" size="small">
-        <el-table-column label="质检员" prop="reviewerName" min-width="130" />
-        <el-table-column label="已发布" prop="reviewedCount" width="100" />
-        <el-table-column label="平均分" prop="averageScore" width="100" />
-        <el-table-column label="被申诉" prop="appealedCount" width="100" />
-        <el-table-column label="调整结果" prop="adjustedCount" width="100" />
-        <el-table-column label="调整率" width="130"
-          ><template #default="{ row }">{{ Number(row.adjustmentRate || 0).toFixed(2) }}%</template></el-table-column
-        >
-      </el-table>
-    </el-card>
+  <div class="app-container">
+    <el-form :model="query" :inline="true" label-width="68px">
+      <el-form-item label="关键词">
+        <el-input v-model="query.keyword" clearable placeholder="坐席/申诉理由" style="width: 200px" @keyup.enter="search" />
+      </el-form-item>
+      <el-form-item label="状态">
+        <el-select v-model="query.status" clearable style="width: 150px">
+          <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" icon="Search" @click="search">查询</el-button>
+        <el-button icon="Refresh" @click="reset">重置</el-button>
+      </el-form-item>
+    </el-form>
+
+    <el-table v-loading="loading" :data="rows">
+      <el-table-column label="任务编号" prop="taskCode" min-width="155" />
+      <el-table-column label="申诉坐席" prop="appellantName" width="110" />
+      <el-table-column label="原得分" width="130">
+        <template #default="{ row }">
+          <strong>{{ row.originalScore }}</strong>
+          <el-tag class="ml-1" size="small" :type="row.originalQualified ? 'success' : 'danger'">
+            {{ row.originalQualified ? '合格' : '不合格' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="申诉理由" prop="appealReason" min-width="260" show-overflow-tooltip />
+      <el-table-column label="提交时间" prop="appealedAt" width="170" />
+      <el-table-column label="状态" width="120">
+        <template #default="{ row }">
+          <el-tag :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="复核人" prop="reviewerName" width="110">
+        <template #default="{ row }">{{ row.reviewerName || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="100" align="center" class-name="small-padding fixed-width">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="open(row)">{{ row.status === 'SUBMITTED' ? '复核' : '查看' }}</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <pagination
+      v-show="total > 0"
+      v-model:page="query.pageNum"
+      v-model:limit="query.pageSize"
+      :total="total"
+      :auto-scroll="false"
+      @pagination="load"
+    />
+
+    <el-row :gutter="10" class="mb8" style="margin-top: 16px">
+      <el-col :span="24">
+        <span class="list-total">评分一致性校准</span>
+      </el-col>
+    </el-row>
+    <el-table :data="calibrationRows">
+      <el-table-column label="质检员" prop="reviewerName" min-width="130" />
+      <el-table-column label="已发布" prop="reviewedCount" width="100" />
+      <el-table-column label="平均分" prop="averageScore" width="100" />
+      <el-table-column label="被申诉" prop="appealedCount" width="100" />
+      <el-table-column label="调整结果" prop="adjustedCount" width="100" />
+      <el-table-column label="调整率" width="130">
+        <template #default="{ row }">{{ Number(row.adjustmentRate || 0).toFixed(2) }}%</template>
+      </el-table-column>
+    </el-table>
 
     <el-drawer v-model="drawer" title="质检申诉复核" size="82%" append-to-body destroy-on-close>
       <div v-if="detail" v-loading="detailLoading" class="review-layout">
@@ -285,14 +270,10 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.page-head h3 {
-  margin: 0;
-  font-size: 16px;
+.list-total {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
   font-weight: 500;
-}
-.page-head span {
-  color: #8492a6;
-  font-size: 12px;
 }
 .review-layout {
   display: grid;
@@ -318,7 +299,7 @@ onMounted(async () => {
   white-space: pre-wrap;
 }
 .review-layout section small {
-  color: #64748b;
+  color: #909399;
 }
 .review-layout aside {
   display: flex;
@@ -340,7 +321,7 @@ onMounted(async () => {
 }
 .score-head em,
 .score-item em {
-  color: #94a3b8;
+  color: #909399;
   font-style: normal;
 }
 .score-scroll {
@@ -358,7 +339,7 @@ onMounted(async () => {
 }
 .score-item > div span {
   grid-column: 1;
-  color: #64748b;
+  color: #909399;
   font-size: 11px;
 }
 .score-item > div strong {
@@ -371,7 +352,7 @@ onMounted(async () => {
   grid-row: 1 / span 2;
 }
 .score-item p {
-  color: #64748b;
+  color: #909399;
   font-size: 12px;
 }
 .score-item :deep(.el-textarea),

@@ -1719,13 +1719,13 @@ const handleClosed = () => emit('closed');
 
 <style scoped lang="scss">
 .incoming-call-workspace.operator-flow {
-  --accent: #2563eb;
-  --accent-deep: #1d4ed8;
-  --muted: #64748b;
-  --line: #e2e8f0;
+  --accent: var(--el-color-primary);
+  --accent-deep: var(--el-color-primary);
+  --muted: #909399;
+  --line: #ebeef5;
   --panel: #ffffff;
-  --ink: #0f172a;
-  --soft: #f8fafc;
+  --ink: #303133;
+  --soft: #fafafa;
   display: flex;
   flex-direction: column;
   /* 铺满 app-main 内容区，禁止整页外层滚动 */
@@ -1734,7 +1734,7 @@ const handleClosed = () => emit('closed');
   min-height: 0;
   padding: 10px 14px 10px;
   overflow: hidden;
-  background: #f1f5f9;
+  background: #ffffff;
   color: var(--ink);
   box-sizing: border-box;
 }
@@ -1762,8 +1762,8 @@ const handleClosed = () => emit('closed');
   flex-shrink: 0;
 }
 .pop-badge.incoming { background: #fef2f2; color: #dc2626; }
-.pop-badge.active { background: #eff6ff; color: var(--accent-deep); }
-.pop-badge.idle { background: #f1f5f9; color: #475569; }
+.pop-badge.active { background: #ecf5ff; color: var(--accent-deep); }
+.pop-badge.idle { background: #fafafa; color: #606266; }
 
 .pop-main {
   display: flex;
@@ -1869,7 +1869,7 @@ const handleClosed = () => emit('closed');
   cursor: pointer;
 }
 .hero-name-display strong { font-size: 15px; font-weight: 800; }
-.hero-name-display strong.placeholder { color: #94a3b8; }
+.hero-name-display strong.placeholder { color: #909399; }
 .name-input { width: 120px; }
 .meta-jump {
   border: 0;
@@ -2078,7 +2078,7 @@ const handleClosed = () => emit('closed');
   background: var(--accent);
 }
 .intake-step.soft { margin-top: 8px; color: #334155; }
-.intake-step.soft::before { background: #94a3b8; }
+.intake-step.soft::before { background: #909399; }
 
 .dense-form :deep(.el-form-item) {
   margin-bottom: 10px;
@@ -2164,7 +2164,7 @@ const handleClosed = () => emit('closed');
 }
 .dept-hint.is-pending { color: #b45309; }
 .dept-hint.is-accepted { color: #15803d; }
-.dept-hint.is-modified { color: #1d4ed8; }
+.dept-hint.is-modified { color: var(--el-color-primary); }
 .ticket-submit-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2175,7 +2175,7 @@ const handleClosed = () => emit('closed');
 .simple-callback-hint {
   margin-left: 4px;
   font-size: 12px;
-  color: var(--muted, #64748b);
+  color: var(--muted, #909399);
   white-space: nowrap;
 }
 .ticket-footer {
@@ -2285,7 +2285,7 @@ const handleClosed = () => emit('closed');
   margin-bottom: 10px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: #f5f8fc;
+  background: var(--soft);
   align-items: center;
 }
 @media (max-width: 1100px) {

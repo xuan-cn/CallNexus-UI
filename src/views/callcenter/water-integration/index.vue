@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2 water-integration-page">
-    <el-card shadow="hover">
+  <div class="app-container">
+    <el-card shadow="never">
       <template #header>
         <div class="page-header">
           <div>
@@ -135,6 +135,13 @@
       </div>
 
       <div class="section-title">接口清单与试调</div>
+      <el-alert
+        class="mb-3"
+        type="info"
+        :closable="false"
+        show-icon
+        title="「计划停水地图」的路径请填二级天地图画范围页完整 URL，停水管理页会 iframe 嵌入并通过 postMessage 接收范围。"
+      />
       <el-table :data="form.endpoints" row-key="key" border>
         <el-table-column label="启用" width="80" align="center">
           <template #default="{ row }">
@@ -248,6 +255,7 @@ const PROBE_SCHEMAS: Record<WaterApiKey, ProbeField[]> = {
     { key: 'channel', label: '渠道', placeholder: 'CALLCENTER' }
   ],
   outage: [{ key: 'accountNo', label: '户号', placeholder: '0101028831', required: true }],
+  outageMap: [],
   departments: [],
   departmentSuggest: [
     { key: 'bizCategory', label: '业务类别', placeholder: '业务报修', required: true },
@@ -323,6 +331,7 @@ const PROBE_DEFAULTS: Record<WaterApiKey, Record<string, string>> = {
   accountProfile: { accountNo: '0101028831' },
   billing: { accountNo: '0101028831', channel: 'CALLCENTER' },
   outage: { accountNo: '0101028831' },
+  outageMap: {},
   departments: {},
   departmentSuggest: {
     bizCategory: '业务报修',

@@ -1,5 +1,5 @@
 <template>
-  <div v-loading="loading" class="license-page p-2">
+  <div v-loading="loading" class="app-container license-page">
     <el-card shadow="never" class="license-overview">
       <div class="license-header">
         <div>
