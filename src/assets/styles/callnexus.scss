@@ -74,7 +74,8 @@ h6 {
 }
 
 .el-form .el-form-item__label {
-  font-weight: 600;
+  font-weight: 700;
+  color: #606266;
 }
 .el-dialog:not(.is-fullscreen) {
   margin-top: 0 !important;
@@ -91,9 +92,9 @@ h6 {
   .el-table__header-wrapper,
   .el-table__fixed-header-wrapper {
     th {
-      word-break: keep-all;
-      background-color: $table-header-bg !important;
-      color: $table-header-text-color;
+      word-break: break-word;
+      background-color: #f8f8f9 !important;
+      color: #515a6e;
       height: 40px !important;
       font-size: 13px;
     }
@@ -125,9 +126,9 @@ h6 {
 /* tree border */
 .tree-border {
   margin-top: 5px;
-  border: 1px solid var(--el-border-color-light);
-  background: var(--el-bg-color);
-  border-radius: var(--app-radius-md);
+  border: 1px solid var(--el-border-color-light, #e5e6e7);
+  background: var(--el-bg-color, #ffffff) none;
+  border-radius: 4px;
   width: 100%;
 }
 
@@ -188,27 +189,26 @@ h6 {
 }
 
 .el-card__header {
-  padding: 16px 20px !important;
+  padding: 14px 15px !important;
   min-height: 48px;
-  background: var(--el-fill-color-blank);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  background: #fff;
+  border-bottom: 1px solid #ebeef5;
 }
 
 .el-card__body {
-  padding: 16px 20px !important;
+  padding: 15px !important;
 }
 
 .el-card {
   overflow: hidden;
-  border-radius: var(--app-radius-lg);
-  border-color: var(--app-surface-border);
-  box-shadow: var(--app-shadow-sm);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  border-radius: 6px;
+  border-color: #ebeef5;
+  box-shadow: none;
 }
 
 .el-card:hover {
-  border-color: var(--app-surface-hover-border);
-  box-shadow: var(--app-shadow-md);
+  border-color: #ebeef5;
+  box-shadow: none;
 }
 
 .card-box {
@@ -290,7 +290,7 @@ h6 {
 .sortable-ghost {
   opacity: 0.8;
   color: #fff !important;
-  background: #42b983 !important;
+  background: var(--el-color-primary, #409eff) !important;
 }
 
 /* 表格右侧工具栏样式 */

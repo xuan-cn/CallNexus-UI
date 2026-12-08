@@ -6,7 +6,8 @@
     transition: margin-left 0.28s;
     margin-left: $base-sidebar-width;
     position: relative;
-    background: var(--el-bg-color-page);
+    background-color: #ffffff !important;
+    background-image: none !important;
   }
 
   .sidebarHide {
@@ -26,7 +27,7 @@
     left: 0;
     z-index: 1001;
     overflow: hidden;
-    box-shadow: 1px 0 0 rgba(15, 23, 42, 0.2);
+    box-shadow: 0 0 8px 0 rgba(0, 0, 0, 0.1);
 
     // reset element-ui css
     .horizontal-collapse-transition {
@@ -210,7 +211,7 @@
         width: 3px;
         content: '';
         border-radius: 0 3px 3px 0;
-        background: #3b82f6;
+        background: var(--el-color-primary);
         box-shadow: none;
       }
     }
@@ -319,7 +320,7 @@
           width: 3px;
           content: '';
           border-radius: 0 3px 3px 0;
-          background: #3b82f6;
+          background: var(--el-color-primary);
         }
       }
 
@@ -355,7 +356,7 @@
           width: 3px;
           content: '';
           border-radius: 0 3px 3px 0;
-          background: #3b82f6;
+          background: var(--el-color-primary);
         }
       }
 

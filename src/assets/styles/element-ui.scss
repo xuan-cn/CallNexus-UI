@@ -1,6 +1,6 @@
 .el-collapse {
   .collapse__title {
-    font-weight: 600;
+    font-weight: 700;
     padding: 0 8px;
     font-size: 1.2em;
     line-height: 1.1em;
@@ -62,34 +62,32 @@
 }
 
 /*-------------Dialog-------------**/
-.el-overlay {
+/* 只改对话框 overlay，避免误伤 el-drawer */
+.el-overlay-dialog {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
 
-  .el-overlay-dialog {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
+  .el-dialog {
+    margin: 0 auto !important;
+    overflow: hidden;
+    border-radius: 4px;
+    box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
 
-    .el-dialog {
-      margin: 0 auto !important;
-      overflow: hidden;
-      border-radius: var(--app-radius-lg);
-      box-shadow: var(--app-shadow-lg);
-
-      .el-dialog__body {
-        padding: 20px 24px !important;
-      }
-      .el-dialog__header {
-        padding: 16px 20px;
-        margin-right: 0;
-        box-sizing: border-box;
-        border-bottom: 1px solid var(--brder-color);
-      }
-      .el-dialog__footer {
-        padding: 12px 20px 16px;
-      }
+    .el-dialog__body {
+      padding: 20px 24px !important;
+    }
+    .el-dialog__header {
+      padding: 16px 20px;
+      margin-right: 0;
+      box-sizing: border-box;
+      border-bottom: 1px solid var(--brder-color);
+    }
+    .el-dialog__footer {
+      padding: 12px 20px 16px;
     }
   }
 }
@@ -172,7 +170,7 @@
   box-shadow: var(--app-shadow-sm);
 }
 
-// Modern rounded inputs
+// Modern rounded inputs - 6px 柔和圆角
 .el-input__wrapper,
 .el-textarea__inner,
 .el-select__wrapper,
@@ -181,7 +179,7 @@
 .el-input-number,
 .el-input-number__decrease,
 .el-input-number__increase {
-  border-radius: var(--app-radius-md);
+  border-radius: 6px;
   transition: box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
@@ -206,7 +204,7 @@
 
 // Tags and badges
 .el-tag {
-  border-radius: var(--app-radius-md);
+  border-radius: 4px;
 }
 
 // Cards, popovers, drawers
@@ -251,18 +249,7 @@
   padding: 12px 20px 16px;
 }
 
-// Table polish
-.el-table {
-  overflow: hidden;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--app-radius-base);
-}
-
-.el-table__header-wrapper,
-.el-table__body-wrapper {
-  background: var(--el-bg-color);
-}
-
+// Table：不要在 .el-table 上写 overflow/radius，会把头列宽和身列宽算乱
 .el-table__row:hover td.el-table__cell {
   background-color: var(--el-fill-color-light) !important;
 }
