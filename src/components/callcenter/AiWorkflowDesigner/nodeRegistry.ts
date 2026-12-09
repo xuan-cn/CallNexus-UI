@@ -160,7 +160,19 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
     properties: [
       { key: 'digitCount', label: '采集位数', type: 'NUMBER', defaultValue: 8, min: 1, max: 32 },
       { key: 'timeoutSeconds', label: '等待时间（保留值）', type: 'NUMBER', defaultValue: 15, min: 3, max: 60 },
-      { key: 'outputVariable', label: '保存到文本变量', type: 'CUSTOM_VARIABLE_SELECT' }
+      { key: 'outputVariable', label: '保存到文本变量', type: 'CUSTOM_VARIABLE_SELECT' },
+      {
+        key: 'confirmationPrompt',
+        label: '整串确认话术',
+        type: 'TEXTAREA',
+        placeholder: '例如：我听到的户号是{{digits}}，请问对吗？留空使用默认话术。'
+      },
+      {
+        key: 'confirmationPhrases',
+        label: '补充确认词（每行一句）',
+        type: 'TEXTAREA',
+        placeholder: '整串复述后才按整句匹配，例如：没说错。系统已有的「对」「是的」等仍然有效。'
+      }
     ]
   },
   {
