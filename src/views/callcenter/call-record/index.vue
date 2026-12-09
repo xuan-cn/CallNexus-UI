@@ -1,57 +1,61 @@
 <template>
   <div class="app-container call-record-page">
-    <el-card class="mb-2 filter-card" shadow="never">
-      <el-form ref="queryFormRef" :model="queryParams" class="filter-form" label-position="top" @submit.prevent>
-        <div class="filter-basic-grid">
+    <el-card class="filter-card" shadow="never">
+      <el-form
+        ref="queryFormRef"
+        :model="queryParams"
+        class="filter-form"
+        :class="{ 'is-missed-only': props.missedOnly }"
+        label-width="68px"
+        @submit.prevent
+      >
+        <div class="filter-grid">
           <el-form-item label="主叫号码" prop="callerNumber">
-            <el-input v-model="queryParams.callerNumber" clearable placeholder="请输入主叫号码" @keyup.enter="handleQuery" />
+            <el-input v-model="queryParams.callerNumber" clearable placeholder="主叫号码" @keyup.enter="handleQuery" />
           </el-form-item>
           <el-form-item label="被叫号码" prop="calledNumber">
-            <el-input v-model="queryParams.calledNumber" clearable placeholder="请输入被叫号码" @keyup.enter="handleQuery" />
+            <el-input v-model="queryParams.calledNumber" clearable placeholder="被叫号码" @keyup.enter="handleQuery" />
           </el-form-item>
           <el-form-item v-if="!props.missedOnly" label="呼叫方向" prop="direction">
-            <el-select v-model="queryParams.direction" clearable placeholder="全部方向">
+            <el-select v-model="queryParams.direction" clearable placeholder="全部方向" class="w-full">
               <el-option v-for="item in directionOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </el-form-item>
           <el-form-item v-if="!props.missedOnly" label="状态" prop="callStatus">
-            <el-select v-model="queryParams.callStatus" clearable placeholder="全部状态">
+            <el-select v-model="queryParams.callStatus" clearable placeholder="全部状态" class="w-full">
               <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </el-form-item>
           <el-form-item v-if="!props.missedOnly" label="接听结果" prop="answerResult">
-            <el-select v-model="queryParams.answerResult" clearable placeholder="全部结果">
+            <el-select v-model="queryParams.answerResult" clearable placeholder="全部结果" class="w-full">
               <el-option label="已接听" value="ANSWERED" />
               <el-option label="未接来电" value="MISSED" />
             </el-select>
           </el-form-item>
           <el-form-item label="挂断原因" prop="hangupCause">
-            <el-select v-model="queryParams.hangupCause" clearable filterable placeholder="全部原因">
+            <el-select v-model="queryParams.hangupCause" clearable filterable placeholder="全部原因" class="w-full">
               <el-option v-for="item in hangupCauseOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </el-form-item>
-        </div>
-        <div class="filter-range-row">
-          <div class="filter-range-fields">
-            <el-form-item label="开始时间">
-              <el-date-picker
-                v-model="startedAtRange"
-                type="datetimerange"
-                range-separator="至"
-                start-placeholder="开始时间"
-                end-placeholder="结束时间"
-                value-format="YYYY-MM-DD HH:mm:ss"
-              />
-            </el-form-item>
-            <el-form-item label="录音时长">
-              <div class="duration-range">
-                <el-input-number v-model="queryParams.minRecordingDurationSeconds" :min="0" :max="86400" :controls="false" placeholder="最短秒数" />
-                <span>至</span>
-                <el-input-number v-model="queryParams.maxRecordingDurationSeconds" :min="0" :max="86400" :controls="false" placeholder="最长秒数" />
-                <span>秒</span>
-              </div>
-            </el-form-item>
-          </div>
+          <el-form-item label="开始时间" class="filter-item--time">
+            <el-date-picker
+              v-model="startedAtRange"
+              type="datetimerange"
+              range-separator="至"
+              start-placeholder="开始"
+              end-placeholder="结束"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              class="w-full"
+            />
+          </el-form-item>
+          <el-form-item label="录音时长" class="filter-item--duration">
+            <div class="duration-range">
+              <el-input-number v-model="queryParams.minRecordingDurationSeconds" :min="0" :max="86400" :controls="false" placeholder="最短" />
+              <span>至</span>
+              <el-input-number v-model="queryParams.maxRecordingDurationSeconds" :min="0" :max="86400" :controls="false" placeholder="最长" />
+              <span>秒</span>
+            </div>
+          </el-form-item>
           <div class="filter-actions">
             <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
@@ -61,75 +65,113 @@
     </el-card>
 
     <el-card shadow="never" class="table-card">
-      <el-table v-loading="loading" :data="recordList" class="record-table" max-height="calc(100vh - 280px)">
-        <el-table-column label="呼叫方向" width="100">
-          <template #default="{ row }">
-            <el-tag :type="directionTag(row.direction)">{{ directionLabel(row.direction) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="主叫号码" prop="callerNumber" min-width="130" />
-        <el-table-column label="主叫归属地" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ formatNumberLocation(row, 'caller') }}</template>
-        </el-table-column>
-        <el-table-column label="被叫号码" prop="calledNumber" min-width="130" />
-        <el-table-column label="被叫归属地" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ formatNumberLocation(row, 'called') }}</template>
-        </el-table-column>
-        <el-table-column label="坐席分机" prop="agentExtension" width="110" />
-        <el-table-column label="接听队列" prop="handlingQueueName" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">
-            <el-tag v-if="row.handlingQueueName" type="info" size="small">{{ row.handlingQueueName }}</el-tag>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag v-if="isMissedCall(row)" type="danger" effect="light">未接来电</el-tag>
-            <span v-else>{{ statusLabel(row.callStatus) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="开始时间" prop="startedAt" min-width="170" />
-        <el-table-column label="通话时长" width="110">
-          <template #default="{ row }">{{ formatDuration(row.billableSeconds) }}</template>
-        </el-table-column>
-        <el-table-column label="总时长" width="110">
-          <template #default="{ row }">{{ formatDuration(row.durationSeconds) }}</template>
-        </el-table-column>
-        <el-table-column label="挂断原因" min-width="220" show-overflow-tooltip>
-          <template #default="{ row }">{{ hangupCauseLabel(row.hangupCause) }}</template>
-        </el-table-column>
-        <el-table-column label="关联工单" min-width="130" show-overflow-tooltip>
-          <template #default="{ row }">
-            <el-button
-              v-if="row.ticketId || row.businessCallId"
-              v-hasPermi="['callcenter:ticket:query', 'callcenter:ticket:list', 'callcenter:ticket:create']"
-              link
-              type="primary"
-              @click="openTicketsForCall(row)"
-            >查看工单</el-button>
-            <span v-else class="text-muted">-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="180" align="center" fixed="right">
-          <template #default="{ row }">
-            <el-button v-hasPermi="['callcenter:call-record:query']" link type="primary" @click="handleDetail(row)">详情</el-button>
-            <el-button
-              v-if="row.ticketId || row.businessCallId"
-              v-hasPermi="['callcenter:ticket:query', 'callcenter:ticket:list', 'callcenter:ticket:create']"
-              link
-              type="primary"
-              @click="openTicketsForCall(row)"
-            >工单</el-button>
-            <el-button
-              v-if="row.recordingOssId && row.recordingStatus === 'UPLOADED'"
-              v-hasPermi="['callcenter:call-record:query']"
-              link
-              type="primary"
-              @click="handleDownloadRecording(row)"
-            >下载录音</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <div class="table-toolbar">
+        <div class="table-toolbar__title">
+          <span class="table-toolbar__badge" />
+          <strong>{{ props.missedOnly ? '未接来电' : '通话记录' }}</strong>
+          <span class="table-toolbar__count">共 {{ total }} 条</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <el-table v-loading="loading" :data="recordList" class="record-table" height="100%">
+          <el-table-column label="呼叫方向" width="108">
+            <template #default="{ row }">
+              <el-tag effect="light" round :type="directionTag(row.direction)">{{ directionLabel(row.direction) }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="主叫号码" min-width="140">
+            <template #default="{ row }">
+              <span class="phone-text">{{ row.callerNumber || '-' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="主叫归属地" min-width="140" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="loc-text">{{ formatNumberLocation(row, 'caller') }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="被叫号码" min-width="140">
+            <template #default="{ row }">
+              <span class="phone-text">{{ row.calledNumber || '-' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="被叫归属地" min-width="140" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="loc-text">{{ formatNumberLocation(row, 'called') }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="坐席分机" width="110">
+            <template #default="{ row }">
+              <span v-if="row.agentExtension" class="ext-chip">{{ row.agentExtension }}</span>
+              <span v-else class="text-muted">-</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="接听队列" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">
+              <el-tag v-if="row.handlingQueueName" type="info" size="small" effect="light" round>{{ row.handlingQueueName }}</el-tag>
+              <span v-else class="text-muted">-</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="110">
+            <template #default="{ row }">
+              <el-tag v-if="isMissedCall(row)" type="danger" effect="light" round>未接来电</el-tag>
+              <el-tag v-else effect="light" round :type="statusTag(row.callStatus)">{{ statusLabel(row.callStatus) }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="开始时间" min-width="168">
+            <template #default="{ row }">
+              <span class="time-text">{{ row.startedAt || '-' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="通话时长" width="110">
+            <template #default="{ row }">
+              <span class="duration-text">{{ formatDuration(row.billableSeconds) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="总时长" width="110">
+            <template #default="{ row }">
+              <span class="duration-text">{{ formatDuration(row.durationSeconds) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="挂断原因" min-width="200" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="hangup-text">{{ hangupCauseLabel(row.hangupCause) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="关联工单" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">
+              <el-button
+                v-if="row.ticketId || row.businessCallId"
+                v-hasPermi="['callcenter:ticket:query', 'callcenter:ticket:list', 'callcenter:ticket:create']"
+                link
+                type="primary"
+                @click="openTicketsForCall(row)"
+              >查看工单</el-button>
+              <span v-else class="text-muted">-</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="188" align="center" fixed="right">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-button v-hasPermi="['callcenter:call-record:query']" link type="primary" @click="handleDetail(row)">详情</el-button>
+                <el-button
+                  v-if="row.ticketId || row.businessCallId"
+                  v-hasPermi="['callcenter:ticket:query', 'callcenter:ticket:list', 'callcenter:ticket:create']"
+                  link
+                  type="success"
+                  @click="openTicketsForCall(row)"
+                >工单</el-button>
+                <el-button
+                  v-if="row.recordingOssId && row.recordingStatus === 'UPLOADED'"
+                  v-hasPermi="['callcenter:call-record:query']"
+                  link
+                  type="warning"
+                  @click="handleDownloadRecording(row)"
+                >录音</el-button>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
       <pagination
         v-show="total > 0"
         v-model:page="queryParams.pageNum"
@@ -804,6 +846,14 @@ const buildTranscriptFullText = (segments: AiCallTranscriptSegmentVO[]) =>
     .join('\n');
 const formatConfidence = (value?: number) => (value === undefined || value === null ? '-' : `${Math.round(value * 100)}%`);
 const directionTag = (value: CallDirection) => ({ INBOUND: 'success', OUTBOUND: 'primary', INTERNAL: 'warning', UNKNOWN: 'info' })[value] as any;
+const statusTag = (value?: CallStatus) =>
+  ({
+    CREATED: 'info',
+    RINGING: 'warning',
+    ANSWERED: 'success',
+    BRIDGED: 'primary',
+    ENDED: 'info'
+  } as Record<string, 'success' | 'warning' | 'info' | 'danger' | 'primary'>)[String(value || '')] || 'info';
 const eventLabel = (eventType: string) =>
   ({
     CALL_LEG_CREATED: '创建通话环节',
@@ -1277,35 +1327,53 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .call-record-page {
+  --cr-ink: #0f172a;
+  --cr-muted: #64748b;
+  --cr-line: #e8eef4;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   box-sizing: border-box;
   height: 100%;
+  padding: 16px 20px 18px;
   overflow: hidden;
-  background: transparent;
+  background: #ffffff;
+}
+
+.filter-card,
+.table-card {
+  margin-bottom: 0;
+  border: 1px solid var(--cr-line);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: none;
 }
 
 .filter-card {
   flex: none;
 
   :deep(.el-card__body) {
-    padding: 14px 16px;
+    padding: 10px 16px 8px;
   }
 }
 
 .filter-form {
   :deep(.el-form-item) {
     margin: 0;
+    width: 100%;
+  }
+
+  :deep(.el-form-item__content) {
+    flex: 1;
+    min-width: 0;
   }
 
   :deep(.el-form-item__label) {
-    height: 28px;
-    padding: 0;
-    color: #606266;
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 28px;
+    height: 30px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 30px;
   }
 
   :deep(.el-input),
@@ -1313,46 +1381,100 @@ onBeforeUnmount(() => {
   :deep(.el-date-editor) {
     width: 100%;
   }
+
+  :deep(.el-input__wrapper),
+  :deep(.el-select__wrapper),
+  :deep(.el-date-editor.el-input__wrapper),
+  :deep(.el-input-number .el-input__wrapper) {
+    min-height: 30px;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 0 0 1px #e2e8f0 inset;
+  }
+
+  :deep(.el-input__wrapper:hover),
+  :deep(.el-select__wrapper:hover),
+  :deep(.el-date-editor.el-input__wrapper:hover),
+  :deep(.el-input-number .el-input__wrapper:hover) {
+    box-shadow: 0 0 0 1px #94a3b8 inset;
+  }
+
+  :deep(.el-input__wrapper.is-focus),
+  :deep(.el-select__wrapper.is-focused),
+  :deep(.el-date-editor.el-input__wrapper.is-focus),
+  :deep(.el-input-number .el-input__wrapper.is-focus) {
+    box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+  }
+
+  :deep(.el-button) {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 8px;
+  }
 }
 
-.filter-basic-grid {
+.filter-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(130px, 1fr));
-  gap: 10px 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+  align-items: center;
 }
 
-.filter-range-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid #ebeef5;
-}
+.filter-item--time,
+.filter-item--duration {
+  min-width: 0;
 
-.filter-range-fields {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(320px, 440px) minmax(260px, 320px);
-  gap: 12px;
+  :deep(.el-date-editor) {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 .filter-actions {
-  display: flex;
-  flex: none;
+  grid-column: 1 / -1;
+  display: inline-flex;
   align-items: center;
-  padding-bottom: 1px;
+  justify-content: flex-end;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 30px;
+  white-space: nowrap;
 }
 
 .duration-range {
   display: flex;
   align-items: center;
-  gap: 6px;
+  width: 100%;
+  gap: 4px;
   white-space: nowrap;
+  color: #94a3b8;
+  font-size: 12px;
 
   :deep(.el-input-number) {
-    width: 112px;
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+.w-full {
+  width: 100%;
+}
+
+@media (max-width: 1200px) {
+  .filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filter-actions {
+    padding-left: 0;
   }
 }
 
@@ -1374,19 +1496,133 @@ onBeforeUnmount(() => {
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    padding: 12px 14px;
+    padding: 16px 20px 12px;
     overflow: hidden;
   }
 }
 
+.table-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.table-toolbar__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cr-ink);
+}
+
+.table-toolbar__badge {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+}
+
+.table-toolbar__title strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.table-toolbar__count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 0;
+  overflow: hidden;
+  border: 1px solid #eef2f6;
+  border-radius: 10px;
+}
+
 .record-table {
   width: 100%;
+
+  :deep(.el-table) {
+    --el-table-border-color: #eef2f6;
+    --el-table-header-bg-color: #f8fafc;
+    --el-table-row-hover-bg-color: #f0f9ff;
+  }
+
+  :deep(th.el-table__cell) {
+    color: #475569;
+    font-weight: 600;
+    background: #f8fafc;
+  }
+
+  :deep(.el-table__cell) {
+    padding: 11px 0;
+    color: var(--cr-ink);
+  }
+
+  :deep(.el-table__cell .cell) {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+}
+
+.phone-text {
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.loc-text,
+.hangup-text {
+  color: var(--cr-muted);
+}
+
+.ext-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.time-text,
+.duration-text {
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.duration-text {
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.text-muted {
+  color: #94a3b8;
+}
+
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
 }
 
 .record-pagination {
   flex: none;
-  margin-top: 8px !important;
-  padding: 0 !important;
+  margin-top: 10px !important;
+  padding: 0 4px !important;
 }
 
 .detail-shell {

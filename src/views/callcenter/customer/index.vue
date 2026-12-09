@@ -1098,7 +1098,7 @@ onBeforeUnmount(stopImportPolling);
 }
 
 .customer-panel :deep(.el-card__body) {
-  padding: 14px 16px;
+  padding: 16px 20px;
 }
 
 .customer-panel--filter {
@@ -1107,7 +1107,7 @@ onBeforeUnmount(stopImportPolling);
 }
 
 .customer-panel--filter :deep(.el-card__body) {
-  padding: 12px 16px 6px;
+  padding: 16px 20px 10px;
 }
 
 .customer-panel--list {
@@ -1133,8 +1133,25 @@ onBeforeUnmount(stopImportPolling);
 }
 
 .customer-filter :deep(.el-form-item__label) {
-  color: #4b5563;
-  font-weight: 500;
+  color: #475569;
+  font-weight: 600;
+}
+
+.customer-filter :deep(.el-input__wrapper),
+.customer-filter :deep(.el-select__wrapper) {
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #e2e8f0 inset;
+}
+
+.customer-filter :deep(.el-input__wrapper:hover),
+.customer-filter :deep(.el-select__wrapper:hover) {
+  box-shadow: 0 0 0 1px #cbd5e1 inset;
+}
+
+.customer-filter :deep(.el-input__wrapper.is-focus),
+.customer-filter :deep(.el-select__wrapper.is-focused) {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
 }
 
 .filter-input {

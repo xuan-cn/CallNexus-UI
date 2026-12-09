@@ -82,8 +82,9 @@
                   :disabled="processBusy"
                   @click="openVisitRecords"
                 >查看回访</el-button>
+                <el-tag v-if="visitInFlight" size="small" effect="light" type="warning">回访进行中</el-tag>
                 <el-button
-                  v-if="hasVisitPlan && !visitDone && !isManualVisit"
+                  v-else-if="hasVisitPlan && visitFailed && !isManualVisit"
                   size="small"
                   type="primary"
                   :disabled="processBusy || !canVisitOrSatisfaction"
@@ -133,7 +134,14 @@
                 <el-button size="small" :disabled="processBusy || !canVisitOrSatisfaction" @click="applyVisitMode('AI')">改智能体</el-button>
               </template>
               <template v-else>
-                <el-button size="small" type="primary" :disabled="processBusy || !canVisitOrSatisfaction" @click="continueAiVisit">继续回访</el-button>
+                <el-tag v-if="visitInFlight" size="small" effect="light" type="warning">回访进行中</el-tag>
+                <el-button
+                  v-else
+                  size="small"
+                  type="primary"
+                  :disabled="processBusy || !canVisitOrSatisfaction"
+                  @click="continueAiVisit"
+                >继续回访</el-button>
                 <el-button size="small" :disabled="processBusy || !canVisitOrSatisfaction" @click="applyVisitMode('MANUAL')">改人工</el-button>
               </template>
             </span>
@@ -1450,6 +1458,11 @@ const hasVisitPlan = computed(() => currentVisitMode.value === 'MANUAL' || curre
 const isManualVisit = computed(() => currentVisitMode.value === 'MANUAL');
 const visitDone = computed(() => currentVisitStatus.value === 'DONE');
 const visitFailed = computed(() => currentVisitStatus.value === 'FAILED');
+/** 已入队/拨打中：不再展示「继续回访」，避免重复点 */
+const visitInFlight = computed(() => {
+  const status = currentVisitStatus.value;
+  return status === 'PENDING' || status === 'IN_PROGRESS';
+});
 const ticketResolved = computed(() => ['RESOLVED', 'CLOSED'].includes(String(ticketDetail.value?.ticketStatus || '')));
 const openCallbackDrawer = (id?: string | number, resolved?: boolean) => {
   const ticketId = id ?? props.businessId;

@@ -36,7 +36,7 @@
             <strong>正式 + 简易共用同一外呼任务</strong>
             <ul>
               <li>正式单：紧急程度已勾选且分流为智能体 → 进入下方任务；未勾选（如非常紧急）走人工</li>
-              <li>简易单：办结后（且开启简易自动回访）→ 进入同一任务</li>
+              <li>简易单：办结后登记号码，过等待时间且在有效期内由调度入队</li>
             </ul>
           </template>
         </div>
@@ -76,12 +76,26 @@
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="办结后有效期（分钟）" required>
-                <el-input-number v-model="policy.expiryMinutes" :min="1" :max="43200" class="w-full" />
+              <el-form-item label="办结后有效期" required>
+                <div class="duration-field">
+                  <el-input-number
+                    v-model="expiryAmount"
+                    :min="1"
+                    :max="expiryAmountMax"
+                    :precision="0"
+                    class="duration-field__input"
+                  />
+                  <el-select v-model="expiryUnit" class="duration-field__unit">
+                    <el-option label="分钟" value="minute" />
+                    <el-option label="小时" value="hour" />
+                    <el-option label="天" value="day" />
+                  </el-select>
+                </div>
+                <div class="app-hint">折合 {{ policy.expiryMinutes }} 分钟</div>
               </el-form-item>
             </el-col>
           </el-row>
-          <div class="app-hint mb-3">等待/有效期主要用于简易单自动入队；正式单智能体回访按分流结果即时入队。</div>
+          <div class="app-hint mb-3">等待/有效期只作用于简易单调度扫单；正式单智能体回访仍按分流结果即时入队。</div>
         </template>
       </el-form>
     </div>
@@ -99,13 +113,24 @@ import type { TicketCallbackMode, TicketCallbackPolicy } from '@/api/callcenter/
 
 const emit = defineEmits<{ saved: [] }>();
 
+type DurationUnit = 'minute' | 'hour' | 'day';
+
+const UNIT_MINUTES: Record<DurationUnit, number> = {
+  minute: 1,
+  hour: 60,
+  day: 1440
+};
+
 const visible = ref(false);
 const loading = ref(false);
 const saving = ref(false);
 const templateName = ref('');
 const policy = ref<TicketCallbackPolicy>();
+const expiryUnit = ref<DurationUnit>('day');
+const expiryAmount = ref(1);
 let templateId: string | number | undefined;
 let loadVersion = 0;
+let syncingExpiry = false;
 
 /** 旧 MANUAL/AUTO 统一展示为 BOTH（正式+简易共用） */
 const normalizeMode = (mode?: string): TicketCallbackMode => {
@@ -114,6 +139,50 @@ const normalizeMode = (mode?: string): TicketCallbackMode => {
   if (value === 'BOTH' || value === 'MANUAL' || value === 'AUTO') return 'BOTH';
   return 'BOTH';
 };
+
+const preferExpiryUnit = (minutes: number): DurationUnit => {
+  if (minutes >= 1440 && minutes % 1440 === 0) return 'day';
+  if (minutes >= 60 && minutes % 60 === 0) return 'hour';
+  return 'minute';
+};
+
+const clampExpiryMinutes = (minutes: number) => Math.min(43200, Math.max(1, Math.round(minutes)));
+
+const applyExpiryFromUi = () => {
+  if (!policy.value || syncingExpiry) return;
+  const amount = Number(expiryAmount.value) || 1;
+  policy.value.expiryMinutes = clampExpiryMinutes(amount * UNIT_MINUTES[expiryUnit.value]);
+};
+
+const syncExpiryUiFromMinutes = (minutes: number) => {
+  syncingExpiry = true;
+  const value = clampExpiryMinutes(minutes || 1440);
+  const unit = preferExpiryUnit(value);
+  expiryUnit.value = unit;
+  expiryAmount.value = Math.max(1, Math.round(value / UNIT_MINUTES[unit]));
+  if (policy.value) policy.value.expiryMinutes = value;
+  nextTick(() => {
+    syncingExpiry = false;
+  });
+};
+
+const expiryAmountMax = computed(() => Math.floor(43200 / UNIT_MINUTES[expiryUnit.value]));
+
+watch(expiryAmount, () => {
+  if (syncingExpiry || !policy.value) return;
+  applyExpiryFromUi();
+});
+
+watch(expiryUnit, (unit, prev) => {
+  if (syncingExpiry || !policy.value || unit === prev) return;
+  const minutes = policy.value.expiryMinutes || 1440;
+  syncingExpiry = true;
+  expiryAmount.value = Math.max(1, Math.round(minutes / UNIT_MINUTES[unit]));
+  policy.value.expiryMinutes = clampExpiryMinutes(expiryAmount.value * UNIT_MINUTES[unit]);
+  nextTick(() => {
+    syncingExpiry = false;
+  });
+});
 
 const taskStatusLabel: Record<string, string> = {
   DRAFT: '草稿',
@@ -145,6 +214,7 @@ const open = async (id: string | number, name: string) => {
         delayMinutes: data.delayMinutes ?? 30,
         expiryMinutes: data.expiryMinutes ?? 1440
       };
+      syncExpiryUiFromMinutes(policy.value.expiryMinutes);
     }
   } catch (error: any) {
     if (version === loadVersion) {
@@ -165,8 +235,10 @@ const save = async () => {
     ElMessage.warning('请选择自动外呼任务');
     return;
   }
-  if (enabled && (!Number.isInteger(delayMinutes) || !Number.isInteger(expiryMinutes) || expiryMinutes <= delayMinutes)) {
-    ElMessage.warning('请输入整数分钟，且有效期必须大于等待时间');
+  applyExpiryFromUi();
+  const nextExpiry = policy.value.expiryMinutes;
+  if (enabled && (!Number.isInteger(delayMinutes) || !Number.isInteger(nextExpiry) || nextExpiry <= delayMinutes)) {
+    ElMessage.warning('请输入有效整数，且有效期必须大于等待时间');
     return;
   }
   saving.value = true;
@@ -175,7 +247,7 @@ const save = async () => {
       mode: enabled ? 'BOTH' : 'OFF',
       taskId: enabled ? taskId : undefined,
       delayMinutes: enabled ? delayMinutes : 30,
-      expiryMinutes: enabled ? expiryMinutes : 1440,
+      expiryMinutes: enabled ? nextExpiry : 1440,
       allowInboundCaller: enabled && allowInboundCaller
     });
     ElMessage.success('已保存：正式与简易共用该外呼任务');
@@ -236,5 +308,19 @@ defineExpose({ open });
 }
 .w-full {
   width: 100%;
+}
+.duration-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.duration-field__input {
+  flex: 1;
+  min-width: 0;
+}
+.duration-field__unit {
+  width: 88px;
+  flex: none;
 }
 </style>

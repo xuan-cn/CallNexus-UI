@@ -239,14 +239,14 @@
               <div class="shared-flow">
                 <span class="shared-chip">正式 · 勾选紧急程度</span>
                 <span class="shared-join">+</span>
-                <span class="shared-chip">简易 · 办结自动</span>
+                <span class="shared-chip">简易 · 调度入队</span>
                 <span class="shared-join">→</span>
                 <span class="shared-chip shared-chip--task">同一外呼任务</span>
               </div>
               <div class="switch-row switch-row--compact" :class="{ on: policy.simpleDefaultCallback }">
                 <div>
                   <strong>简易办结自动回访</strong>
-                  <p>{{ policy.simpleDefaultCallback ? '开：办结后入队到下方已选任务' : '关：简易单不自动入队（正式仍可用该任务）' }}</p>
+                  <p>{{ policy.simpleDefaultCallback ? '开：办结后登记号码，按等待/有效期由调度入队' : '关：简易单不自动入队（正式仍可用该任务）' }}</p>
                 </div>
                 <el-switch v-model="policy.simpleDefaultCallback" />
               </div>

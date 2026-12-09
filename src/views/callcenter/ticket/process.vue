@@ -129,8 +129,9 @@
                     type="primary"
                     @click="openVisitRecords"
                   >查看回访</el-button>
+                  <el-tag v-if="visitInFlight" size="small" effect="light" type="warning">回访进行中</el-tag>
                   <el-button
-                    v-if="hasVisitPlan && !visitDone && !isManualVisit"
+                    v-else-if="hasVisitPlan && visitFailed && !isManualVisit"
                     size="small"
                     type="primary"
                     :disabled="!!visitBusy"
@@ -197,7 +198,14 @@
                   <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('AI')">改智能体</el-button>
                 </template>
                 <template v-else>
-                  <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="continueAiVisit">继续回访</el-button>
+                  <el-tag v-if="visitInFlight" size="small" effect="light" type="warning">回访进行中</el-tag>
+                  <el-button
+                    v-else
+                    size="small"
+                    type="primary"
+                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    @click="continueAiVisit"
+                  >继续回访</el-button>
                   <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('MANUAL')">改人工</el-button>
                 </template>
               </span>
@@ -566,6 +574,10 @@ const hasVisitPlan = computed(() => currentVisitMode.value === 'MANUAL' || curre
 const isManualVisit = computed(() => currentVisitMode.value === 'MANUAL');
 const visitDone = computed(() => currentVisitStatus.value === 'DONE');
 const visitFailed = computed(() => currentVisitStatus.value === 'FAILED');
+const visitInFlight = computed(() => {
+  const status = currentVisitStatus.value;
+  return status === 'PENDING' || status === 'IN_PROGRESS';
+});
 const visitPlanShort = computed(() => {
   const mode = currentVisitMode.value === 'MANUAL' ? '人工' : '智能体';
   const statusMap: Record<string, string> = {

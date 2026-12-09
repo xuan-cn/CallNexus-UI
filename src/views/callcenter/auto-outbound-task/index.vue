@@ -1,9 +1,9 @@
 <template>
   <div class="app-container auto-outbound-page">
     <div class="page-heading">
-      <div>
+      <div class="page-heading__copy">
         <h2>自动外呼</h2>
-        <p>统一管理任务配置、外呼名单、运行状态和呼叫统计。</p>
+        <p>统一管理任务配置、外呼名单、运行状态和呼叫统计</p>
       </div>
       <el-button v-hasPermi="['callcenter:auto-outbound-task:create']" type="primary" @click="handleAdd">
         <el-icon><Plus /></el-icon>新增任务
@@ -15,13 +15,13 @@
         <div class="sidebar-heading">
           <div>
             <strong>外呼任务</strong>
-            <span>共 {{ taskTotal }} 项</span>
+            <span class="count-pill">共 {{ taskTotal }} 项</span>
           </div>
           <el-button circle plain title="刷新任务" :loading="loading" @click="load"
             ><el-icon><Refresh /></el-icon
           ></el-button>
         </div>
-        <el-input v-model="query.keyword" clearable placeholder="搜索任务名称" @input="handleQueryChange">
+        <el-input v-model="query.keyword" clearable placeholder="搜索任务名称" class="sidebar-search" @input="handleQueryChange">
           <template #prefix
             ><el-icon><Search /></el-icon
           ></template>
@@ -40,15 +40,19 @@
             :key="task.id"
             type="button"
             class="task-item"
-            :class="{ active: String(selectedTaskId) === String(task.id) }"
+            :class="[`is-${String(task.status || '').toLowerCase()}`, { active: String(selectedTaskId) === String(task.id) }]"
             @click="selectTask(task)"
           >
             <div class="task-item-top">
               <strong>{{ task.taskName }}</strong>
-              <el-tag size="small" :type="statusType(task.status)">{{ statusLabel(task.status) }}</el-tag>
+              <el-tag size="small" effect="light" :type="statusType(task.status)">{{ statusLabel(task.status) }}</el-tag>
             </div>
-
-            <el-progress :percentage="progress(task)" :stroke-width="6" :show-text="false" />
+            <el-progress
+              :percentage="progress(task)"
+              :stroke-width="6"
+              :show-text="false"
+              :color="progressColor(task.status)"
+            />
             <div class="task-progress">
               <span>{{ dialModeLabel(task.dialMode) }}</span>
               <span>{{ task.completedCount }}/{{ task.totalCount }}</span>
@@ -77,7 +81,7 @@
             <div>
               <div class="task-title-line">
                 <h3>{{ selectedTask.taskName }}</h3>
-                <el-tag :type="statusType(selectedTask.status)">{{ statusLabel(selectedTask.status) }}</el-tag>
+                <el-tag effect="light" :type="statusType(selectedTask.status)">{{ statusLabel(selectedTask.status) }}</el-tag>
               </div>
               <div class="task-meta">
 
@@ -796,7 +800,25 @@ const handleMoreCommand = async (command: string, row: AutoOutboundTaskVO) => {
 const dialModeLabel = (mode: AutoOutboundDialMode) => dialModeOptions.find((item) => item.value === mode)?.label || mode;
 const statusLabel = (status: AutoOutboundStatus) => statusOptions.find((item) => item.value === status)?.label || status;
 const statusType = (status: AutoOutboundStatus) =>
-  status === 'RUNNING' ? 'success' : status === 'PAUSED' ? 'warning' : status === 'STOPPED' ? 'danger' : 'info';
+  status === 'RUNNING'
+    ? 'success'
+    : status === 'PAUSED'
+      ? 'warning'
+      : status === 'STOPPED'
+        ? 'danger'
+        : status === 'COMPLETED'
+          ? 'primary'
+          : 'info';
+const progressColor = (status?: AutoOutboundStatus) =>
+  status === 'RUNNING'
+    ? '#22c55e'
+    : status === 'PAUSED'
+      ? '#f59e0b'
+      : status === 'STOPPED'
+        ? '#ef4444'
+        : status === 'COMPLETED'
+          ? '#0ea5e9'
+          : '#94a3b8';
 const retryResultLabel = (code: AutoOutboundRetryResult) => ({ NO_ANSWER: '无人接听', BUSY: '用户忙', FAILED: '呼叫失败', OTHER: '其他结果' })[code];
 const progress = (row: AutoOutboundTaskVO) => (row.totalCount ? Math.round((row.completedCount * 100) / row.totalCount) : 0);
 const targetLabel = (row: AutoOutboundTaskVO) => {
@@ -826,42 +848,57 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .auto-outbound-page {
+  --ob-ink: #0f172a;
+  --ob-muted: #64748b;
+  --ob-line: #e8eef4;
   display: grid;
   min-height: calc(100vh - 116px);
-  gap: 12px;
+  gap: 14px;
+  padding: 4px 2px 10px;
+  background: #ffffff;
 }
 .page-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 4px 2px;
+  gap: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--ob-line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+.page-heading__copy {
+  min-width: 0;
 }
 .page-heading h2 {
   margin: 0;
-  color: var(--el-text-color-primary);
-  font-size: 20px;
+  color: var(--ob-ink);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 .page-heading p {
-  margin: 7px 0 0;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+  margin: 4px 0 0;
+  color: var(--ob-muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 .task-workspace {
   display: grid;
   min-height: 680px;
   overflow: hidden;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 12px;
-  background: var(--el-bg-color);
-  grid-template-columns: 310px minmax(0, 1fr);
+  border: 1px solid var(--ob-line);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.04);
+  grid-template-columns: 320px minmax(0, 1fr);
 }
 .task-sidebar {
   display: flex;
   min-width: 0;
   padding: 18px 14px;
-  border-right: 1px solid var(--el-border-color-light);
-  background: var(--el-fill-color-blank);
+  border-right: 1px solid var(--ob-line);
+  background: #fbfdff;
   flex-direction: column;
 }
 .sidebar-heading {
@@ -872,18 +909,29 @@ onBeforeUnmount(() => {
 }
 .sidebar-heading > div {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
 }
 .sidebar-heading strong {
-  color: var(--el-text-color-primary);
-  font-size: 17px;
+  color: var(--ob-ink);
+  font-size: 16px;
+  font-weight: 700;
 }
-.sidebar-heading span,
+.count-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 12px;
+  font-weight: 600;
+}
 .task-code,
 .task-progress {
-  color: var(--el-text-color-secondary);
+  color: var(--ob-muted);
   font-size: 12px;
+}
+.sidebar-search {
+  --el-input-border-radius: 10px;
 }
 .sidebar-filters {
   display: grid;
@@ -907,23 +955,36 @@ onBeforeUnmount(() => {
 .task-item {
   position: relative;
   width: 100%;
-  padding: 15px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--el-fill-color-lighter);
+  padding: 14px 14px 12px;
+  border: 1px solid #edf2f7;
+  border-radius: 12px;
+  background: #ffffff;
   color: inherit;
   cursor: pointer;
   text-align: left;
-  transition:
-    background-color 0.2s ease,
-    box-shadow 0.2s ease;
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
 .task-item:hover {
-  background: var(--el-fill-color-light);
+  border-color: #cfe3f5;
+  background: #f8fbff;
+  transform: translateY(-1px);
 }
 .task-item.active {
-  background: #edf5ff;
-  box-shadow: inset 3px 0 0 var(--el-color-primary);
+  border-color: #93c5fd;
+  background: linear-gradient(180deg, #eff6ff 0%, #f8fbff 100%);
+  box-shadow: inset 3px 0 0 #2563eb, 0 8px 18px rgba(37, 99, 235, 0.08);
+}
+.task-item.is-running.active {
+  box-shadow: inset 3px 0 0 #16a34a, 0 8px 18px rgba(22, 163, 74, 0.08);
+}
+.task-item.is-stopped.active {
+  box-shadow: inset 3px 0 0 #ef4444, 0 8px 18px rgba(239, 68, 68, 0.08);
+}
+.task-item.is-paused.active {
+  box-shadow: inset 3px 0 0 #f59e0b, 0 8px 18px rgba(245, 158, 11, 0.08);
+}
+.task-item.is-completed.active {
+  box-shadow: inset 3px 0 0 #0ea5e9, 0 8px 18px rgba(14, 165, 233, 0.08);
 }
 .task-item-top,
 .task-progress {
@@ -934,20 +995,25 @@ onBeforeUnmount(() => {
 }
 .task-item-top strong {
   overflow: hidden;
-  color: var(--el-text-color-primary);
+  color: var(--ob-ink);
   font-size: 14px;
+  font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.task-item :deep(.el-progress) {
+  margin-top: 12px;
 }
 .task-code {
   margin: 5px 0 12px;
 }
 .task-progress {
-  margin-top: 7px;
+  margin-top: 8px;
 }
 .task-detail {
   min-width: 0;
   padding: 20px 24px 24px;
+  background: #ffffff;
 }
 .empty-detail {
   display: grid;
@@ -958,7 +1024,11 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding-bottom: 16px;
+  padding: 14px 16px;
+  margin-bottom: 4px;
+  border: 1px solid #e8f0f8;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #f8fbff 0%, #ffffff 55%, #f5fbf9 100%);
 }
 .task-identity {
   display: flex;
@@ -968,15 +1038,16 @@ onBeforeUnmount(() => {
 }
 .task-avatar {
   display: grid;
-  width: 42px;
-  height: 42px;
-  border-radius: 11px;
-  background: linear-gradient(145deg, #4f8df7, #2469d8);
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #38bdf8, #2563eb);
   color: #fff;
   font-size: 18px;
   font-weight: 700;
   place-items: center;
   flex: none;
+  box-shadow: 0 8px 16px rgba(37, 99, 235, 0.22);
 }
 .task-title-line {
   display: flex;
@@ -985,13 +1056,14 @@ onBeforeUnmount(() => {
 }
 .task-title-line h3 {
   margin: 0;
-  color: var(--el-text-color-primary);
+  color: var(--ob-ink);
   font-size: 18px;
+  font-weight: 700;
 }
 .task-meta {
   display: flex;
-  margin-top: 5px;
-  color: var(--el-text-color-secondary);
+  margin-top: 6px;
+  color: var(--ob-muted);
   font-size: 12px;
   gap: 14px;
   flex-wrap: wrap;
@@ -1011,6 +1083,10 @@ onBeforeUnmount(() => {
 .detail-tabs :deep(.el-tabs__header) {
   margin-bottom: 18px;
 }
+.detail-tabs :deep(.el-tabs__item.is-active) {
+  color: #2563eb;
+  font-weight: 650;
+}
 .overview-content {
   min-height: 510px;
 }
@@ -1022,37 +1098,53 @@ onBeforeUnmount(() => {
 .metric-card {
   display: flex;
   min-width: 0;
-  padding: 17px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 10px;
-  background: var(--el-bg-color);
+  padding: 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   align-items: center;
   gap: 13px;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.04);
+}
+.metric-card.orange {
+  border-color: #ffedd5;
+  background: linear-gradient(180deg, #fff7ed, #ffffff);
+}
+.metric-card.cyan {
+  border-color: #ccfbf1;
+  background: linear-gradient(180deg, #f0fdfa, #ffffff);
+}
+.metric-card.blue {
+  border-color: #dbeafe;
+  background: linear-gradient(180deg, #eff6ff, #ffffff);
+}
+.metric-card.red {
+  border-color: #fecdd3;
+  background: linear-gradient(180deg, #fff1f2, #ffffff);
 }
 .metric-icon {
   display: grid;
   width: 42px;
   height: 42px;
-  border-radius: 10px;
-  font-size: 21px;
+  border-radius: 12px;
+  font-size: 20px;
   place-items: center;
   flex: none;
 }
 .metric-card.orange .metric-icon {
-  background: #fff2df;
-  color: #e38a16;
+  background: #ffedd5;
+  color: #ea580c;
 }
 .metric-card.cyan .metric-icon {
-  background: #ddfaf5;
-  color: #15a992;
+  background: #ccfbf1;
+  color: #0f766e;
 }
 .metric-card.blue .metric-icon {
-  background: #e9f1ff;
-  color: #3778e8;
+  background: #dbeafe;
+  color: #2563eb;
 }
 .metric-card.red .metric-icon {
-  background: #ffebed;
-  color: #ed5964;
+  background: #ffe4e6;
+  color: #e11d48;
 }
 .metric-card > div {
   display: flex;
@@ -1060,18 +1152,18 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 .metric-card span {
-  color: var(--el-text-color-secondary);
+  color: var(--ob-muted);
   font-size: 12px;
 }
 .metric-card strong {
   margin: 3px 0;
-  color: var(--el-text-color-primary);
-  font-size: 23px;
+  color: var(--ob-ink);
+  font-size: 24px;
   line-height: 1.15;
 }
 .metric-card small {
   overflow: hidden;
-  color: var(--el-text-color-placeholder);
+  color: #94a3b8;
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1085,8 +1177,9 @@ onBeforeUnmount(() => {
 .statistics-panel {
   min-height: 310px;
   padding: 20px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 10px;
+  border: 1px solid var(--ob-line);
+  border-radius: 12px;
+  background: #ffffff;
 }
 .panel-heading {
   display: flex;
@@ -1097,21 +1190,26 @@ onBeforeUnmount(() => {
 .panel-heading h4,
 .task-data-grid h4 {
   margin: 0;
-  color: var(--el-text-color-primary);
+  color: var(--ob-ink);
   font-size: 15px;
+  font-weight: 700;
 }
 .panel-heading p {
   margin: 5px 0 0;
-  color: var(--el-text-color-secondary);
+  color: var(--ob-muted);
   font-size: 12px;
 }
 .panel-heading > strong {
-  color: var(--el-color-primary);
+  color: #2563eb;
   font-size: 22px;
 }
 .panel-total {
-  color: var(--el-text-color-secondary);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #c2410c;
   font-size: 12px;
+  font-weight: 600;
 }
 .progress-overview,
 .failure-distribution {
@@ -1125,26 +1223,26 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   margin-bottom: 7px;
-  color: var(--el-text-color-regular);
+  color: #475569;
   font-size: 12px;
 }
 .progress-label strong,
 .failure-label strong {
   margin-left: auto;
-  color: var(--el-text-color-primary);
+  color: var(--ob-ink);
   font-size: 13px;
 }
 .failure-label small {
   margin-left: 8px;
-  color: var(--el-text-color-placeholder);
+  color: #94a3b8;
 }
 .runtime-panel {
   display: grid;
   margin-top: 16px;
   padding: 16px 20px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 10px;
-  background: var(--el-fill-color-extra-light);
+  border: 1px solid #e0f2fe;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #f0f9ff, #ffffff 45%, #f0fdfa);
   gap: 16px;
   grid-template-columns: 110px 110px 190px minmax(220px, 1fr);
 }
@@ -1153,12 +1251,12 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 .runtime-item span {
-  color: var(--el-text-color-secondary);
+  color: var(--ob-muted);
   font-size: 12px;
 }
 .runtime-item strong {
   margin-top: 5px;
-  color: var(--el-text-color-primary);
+  color: var(--ob-ink);
   font-size: 18px;
 }
 .runtime-item .runtime-text {
@@ -1175,8 +1273,9 @@ onBeforeUnmount(() => {
 }
 .task-data-grid > section {
   padding: 20px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 10px;
+  border: 1px solid var(--ob-line);
+  border-radius: 12px;
+  background: #ffffff;
 }
 .task-data-grid h4 {
   margin-bottom: 16px;
@@ -1190,17 +1289,18 @@ onBeforeUnmount(() => {
 .member-summary > div {
   display: flex;
   padding: 14px;
-  border-radius: 8px;
-  background: var(--el-fill-color-light);
+  border: 1px solid #e8f0f8;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f8fbff, #ffffff);
   flex-direction: column;
 }
 .member-summary span {
-  color: var(--el-text-color-secondary);
+  color: var(--ob-muted);
   font-size: 12px;
 }
 .member-summary strong {
   margin-top: 5px;
-  color: var(--el-text-color-primary);
+  color: var(--ob-ink);
   font-size: 20px;
 }
 .full {

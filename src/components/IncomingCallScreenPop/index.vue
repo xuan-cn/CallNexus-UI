@@ -287,7 +287,7 @@
               {{ suggestedDeptName ? `提交 · ${suggestedDeptName}` : '保存' }}
             </el-button>
             <el-button type="success" :loading="savingTicket" @click="submitWorkOrder('simple')">简易办结</el-button>
-            <span v-if="simpleAutoCallbackEnabled" class="simple-callback-hint">简易办结将按统一策略自动回访</span>
+            <span v-if="simpleAutoCallbackEnabled" class="simple-callback-hint">简易办结后按等待/有效期自动回访</span>
           </div>
         </section>
 
@@ -522,7 +522,6 @@ import type { CallRecordVO } from '@/api/callcenter/call-record/types';
 import { listFormTemplates } from '@/api/callcenter/form-template';
 import type { FormTemplate } from '@/api/callcenter/form-template/types';
 import {
-  armSimpleTicketCallback,
   createTicket,
   getTicket,
   listTicketUrgencyLevels,
@@ -1780,13 +1779,9 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
     const ticketId = created.data;
     if (kind === 'simple' && ticketId) {
       await resolveTicketDirectly(ticketId);
+      // 简易自动回访：办结时只登记号码，由调度按「等待/有效期」扫单入队，前端不再即时入队
       if (visitMode === 'AI') {
-        try {
-          await armSimpleTicketCallback(ticketId);
-          ElMessage.success('简易工单已办结，已入队智能体自动回访');
-        } catch (error: any) {
-          ElMessage.warning(`简易工单已办结，但自动回访未入队：${error?.message || '请检查智能体外呼任务配置'}`);
-        }
+        ElMessage.success('简易工单已办结，将按策略等待后自动回访');
       } else {
         ElMessage.success('简易工单已创建并直接办结');
       }
