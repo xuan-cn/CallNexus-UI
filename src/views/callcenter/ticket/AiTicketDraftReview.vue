@@ -86,18 +86,47 @@
               </header>
               <template v-if="sampleClassification.status === 'SUGGESTED'">
                 <div class="sample-evidence__classification">
-                  <span class="sample-evidence__label">初始建议</span>
-                  <el-tag size="small" effect="light">{{ sampleClassification.category || '类别待核验' }}</el-tag>
-                  <el-tag size="small" type="info" effect="plain">{{ sampleClassification.topic || '子主题待核验' }}</el-tag>
+                  <div class="sample-evidence__choice">
+                    <span class="sample-evidence__label">初始建议</span>
+                    <div class="sample-evidence__route">
+                      <span>{{ sampleClassification.category || '类别待核验' }}</span>
+                      <span class="sample-evidence__separator">/</span>
+                      <strong>{{ sampleClassification.topic || '子主题待核验' }}</strong>
+                    </div>
+                    <small v-if="sampleClassification.sampleSource" class="sample-evidence__source">参考样本 {{ sampleClassification.sampleSource }}</small>
+                  </div>
+                  <div v-if="sampleClassification.similarity != null" class="sample-evidence__score">
+                    <strong>{{ sampleClassification.similarity }}%</strong>
+                    <span>{{ sampleClassification.lowSimilarity ? '低相似度 · 待核验' : '样本相似度' }}</span>
+                  </div>
                 </div>
                 <div v-if="sampleClassification.quote" class="sample-evidence__quote">
                   <span class="sample-evidence__label">本单摘要依据</span>
                   <p>{{ sampleClassification.quote }}</p>
                 </div>
-                <footer v-if="sampleClassification.sampleSource || sampleClassification.similarity != null" class="sample-evidence__meta">
-                  <span v-if="sampleClassification.sampleSource">参考样本 <strong>{{ sampleClassification.sampleSource }}</strong></span>
-                  <span v-if="sampleClassification.similarity != null">描述相似度 <strong>{{ sampleClassification.similarity }}%</strong></span>
-                </footer>
+                <div v-if="sampleClassification.candidates?.length > 1" class="sample-evidence__candidates">
+                  <div class="sample-evidence__ranking-heading">
+                    <span>其他候选</span>
+                    <span class="sample-evidence__label">按样本相似度排序</span>
+                  </div>
+                  <ol start="2" role="list">
+                    <li v-for="(candidate, index) in sampleClassification.candidates.slice(1)" :key="candidate.sampleId">
+                      <span class="sample-evidence__rank">{{ index + 2 }}</span>
+                      <div class="sample-evidence__choice">
+                        <div class="sample-evidence__route">
+                          <span>{{ candidate.category }}</span>
+                          <span class="sample-evidence__separator">/</span>
+                          <strong>{{ candidate.topic }}</strong>
+                        </div>
+                        <small class="sample-evidence__source">{{ candidate.sampleSource }}</small>
+                      </div>
+                      <div class="sample-evidence__score">
+                        <strong>{{ candidate.similarity }}%</strong>
+                        <span v-if="candidate.lowSimilarity">低相似度</span>
+                      </div>
+                    </li>
+                  </ol>
+                </div>
               </template>
               <el-alert v-else type="warning" :closable="false" :title="sampleClassification.message || '请人工核验类别和子主题'" />
             </section>
@@ -336,20 +365,32 @@ onMounted(load); defineExpose({load});
 </script>
 <style scoped>
 .sample-evidence.review-panel { padding: 14px 16px; }
-.sample-evidence__header, .sample-evidence__classification, .sample-evidence__meta {
+.sample-evidence__header, .sample-evidence__classification, .sample-evidence__ranking-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
 }
 .sample-evidence__header { justify-content: space-between; gap: 4px 12px; margin-bottom: 10px; }
 .sample-evidence__header h4 { margin: 0; font-size: 14px; font-weight: 600; }
-.sample-evidence__hint, .sample-evidence__label, .sample-evidence__meta { color: var(--el-text-color-secondary); font-size: 12px; }
-.sample-evidence__classification { gap: 6px 8px; }
-.sample-evidence__classification :deep(.el-tag) { height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
-.sample-evidence__quote { margin-top: 10px; padding: 7px 10px; border-left: 2px solid var(--el-color-primary-light-5); border-radius: 0 4px 4px 0; background: var(--el-fill-color-light); }
+.sample-evidence__hint, .sample-evidence__label, .sample-evidence__source { color: var(--el-text-color-secondary); font-size: 12px; }
+.sample-evidence__classification { justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border-radius: 8px; background: var(--el-color-primary-light-9); }
+.sample-evidence__choice { min-width: 0; overflow-wrap: anywhere; }
+.sample-evidence__route { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; color: var(--el-text-color-regular); font-size: 13px; }
+.sample-evidence__route strong { color: var(--el-text-color-primary); font-weight: 600; }
+.sample-evidence__separator { color: var(--el-text-color-secondary); }
+.sample-evidence__score { display: grid; gap: 2px; justify-items: end; margin-left: auto; white-space: nowrap; }
+.sample-evidence__score strong { color: var(--el-text-color-primary); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sample-evidence__score span { color: var(--el-text-color-secondary); font-size: 11px; }
+.sample-evidence__classification .sample-evidence__score strong { color: var(--el-color-primary); font-size: 20px; line-height: 1.15; }
+.sample-evidence__quote { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--el-fill-color-light); }
 .sample-evidence__quote p { margin: 2px 0 0; color: var(--el-text-color-regular); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.sample-evidence__meta { gap: 4px 16px; margin-top: 9px; overflow-wrap: anywhere; }
-.sample-evidence__meta strong { margin-left: 4px; color: var(--el-text-color-regular); font-weight: 500; font-variant-numeric: tabular-nums; }
+.sample-evidence__candidates { margin-top: 12px; }
+.sample-evidence__ranking-heading { justify-content: space-between; gap: 4px 12px; color: var(--el-text-color-primary); font-size: 13px; font-weight: 500; }
+.sample-evidence__ranking-heading .sample-evidence__label { font-weight: 400; }
+.sample-evidence__candidates ol { margin: 3px 0 0; padding: 0; list-style: none; }
+.sample-evidence__candidates li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 5px 4px; }
+.sample-evidence__candidates li + li { border-top: 1px solid var(--el-border-color-lighter); }
+.sample-evidence__rank { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--el-fill-color-light); color: var(--el-text-color-secondary); font-size: 11px; }
 .draft-query { margin-bottom: -18px; }
 .batch-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
 .batch-selection { color: var(--el-text-color-secondary); font-size: 13px; }

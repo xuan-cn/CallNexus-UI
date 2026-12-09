@@ -107,6 +107,13 @@ export interface AiWorkflowValidationIssue {
   condition?: string;
 }
 
+export interface AiWorkflowBusinessServiceOptionVO {
+  code: string;
+  name: string;
+  inputs: Record<string, string>;
+  outputs: Record<string, string>;
+}
+
 export interface AiWorkflowMediaOptionVO {
   id: Id;
   assetName: string;

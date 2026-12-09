@@ -223,6 +223,45 @@
           @update:model-value="updateNodeProperty('conversationRules', $event)"
         />
         <el-form label-position="top" :disabled="readOnly">
+          <template v-if="selectedNode.type === 'BUSINESS_SERVICE'">
+            <el-form-item label="业务服务" required>
+              <el-select
+                :model-value="selectedNode.config.serviceCode"
+                :loading="businessServicesLoading"
+                placeholder="选择已注册的业务服务"
+                filterable
+                style="width: 100%"
+                @change="selectBusinessService"
+              >
+                <el-option v-for="service in businessServices" :key="service.code" :value="service.code" :label="service.name" />
+              </el-select>
+              <p v-if="businessServicesError" class="app-hint">
+                业务服务目录加载失败。<el-button link type="primary" @click="loadBusinessServices">重试</el-button>
+              </p>
+              <p v-else-if="!businessServicesLoading && !businessServices.length" class="app-hint">后端暂未注册可选服务。</p>
+              <p v-else-if="selectedNode.config.serviceCode && !selectedBusinessService && !businessServicesLoading" class="app-hint">
+                当前绑定的服务不可用，请重新选择。
+              </p>
+            </el-form-item>
+            <p class="app-hint">先在顶部创建文本变量，输入和输出不要共用。网页测试可验证缺参补问；参数齐全后不执行真实查询，进入「查询失败」出口。</p>
+            <template v-if="selectedBusinessService">
+              <template v-for="group in businessMappingGroups" :key="group.key">
+                <el-divider content-position="left">{{ group.label }}</el-divider>
+                <el-form-item v-for="(label, key) in group.fields" :key="key" :label="label" required>
+                  <el-select
+                    :model-value="selectedNode.config[group.key]?.[key]"
+                    filterable
+                    clearable
+                    placeholder="选择文本流程变量"
+                    style="width: 100%"
+                    @change="(value) => setBusinessMapping(group.key, key, value)"
+                  >
+                    <el-option v-for="item in customOptionsFor('outputVariable')" :key="item.value" :value="item.value" :label="item.label" />
+                  </el-select>
+                </el-form-item>
+              </template>
+            </template>
+          </template>
           <template v-if="['TICKET_CREATE', 'TICKET_DRAFT_PREPARE'].includes(selectedNode.type)">
             <el-form-item label="工单模板" required>
               <el-select
@@ -391,7 +430,7 @@
               @update:model-value="updateNodeProperty(property.key, $event)"
             >
               <el-option
-                v-for="node in modelValue.nodes.filter((item) => ['CONDITION', 'SET_VARIABLE'].includes(item.type))"
+                v-for="node in modelValue.nodes.filter((item) => ['CONDITION', 'SET_VARIABLE', 'BUSINESS_SERVICE'].includes(item.type))"
                 :key="node.id"
                 :label="`${node.name} · ${node.id.slice(-8)}`"
                 :value="node.id"
@@ -603,6 +642,11 @@
               <el-option v-for="item in digitOutlets" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </el-form-item>
+          <el-form-item v-else-if="sourceDefinition.type === 'BUSINESS_SERVICE'" label="业务服务结果" required>
+            <el-select v-model="selectedEdge.condition" style="width: 100%" @change="updateSelectedEdge">
+              <el-option v-for="item in businessServiceOutlets" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+          </el-form-item>
           <el-form-item v-else-if="sourceDefinition.type === 'LOOP_LIMIT'" label="次数结果" required>
             <el-select v-model="selectedEdge.condition" style="width: 100%" placeholder="请选择分支" @change="updateSelectedEdge">
               <el-option label="继续循环" value="CONTINUE" />
@@ -688,7 +732,8 @@ import type { CallQueueVO } from '@/api/callcenter/call-queue/types';
 import type { FormTemplate } from '@/api/callcenter/form-template/types';
 import { listIvrFlows } from '@/api/callcenter/ivr-flow';
 import type { IvrFlowVO } from '@/api/callcenter/ivr-flow/types';
-import type { AiWorkflowMediaOptionVO } from '@/api/callcenter/ai-workflow/types';
+import { listAiWorkflowBusinessServiceOptions } from '@/api/callcenter/ai-workflow';
+import type { AiWorkflowBusinessServiceOptionVO, AiWorkflowMediaOptionVO } from '@/api/callcenter/ai-workflow/types';
 import type { AiWorkflowDefinition, AiWorkflowEdge, AiWorkflowNode } from '@/api/callcenter/ai-workflow/types';
 import { createLayeredFlowLayout } from '@/utils/logicflowLayout';
 import { aiWorkflowPaletteDefinitions, getAiWorkflowNodeDefinition, type AiWorkflowNodeDefinition } from './nodeRegistry';
@@ -726,6 +771,31 @@ const emit = defineEmits<{
 }>();
 const containerRef = ref<HTMLElement>();
 const selectedNode = ref<AiWorkflowNode>();
+const businessServices = ref<AiWorkflowBusinessServiceOptionVO[]>([]);
+const businessServicesLoading = ref(false);
+const businessServicesError = ref(false);
+const businessServicesLoaded = ref(false);
+const selectedBusinessService = computed(() => businessServices.value.find((service) => service.code === selectedNode.value?.config.serviceCode));
+const businessMappingGroups = computed(() => [
+  { key: 'inputs' as const, label: '输入参数', fields: selectedBusinessService.value?.inputs || {} },
+  { key: 'outputs' as const, label: '输出变量', fields: selectedBusinessService.value?.outputs || {} }
+]);
+const loadBusinessServices = async () => {
+  if (businessServicesLoading.value || businessServicesLoaded.value) return;
+  businessServicesLoading.value = true;
+  businessServicesError.value = false;
+  try {
+    businessServices.value = (await listAiWorkflowBusinessServiceOptions()).data || [];
+    businessServicesLoaded.value = true;
+  } catch {
+    businessServicesError.value = true;
+  } finally {
+    businessServicesLoading.value = false;
+  }
+};
+watch(() => selectedNode.value?.type, (type) => {
+  if (type === 'BUSINESS_SERVICE') void loadBusinessServices();
+});
 const goalEditorVisible = ref(false);
 const goalEditorNodeId = ref<string>();
 const goalDraft = ref('');
@@ -782,9 +852,16 @@ const digitOutlets = [
   { value: 'SUCCESS', label: '采集成功' },
   { value: 'TIMEOUT', label: '采集超时' }
 ];
+const businessServiceOutlets = [
+  { value: 'SUCCESS', label: '查询成功' },
+  { value: 'NOT_FOUND', label: '未查到' },
+  { value: 'NEEDS_INPUT', label: '缺参数' },
+  { value: 'TEMP_FAILURE', label: '查询失败' }
+];
 const treeOutlets = (node?: AiWorkflowNode): Array<{ value: string; label: string }> => {
   if (node && ['DTMF_CAPTURE', 'SPOKEN_DIGITS'].includes(node.type)) return digitOutlets;
   if (!node) return [];
+  if (node.type === 'BUSINESS_SERVICE') return businessServiceOutlets;
   if (node.type === 'DIALOGUE_STEP') return dialogueOutletsFor(node);
   if (node.type === 'CONDITION')
     return [
@@ -1091,8 +1168,8 @@ const mediaOptionExtra = (item: AiWorkflowMediaOptionVO) => {
 };
 const advancedNodeTypes = ['SET_VARIABLE', 'CUSTOMER_QUERY', 'SLOT_EXTRACT', 'CUSTOMER_UPDATE'];
 const paletteDefinitions = computed(() => aiWorkflowPaletteDefinitions.filter((item) => props.businessSubflow
-  ? ['CONDITION', 'SET_VARIABLE', 'DTMF_CAPTURE', 'SPOKEN_DIGITS', 'SUBFLOW_RETURN'].includes(item.type)
-  : !['SUBFLOW_RETURN', 'SPOKEN_DIGITS'].includes(item.type)));
+  ? ['CONDITION', 'SET_VARIABLE', 'DTMF_CAPTURE', 'SPOKEN_DIGITS', 'BUSINESS_SERVICE', 'SUBFLOW_RETURN'].includes(item.type)
+  : !['SUBFLOW_RETURN', 'SPOKEN_DIGITS', 'BUSINESS_SERVICE'].includes(item.type)));
 const commonPaletteDefinitions = computed(() => paletteDefinitions.value.filter((item) => !advancedNodeTypes.includes(item.type)));
 const advancedPaletteDefinitions = computed(() => paletteDefinitions.value.filter((item) => advancedNodeTypes.includes(item.type)));
 const customVariableOptions = computed(() =>
@@ -1233,6 +1310,7 @@ const branchLabel = (sourceId: string, condition?: string) => {
   const source = props.modelValue.nodes.find((node) => node.id === sourceId) || readGraph().nodes.find((node) => node.id === sourceId);
   if (source?.type === 'DIALOGUE_STEP') return dialogueOutletsFor(source).find((item) => item.value === condition)?.label || condition;
   if (source && ['DTMF_CAPTURE', 'SPOKEN_DIGITS'].includes(source.type)) return digitOutlets.find((item) => item.value === condition)?.label || condition;
+  if (source?.type === 'BUSINESS_SERVICE') return businessServiceOutlets.find((item) => item.value === condition)?.label || condition;
   if (source?.type === 'CONDITION') return condition === 'TRUE' ? '条件成立' : condition === 'FALSE' ? '条件不成立' : condition;
   if (source?.type === 'LOOP_LIMIT') return condition === 'CONTINUE' ? '继续循环' : condition === 'LIMIT' ? '达到上限' : condition;
   if (source?.type === 'INTENT_ROUTE') {
@@ -1409,6 +1487,17 @@ const updateNodeProperty = (key: string, value: unknown) => {
   if (selectedNode.value.type === 'INTENT_ROUTE' && ['fallbackMode', 'retryLimitAction'].includes(key)) {
     normalizeIntentFallbackEdge();
   }
+};
+const selectBusinessService = (code: string) => {
+  if (selectedNode.value?.type !== 'BUSINESS_SERVICE' || selectedNode.value.config.serviceCode === code) return;
+  Object.assign(selectedNode.value.config, { serviceCode: code, inputs: {}, outputs: {} });
+  updateSelectedNode();
+};
+const setBusinessMapping = (group: 'inputs' | 'outputs', key: string, value?: string) => {
+  const mapping = { ...selectedNode.value?.config[group] };
+  if (value) mapping[key] = value;
+  else delete mapping[key];
+  updateNodeProperty(group, mapping);
 };
 const normalizeIntentFallbackEdge = () => {
   if (!lf || !selectedNode.value) return;

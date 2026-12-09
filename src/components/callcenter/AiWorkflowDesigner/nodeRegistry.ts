@@ -355,10 +355,18 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
   { type: 'HANGUP', label: '挂断', color: '#dc2626', description: '结束当前通话', terminal: true, properties: [] },
   { type: 'END', label: '结束', color: '#64748b', description: '正常结束当前编排', terminal: true, properties: [] },
   {
+    type: 'BUSINESS_SERVICE',
+    label: '调用业务服务',
+    color: '#0369a1',
+    branch: true,
+    description: '调用后端已注册的只读业务服务，将结果写入流程变量。',
+    properties: []
+  },
+  {
     type: 'SUBFLOW_RETURN',
     label: '返回主对话',
     color: '#0f766e',
-    description: '返回结构化业务结果；当前仅支持模拟预览',
+    description: '将业务结果、缺参信息或转人工要求返回主对话。',
     terminal: true,
     properties: [
       {
@@ -377,7 +385,7 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
       { key: 'missingField', label: '缺失的文本字段', type: 'CUSTOM_VARIABLE_SELECT' },
       { key: 'alternativeFields', label: '也可提供（任一即可）', type: 'ALTERNATIVE_FIELDS', defaultValue: [] },
       { key: 'resumeNodeId', label: '补参后从这里继续', type: 'RESUME_NODE_SELECT' },
-      { key: 'returnText', label: '结果说明', type: 'TEMPLATE', placeholder: '填写模拟结果、未匹配说明或补参提示' }
+      { key: 'returnText', label: '结果说明', type: 'TEMPLATE', placeholder: '填写给用户的结果，支持插入流程变量' }
     ]
   }
 ];

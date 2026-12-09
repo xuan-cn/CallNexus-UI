@@ -3,6 +3,7 @@ import type { AxiosPromise } from 'axios';
 import type {
   AiAgentWorkflowBindingForm,
   AiAgentWorkflowBindingVO,
+  AiWorkflowBusinessServiceOptionVO,
   AiWorkflowForm,
   AiWorkflowMediaOptionVO,
   AiWorkflowTestExecutionVO,
@@ -16,6 +17,8 @@ import type {
 const root = '/api/v1/ai-workflows';
 
 export const listAiWorkflows = (): AxiosPromise<AiWorkflowVO[]> => request({ url: root, method: 'get' });
+export const listAiWorkflowBusinessServiceOptions = (): AxiosPromise<AiWorkflowBusinessServiceOptionVO[]> =>
+  request({ url: `${root}/business-service-options`, method: 'get' });
 export const listAiWorkflowMediaOptions = (): AxiosPromise<AiWorkflowMediaOptionVO[]> => request({ url: `${root}/media-options`, method: 'get' });
 export const getAiWorkflow = (id: Id): AxiosPromise<AiWorkflowVO> => request({ url: `${root}/${id}`, method: 'get' });
 export const createAiWorkflow = (data: AiWorkflowForm): AxiosPromise<Id> => request({ url: root, method: 'post', data });
