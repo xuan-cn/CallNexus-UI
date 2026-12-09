@@ -6,12 +6,20 @@
 @use './btn.scss';
 @use './callnexus.scss';
 @use './page-skin.scss';
+@use './typography.scss';
 @use 'animate.css';
 @use 'element-plus/dist/index.css';
 
 /* 经典 RuoYi 页面底色，压过 element-plus 默认 */
 :root {
   --el-bg-color-page: #ffffff;
+  /* 整体字号略收一档，列表/表单/表格一起跟随 */
+  --el-font-size-base: 13px;
+  --el-font-size-extra-large: 18px;
+  --el-font-size-large: 16px;
+  --el-font-size-medium: 14px;
+  --el-font-size-small: 12px;
+  --el-font-size-extra-small: 12px;
 }
 
 body {
@@ -23,8 +31,10 @@ body {
   background-color: #ffffff !important;
   background-image: none !important;
   font-family: Helvetica Neue, Helvetica, PingFang SC, Hiragino Sans GB, Microsoft YaHei, Arial, sans-serif;
+  font-size: var(--el-font-size-base);
 }
 
+/* 表单标签保持加粗（经典 RuoYi） */
 label {
   font-weight: 700;
 }

@@ -1,9 +1,6 @@
 import request from '@/utils/request';
-import {
-  buildDepartmentSuggestRequest,
-  suggestWaterDepartment,
-  type WaterDeptSuggestion
-} from './deptSuggest';
+import { buildDepartmentSuggestRequest, suggestWaterDepartment } from './deptSuggest';
+import type { WaterDeptSuggestion } from './deptSuggest';
 import type {
   WaterAccountByPhoneResult,
   WaterAccountProfile,
@@ -22,14 +19,11 @@ import type {
   WaterTicketPushRequest,
   WaterTicketPushResult
 } from './types';
-import { createDefaultWaterConfig, DEFAULT_FORCE_HUMAN_RULES } from './types';
+import { createDefaultWaterConfig, DEFAULT_FORCE_HUMAN_RULES, DEFAULT_WATER_PLATFORMS } from './types';
 
 export * from './types';
-export {
-  buildDepartmentSuggestRequest,
-  suggestWaterDepartment,
-  type WaterDeptSuggestion
-} from './deptSuggest';
+export { buildDepartmentSuggestRequest, suggestWaterDepartment } from './deptSuggest';
+export type { WaterDeptSuggestion } from './deptSuggest';
 
 const BASE = '/api/v1/water';
 
@@ -48,13 +42,28 @@ export async function getWaterRuntimeMode(): Promise<'MOCK' | 'REAL'> {
 export async function getWaterIntegrationConfig(): Promise<WaterIntegrationConfig> {
   try {
     const res = await request({ url: `${BASE}/config`, method: 'get' });
-    const data = unwrap<WaterIntegrationConfig & { authSecretSet?: boolean; callbackSecretSet?: boolean }>(res);
+    const raw = unwrap<WaterIntegrationConfig & { authSecretSet?: boolean; callbackSecretSet?: boolean }>(res);
+    const { authSecretSet: _authSecretSet, callbackSecretSet: _callbackSecretSet, ...data } = raw;
     const defaults = createDefaultWaterConfig();
     const endpointMap = new Map((data.endpoints || []).map((item) => [item.key, item]));
-    const endpoints = defaults.endpoints.map((item) => ({ ...item, ...(endpointMap.get(item.key) || {}) }));
-    return {
+    const endpoints: WaterIntegrationConfig['endpoints'] = defaults.endpoints.map((item) => ({
+      ...item,
+      ...(endpointMap.get(item.key) || {})
+    }));
+    const platformMap = new Map((data.platforms || []).map((item) => [item.code, item]));
+    const platforms: NonNullable<WaterIntegrationConfig['platforms']> = (
+      defaults.platforms || DEFAULT_WATER_PLATFORMS
+    ).map((item) => ({
+      ...item,
+      ...(platformMap.get(item.code) || {})
+    }));
+    for (const item of data.platforms || []) {
+      if (!platforms.some((p) => p.code === item.code)) platforms.push({ ...item });
+    }
+    const result: WaterIntegrationConfig = {
       ...defaults,
       ...data,
+      platforms,
       endpoints,
       forceHumanRules: data.forceHumanRules?.length
         ? data.forceHumanRules
@@ -62,6 +71,7 @@ export async function getWaterIntegrationConfig(): Promise<WaterIntegrationConfi
       authSecret: data.authSecret || '',
       callbackSecret: data.callbackSecret || ''
     };
+    return result;
   } catch {
     const mode = await getWaterRuntimeMode();
     return { ...createDefaultWaterConfig(), mode };
@@ -79,6 +89,7 @@ export async function updateWaterIntegrationConfig(config: WaterIntegrationConfi
       authType: config.authType,
       authSecret: config.authSecret,
       callbackSecret: config.callbackSecret,
+      platforms: config.platforms || [],
       endpoints: config.endpoints,
       forceHumanRules: config.forceHumanRules || []
     }

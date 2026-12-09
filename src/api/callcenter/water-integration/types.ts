@@ -5,6 +5,8 @@ export type WaterIntegrationMode = 'MOCK' | 'REAL';
 export type WaterApiKey =
   | 'accountByPhone'
   | 'billing'
+  | 'pay'
+  | 'waterBill'
   | 'outage'
   | 'outageMap'
   | 'accountProfile'
@@ -18,6 +20,26 @@ export type WaterApiKey =
   | 'ticketCallback'
   | 'ticketStatus';
 
+export type WaterAuthType = 'NONE' | 'BEARER' | 'API_KEY' | 'BASIC' | 'PASSWORD_LOGIN';
+
+/** 多平台连接器：三平台可同时启用，鉴权各自配置 */
+export interface WaterPlatformConfig {
+  code: string;
+  name: string;
+  enabled: boolean;
+  baseUrl: string;
+  timeoutMs?: number;
+  authType: WaterAuthType;
+  /** Token / API Key；页面脱敏 */
+  authSecret?: string;
+  username?: string;
+  /** 账号密码登录；页面脱敏 */
+  password?: string;
+  /** 换票地址（PASSWORD_LOGIN 用，后续自动登录） */
+  tokenUrl?: string;
+  remark?: string;
+}
+
 export interface WaterEndpointConfig {
   key: WaterApiKey;
   name: string;
@@ -25,6 +47,8 @@ export interface WaterEndpointConfig {
   path: string;
   /** 数据方向说明 */
   direction: string;
+  /** 独占绑定到某个平台；空=未配置平台（走全局兼容字段） */
+  platformCode?: string;
 }
 
 export type WaterCallSource = 'USER' | 'GOV_12345' | 'MEDIA' | 'DEPT';
@@ -65,17 +89,63 @@ export interface WaterCallHandoffContext {
 
 export interface WaterIntegrationConfig {
   mode: WaterIntegrationMode;
+  /** @deprecated 兼容旧单网关；新配置请用 platforms */
   baseUrl: string;
   timeoutMs: number;
-  authType: 'NONE' | 'BEARER' | 'API_KEY';
+  /** @deprecated 兼容旧单网关鉴权 */
+  authType: WaterAuthType;
   /** 正式鉴权密钥（页面脱敏展示） */
   authSecret: string;
   /** 客户回调我方时的验签密钥 */
   callbackSecret: string;
+  /** 多平台连接（建议 3 个） */
+  platforms?: WaterPlatformConfig[];
   endpoints: WaterEndpointConfig[];
   forceHumanRules?: WaterForceHumanRule[];
   updatedAt?: string;
 }
+
+export const DEFAULT_WATER_PLATFORMS: WaterPlatformConfig[] = [
+  {
+    code: 'P1',
+    name: '营收系统',
+    enabled: true,
+    baseUrl: 'http://192.168.0.6:15687/revenue/api',
+    timeoutMs: 8000,
+    authType: 'PASSWORD_LOGIN',
+    authSecret: '',
+    username: 'test',
+    password: 'test',
+    tokenUrl: '/login',
+    remark: 'POST /login 换票；userInfo/pay/bill/waterBill'
+  },
+  {
+    code: 'P2',
+    name: '平台二',
+    enabled: true,
+    baseUrl: '',
+    timeoutMs: 8000,
+    authType: 'API_KEY',
+    authSecret: '',
+    username: '',
+    password: '',
+    tokenUrl: '',
+    remark: ''
+  },
+  {
+    code: 'P3',
+    name: '平台三',
+    enabled: true,
+    baseUrl: '',
+    timeoutMs: 8000,
+    authType: 'BEARER',
+    authSecret: '',
+    username: '',
+    password: '',
+    tokenUrl: '',
+    remark: ''
+  }
+];
 
 export interface WaterAccountByPhoneResult {
   phone: string;
@@ -261,20 +331,22 @@ export interface WaterProbeResult {
 }
 
 export const DEFAULT_WATER_ENDPOINTS: WaterEndpointConfig[] = [
-  { key: 'accountByPhone', name: '手机号查户号', enabled: true, path: '/account-by-phone', direction: '平台→客户' },
-  { key: 'billing', name: '水费查询', enabled: true, path: '/billing', direction: '平台→客户' },
-  { key: 'outage', name: '停水信息', enabled: true, path: '/outage', direction: '平台→客户' },
-  { key: 'outageMap', name: '计划停水地图', enabled: true, path: '', direction: '二级天地图入口' },
-  { key: 'accountProfile', name: '用户基础信息', enabled: true, path: '/account-profile', direction: '平台→客户' },
-  { key: 'departments', name: '转办部门树', enabled: true, path: '/departments', direction: '平台→客户' },
-  { key: 'departmentSuggest', name: '转办部门建议', enabled: true, path: '/departments/suggest', direction: '平台→客户' },
-  { key: 'ticketPush', name: '二级工单推送', enabled: true, path: '/tickets/push', direction: '平台→客户' },
-  { key: 'ticketUrge', name: '工单催办', enabled: true, path: '/tickets/urge', direction: '平台→客户' },
-  { key: 'ticketResend', name: '工单重发补充', enabled: true, path: '/tickets/resend', direction: '平台→客户' },
-  { key: 'ticketTerminate', name: '工单终止', enabled: true, path: '/tickets/terminate', direction: '平台→客户' },
-  { key: 'ticketFollow', name: '工单跟进/新诉求', enabled: true, path: '/tickets/follow', direction: '平台→客户' },
-  { key: 'ticketCallback', name: '工单状态回调', enabled: true, path: '/tickets/callback', direction: '客户→平台' },
-  { key: 'ticketStatus', name: '工单状态查询（兜底）', enabled: true, path: '/tickets/status', direction: '平台→客户' }
+  { key: 'accountByPhone', name: '手机号查户号', enabled: true, path: '/account-by-phone', direction: '平台→客户', platformCode: '' },
+  { key: 'accountProfile', name: '用户基础信息', enabled: true, path: '/userInfo', direction: '平台→客户', platformCode: 'P1' },
+  { key: 'billing', name: '欠费信息', enabled: true, path: '/bill', direction: '平台→客户', platformCode: 'P1' },
+  { key: 'pay', name: '缴费记录', enabled: true, path: '/pay', direction: '平台→客户', platformCode: 'P1' },
+  { key: 'waterBill', name: '用水信息', enabled: true, path: '/waterBill', direction: '平台→客户', platformCode: 'P1' },
+  { key: 'outage', name: '停水信息', enabled: true, path: '/outage', direction: '平台→客户', platformCode: '' },
+  { key: 'outageMap', name: '计划停水地图', enabled: true, path: '', direction: '二级天地图入口', platformCode: '' },
+  { key: 'departments', name: '转办部门树', enabled: true, path: '/departments', direction: '平台→客户', platformCode: '' },
+  { key: 'departmentSuggest', name: '转办部门建议', enabled: true, path: '/departments/suggest', direction: '平台→客户', platformCode: '' },
+  { key: 'ticketPush', name: '二级工单推送', enabled: true, path: '/tickets/push', direction: '平台→客户', platformCode: '' },
+  { key: 'ticketUrge', name: '工单催办', enabled: true, path: '/tickets/urge', direction: '平台→客户', platformCode: '' },
+  { key: 'ticketResend', name: '工单重发补充', enabled: true, path: '/tickets/resend', direction: '平台→客户', platformCode: '' },
+  { key: 'ticketTerminate', name: '工单终止', enabled: true, path: '/tickets/terminate', direction: '平台→客户', platformCode: '' },
+  { key: 'ticketFollow', name: '工单跟进/新诉求', enabled: true, path: '/tickets/follow', direction: '平台→客户', platformCode: '' },
+  { key: 'ticketCallback', name: '工单状态回调', enabled: true, path: '/tickets/callback', direction: '客户→平台', platformCode: '' },
+  { key: 'ticketStatus', name: '工单状态查询（兜底）', enabled: true, path: '/tickets/status', direction: '平台→客户', platformCode: '' }
 ];
 
 export const DEFAULT_FORCE_HUMAN_RULES: WaterForceHumanRule[] = [
@@ -303,6 +375,7 @@ export const createDefaultWaterConfig = (): WaterIntegrationConfig => ({
   authType: 'BEARER',
   authSecret: '',
   callbackSecret: '',
+  platforms: DEFAULT_WATER_PLATFORMS.map((item) => ({ ...item })),
   endpoints: DEFAULT_WATER_ENDPOINTS.map((item) => ({ ...item })),
   forceHumanRules: DEFAULT_FORCE_HUMAN_RULES.map((item) => ({ ...item })),
   updatedAt: undefined

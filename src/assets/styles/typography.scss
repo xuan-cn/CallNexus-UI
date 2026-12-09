@@ -1,4 +1,27 @@
 /**
- * 已退回经典 RuoYi：不再强制覆盖字重。
- * 保留空文件，避免历史引用报错。
+ * 全局排版：字号略收；表单标签仍保持加粗。
+ * 字号变量写在 index.scss :root。
  */
+
+.el-table {
+  font-size: var(--el-font-size-base);
+}
+
+.el-table th.el-table__cell {
+  font-size: var(--el-font-size-base);
+  font-weight: 500;
+}
+
+.el-button {
+  font-size: var(--el-font-size-base);
+}
+
+.el-menu-item,
+.el-sub-menu__title {
+  font-size: var(--el-font-size-base);
+}
+
+.el-dialog__title {
+  font-size: var(--el-font-size-medium);
+  font-weight: 600;
+}
