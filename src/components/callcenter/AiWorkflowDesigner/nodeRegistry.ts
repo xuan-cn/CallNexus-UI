@@ -172,7 +172,8 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
         label: '补充确认词（每行一句）',
         type: 'TEXTAREA',
         placeholder: '整串复述后才按整句匹配，例如：没说错。系统已有的「对」「是的」等仍然有效。'
-      }
+      },
+      { key: 'aiConfirmationEnabled', label: '智能体辅助判断整串确认', type: 'SWITCH', defaultValue: false }
     ]
   },
   {
