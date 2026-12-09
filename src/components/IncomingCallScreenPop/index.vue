@@ -535,6 +535,7 @@ import {
   getWaterCallHandoff,
   listWaterDepartments,
   pushWaterSecondaryTicket,
+  secondaryPushFriendlyMessage,
   searchWaterAccounts,
   suggestWaterDepartmentRemote,
   type WaterAccountProfile,
@@ -1804,7 +1805,7 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
         });
         ElMessage.success(`正式工单已创建并推送二级：${pushResult.externalTicketNo}`);
       } catch (error: any) {
-        ElMessage.warning(`工单已创建，但二级推送失败：${error?.message || '请稍后在工单详情重试'}`);
+        ElMessage.success(`正式工单已创建。${secondaryPushFriendlyMessage(error)}`);
       }
     } else {
       ElMessage.success('工单已创建');

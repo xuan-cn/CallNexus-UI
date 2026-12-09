@@ -240,14 +240,35 @@ export async function suggestWaterDepartmentRemote(
 }
 
 export async function pushWaterSecondaryTicket(payload: WaterTicketPushRequest): Promise<WaterTicketPushResult> {
-  const res = await request({ url: `${BASE}/tickets/push`, method: 'post', data: payload });
+  // 二级不通时由业务页友好提示，避免全局红字弹 ConnectException
+  const res = await request({
+    url: `${BASE}/tickets/push`,
+    method: 'post',
+    data: payload,
+    skipErrorNotify: true
+  } as any);
   return unwrap(res);
 }
 
 /** 正式工单未推送/失败后按工单号补推二级（服务端补全类别/录音等） */
 export async function repushWaterSecondaryTicket(ticketNo: string): Promise<WaterTicketPushResult> {
-  const res = await request({ url: `${BASE}/tickets/repush`, method: 'post', params: { ticketNo } });
+  const res = await request({
+    url: `${BASE}/tickets/repush`,
+    method: 'post',
+    params: { ticketNo },
+    skipErrorNotify: true
+  } as any);
   return unwrap(res);
+}
+
+/** 二级推送失败时给坐席看的文案（不暴露 ConnectException 等技术细节） */
+export function secondaryPushFriendlyMessage(error?: { message?: string } | string | null): string {
+  const raw = typeof error === 'string' ? error : String(error?.message || '');
+  if (/ConnectException|Connection refused|timed out|Network Error|customer api failed/i.test(raw)) {
+    return '二级系统暂时连不上，可稍后在工单详情重试推送';
+  }
+  const cleaned = raw.replace(/^customer api failed:\s*/i, '').trim();
+  return cleaned || '二级暂未推送成功，可稍后在工单详情重试';
 }
 
 export async function queryWaterTicketStatus(ticketNo: string, externalTicketNo?: string): Promise<WaterTicketDispatchStatus> {
