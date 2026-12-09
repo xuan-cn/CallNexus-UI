@@ -39,7 +39,7 @@
       <el-form
         v-if="showTicketList"
         :model="query"
-        label-width="80px"
+        label-width="72px"
         class="ticket-query-form"
       >
         <el-form-item label="工单编号">
@@ -536,9 +536,10 @@ watch(
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  height: calc(100vh - 84px);
-  padding: 16px 18px 18px;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  padding: 10px 14px 12px;
   overflow: hidden;
   background: #ffffff;
 }
@@ -557,14 +558,14 @@ watch(
 
 .kind-switch__item {
   position: relative;
-  height: 30px;
-  padding: 0 14px;
+  height: 28px;
+  padding: 0 12px;
   border: none;
   border-radius: 4px;
   background: transparent;
   color: #606266;
   font-size: 13px;
-  line-height: 30px;
+  line-height: 28px;
   cursor: pointer;
   transition: color 0.15s ease, background-color 0.15s ease;
 }
@@ -613,7 +614,7 @@ watch(
 }
 
 .ticket-panel :deep(.el-card__body) {
-  padding: 14px 16px;
+  padding: 10px 14px;
 }
 
 .table-wrap :deep(.el-table th.el-table__cell) {
@@ -623,16 +624,16 @@ watch(
 }
 
 .table-wrap :deep(.el-table .el-table__cell) {
-  padding: 9px 0;
+  padding: 7px 0;
   color: var(--ticket-ink);
 }
 
 .ticket-panel--filter {
-  flex-shrink: 0;
+  flex: none;
 }
 
 .ticket-panel--filter :deep(.el-card__body) {
-  padding: 12px 16px 10px;
+  padding: 8px 14px 6px;
 }
 
 .ticket-panel--list {
@@ -667,7 +668,7 @@ watch(
 
 .ticket-pager {
   flex: 0 0 auto;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 .ticket-pager :deep(.pagination-container) {
@@ -685,22 +686,22 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-  padding-bottom: 10px;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--ticket-line);
 }
 
 .filter-hint-btn {
   flex: none;
-  height: 28px;
-  padding: 0 10px;
+  height: 26px;
+  padding: 0 8px;
   border: 1px solid var(--ticket-line);
   border-radius: 4px;
   background: #fff;
   color: #909399;
   font-size: 12px;
-  line-height: 26px;
+  line-height: 24px;
   cursor: pointer;
 }
 
@@ -713,9 +714,9 @@ watch(
 .ticket-query-form {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  column-gap: 14px;
-  row-gap: 10px;
-  align-items: start;
+  column-gap: 12px;
+  row-gap: 6px;
+  align-items: center;
 }
 
 .ticket-query-form :deep(.el-form-item) {
@@ -725,8 +726,10 @@ watch(
 }
 
 .ticket-query-form :deep(.el-form-item__label) {
-  font-size: 13px;
-  font-weight: 500;
+  height: 30px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 30px;
   color: #606266;
 }
 
@@ -738,6 +741,17 @@ watch(
 .ticket-query-form :deep(.el-select),
 .ticket-query-form :deep(.el-date-editor) {
   width: 100%;
+}
+
+.ticket-query-form :deep(.el-input__wrapper),
+.ticket-query-form :deep(.el-select__wrapper),
+.ticket-query-form :deep(.el-date-editor.el-input__wrapper) {
+  min-height: 30px;
+}
+
+.ticket-query-form :deep(.el-button) {
+  height: 30px;
+  padding: 0 12px;
 }
 
 .ticket-query-form :deep(.query-date-range.el-date-editor--daterange) {
@@ -791,7 +805,7 @@ watch(
 }
 
 .table-toolbar {
-  margin-bottom: 10px;
+  margin-bottom: 6px;
   display: flex;
   align-items: center;
   justify-content: space-between;
