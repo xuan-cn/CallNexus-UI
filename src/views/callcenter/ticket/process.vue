@@ -137,7 +137,14 @@
                     :disabled="!!visitBusy"
                     @click="continueAiVisit"
                   >继续回访</el-button>
-                  <span v-if="!hasVisitPlan" class="ops-locked">未开启自动回访</span>
+                  <el-button
+                    v-else-if="!hasVisitPlan && ticketResolved"
+                    size="small"
+                    type="primary"
+                    :disabled="!!visitBusy"
+                    @click="continueAiVisit"
+                  >登记自动回访</el-button>
+                  <span v-else-if="!hasVisitPlan" class="ops-locked">未开启自动回访</span>
                 </template>
                 <template v-else-if="!hasVisitPlan">
                   <el-button
@@ -363,6 +370,7 @@
 import {
   applyTicketProcess,
   closeTicket,
+  armSimpleTicketCallback,
   armTicketAiCallback,
   getTicket,
   resolveTicketDirectly,
@@ -371,7 +379,7 @@ import {
   type TicketVO
 } from '@/api/callcenter/ticket';
 import CallCenterBusinessDetail from '@/components/CallCenterBusinessDetail/index.vue';
-import { pushWaterSecondaryTicket, WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
+import { pushWaterSecondaryTicket, secondaryPushFriendlyMessage, WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
 import { getWaterVisitPolicy } from '@/api/callcenter/water-visit-policy';
 import { callSourceLabel, ticketKindLabel, ticketStatusLabel, visitModeLabel, visitStatusLabel } from '@/utils/callcenter/ticketLabels';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -510,20 +518,24 @@ const submitDispatch = async () => {
       cancelButtonText: '取消'
     }).catch(() => null);
     if (!answer) return;
-    const result = await pushWaterSecondaryTicket({
-      ticketNo: current.ticketNo,
-      callerNumber: current.callerNumber || '',
-      accountNo: current.accountNo,
-      issueDescription: answer.value.trim(),
-      urgency: current.urgencyName || '普通',
-      pushedAt: ''
-    });
-    if (!result.accepted || !result.externalTicketNo) {
-      ElMessage.warning(result.message || '未收到第三方成功回执，请核对后再操作');
-      return;
+    try {
+      const result = await pushWaterSecondaryTicket({
+        ticketNo: current.ticketNo,
+        callerNumber: current.callerNumber || '',
+        accountNo: current.accountNo,
+        issueDescription: answer.value.trim(),
+        urgency: current.urgencyName || '普通',
+        pushedAt: ''
+      });
+      if (!result.accepted || !result.externalTicketNo) {
+        ElMessage.info(secondaryPushFriendlyMessage(result.message));
+        return;
+      }
+      ElMessage.success('已收到第三方回执');
+      await reload();
+    } catch (error: any) {
+      ElMessage.info(secondaryPushFriendlyMessage(error));
     }
-    ElMessage.success('已收到第三方回执');
-    await reload();
   } finally {
     dispatchSubmitting.value = false;
   }
@@ -613,11 +625,18 @@ const openSatisfaction = async (edit = true) => {
 };
 
 const continueAiVisit = async () => {
-  if (!ticket.value?.id || !canVisitOrSatisfaction.value || visitBusy.value) return;
+  if (!ticket.value?.id || visitBusy.value) return;
+  // 已办结简易单补登自动回访时，不要求二级上报校验
+  if (hasVisitPlan.value && !canVisitOrSatisfaction.value && !visitFailed.value) return;
   visitBusy.value = 'AI';
   try {
-    await armTicketAiCallback(ticket.value.id);
-    ElMessage.success('已自动取号并加入外呼队列');
+    if (!hasVisitPlan.value) {
+      await armSimpleTicketCallback(ticket.value.id);
+      ElMessage.success('已登记自动回访，将按等待/有效期入队');
+    } else {
+      await armTicketAiCallback(ticket.value.id);
+      ElMessage.success('已自动取号并加入外呼队列');
+    }
     await detailRef.value?.reload();
     await reload();
   } catch (error: any) {
@@ -722,7 +741,7 @@ const defaultCloseForm = (): TicketCloseForm => ({
 });
 const closeForm = reactive<TicketCloseForm>(defaultCloseForm());
 
-const resolveDirectly = () => {
+const resolveDirectly = async () => {
   if (!ticket.value || !canResolve.value) return;
   Object.assign(closeForm, defaultCloseForm());
   // 已有回访结果时带入办结单，避免默认「未评价」盖掉二级满意度
@@ -730,6 +749,21 @@ const resolveDirectly = () => {
   if (visitSat) closeForm.satisfaction = visitSat;
   const visitOpinion = String(ticket.value.aiCustomerOpinion || '').trim();
   if (visitOpinion) closeForm.userOpinion = visitOpinion;
+
+  // 简易/反馈（含 AI 生成未办结）：只确认，不弹「填写办结信息」
+  if (!isFormal.value) {
+    try {
+      await ElMessageBox.confirm(
+        `确认办结简易工单 ${ticket.value.ticketNo}？办结后按策略自动回访。`,
+        '确认办结',
+        { type: 'warning', confirmButtonText: '确认办结', cancelButtonText: '取消' }
+      );
+    } catch {
+      return;
+    }
+    await submitClose();
+    return;
+  }
   closeDialogVisible.value = true;
 };
 

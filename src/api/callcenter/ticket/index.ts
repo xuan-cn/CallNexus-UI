@@ -63,6 +63,10 @@ export interface TicketVO {
   customerId?: string | number;
   callerNumber?: string;
   sourceCallId?: string;
+  /** AI_AUTO / AI_GUIDED / AI_REVIEW / AI_WORKFLOW 等 */
+  sourceType?: string;
+  sourceDraftId?: string | number;
+  aiAgentId?: string | number;
   templateId?: string | number;
   ticketKind?: string;
   bizCategory?: string;

@@ -90,7 +90,14 @@
                   :disabled="processBusy || !canVisitOrSatisfaction"
                   @click="continueAiVisit"
                 >继续回访</el-button>
-                <span v-if="!hasVisitPlan" class="ticket-flow-block__hint">未开启自动回访</span>
+                <el-button
+                  v-else-if="!hasVisitPlan && ticketResolved"
+                  size="small"
+                  type="primary"
+                  :disabled="processBusy"
+                  @click="continueAiVisit"
+                >登记自动回访</el-button>
+                <span v-else-if="!hasVisitPlan" class="ticket-flow-block__hint">未开启自动回访</span>
               </template>
               <template v-else-if="!hasVisitPlan">
                 <el-button size="small" :disabled="processBusy || !canVisitOrSatisfaction" @click="applyVisitMode('MANUAL')">人工回访</el-button>
@@ -730,6 +737,7 @@ import { getFormTemplate, listFormTemplates } from '@/api/callcenter/form-templa
 import { FormBusinessType, FormField, FormTemplate } from '@/api/callcenter/form-template/types';
 import {
   applyTicketProcess,
+  armSimpleTicketCallback,
   armTicketAiCallback,
   getTicket,
   listTicketEvents,
@@ -768,6 +776,7 @@ import {
   getWaterDispatchStatus,
   getWaterRuntimeMode,
   pushWaterSecondaryTicket,
+  secondaryPushFriendlyMessage,
   queryWaterTicketStatus,
   WATER_DISPATCH_STEPS,
   type WaterTicketDispatchStatus
@@ -1479,11 +1488,16 @@ const openVisitRecords = () => {
 };
 const continueAiVisit = async () => {
   if (!props.businessId || processBusy.value) return;
-  if (!canVisitOrSatisfaction.value && !visitDone.value && !visitFailed.value) return;
+  if (hasVisitPlan.value && !canVisitOrSatisfaction.value && !visitDone.value && !visitFailed.value) return;
   processBusy.value = true;
   try {
-    await armTicketAiCallback(props.businessId);
-    ElMessage.success('已自动取号并加入外呼队列');
+    if (!hasVisitPlan.value) {
+      await armSimpleTicketCallback(props.businessId);
+      ElMessage.success('已登记自动回访，将按等待/有效期入队');
+    } else {
+      await armTicketAiCallback(props.businessId);
+      ElMessage.success('已自动取号并加入外呼队列');
+    }
     await reload();
   } catch (error: any) {
     ElMessage.error(error?.message || '自动入队失败，请确认工单有有效联系电话');
@@ -1644,14 +1658,14 @@ const pushToThirdParty = async () => {
       pushedAt: ''
     });
     if (!result.accepted || !result.externalTicketNo) {
-      ElMessage.warning(result.message || '未收到第三方成功回执，请核对后再操作');
+      ElMessage.info(secondaryPushFriendlyMessage(result.message) || '二级暂未推送成功，可稍后重试');
       return;
     }
     ElMessage.success('已收到第三方回执');
     await Promise.all([loadDetail(), refreshWaterStatus()]);
     emit('dispatch-changed', waterDispatch.value?.status || '待签收');
   } catch (error: any) {
-    ElMessage.error(error?.message || '推送失败');
+    ElMessage.info(secondaryPushFriendlyMessage(error));
   } finally {
     pushBusy.value = false;
   }
