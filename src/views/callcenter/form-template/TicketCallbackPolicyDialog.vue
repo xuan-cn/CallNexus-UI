@@ -115,9 +115,15 @@ const normalizeMode = (mode?: string): TicketCallbackMode => {
   return 'BOTH';
 };
 
+const taskStatusLabel: Record<string, string> = {
+  DRAFT: '草稿',
+  RUNNING: '运行中',
+  PAUSED: '已暂停',
+  COMPLETED: '已完成',
+  STOPPED: '已停止'
+};
 const taskOptionLabel = (item: { id: string; name: string; status: string }) => {
-  const status =
-    item.status === 'RUNNING' ? '运行中' : item.status === 'DRAFT' ? '草稿' : item.status === 'COMPLETED' ? '已完成' : item.status;
+  const status = taskStatusLabel[item.status] || item.status;
   return status ? `${item.name}（${status}）` : item.name;
 };
 
