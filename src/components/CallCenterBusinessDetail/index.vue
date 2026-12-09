@@ -1590,10 +1590,15 @@ const refreshWaterStatus = async () => {
       return;
     }
     if (cached) waterDispatch.value = cached;
-    waterDispatch.value = await queryWaterTicketStatus(ticket.ticketNo, ext);
+    try {
+      waterDispatch.value = await queryWaterTicketStatus(ticket.ticketNo, ext);
+    } catch {
+      // 远端不可用时保留本地缓存，不弹错（占位 example.com / 网络失败等）
+      if (!waterDispatch.value && cached) waterDispatch.value = cached;
+    }
     emit('dispatch-changed', waterDispatch.value?.status || ticket.dispatchStatus);
-  } catch (error: any) {
-    if (!waterDispatch.value) ElMessage.warning(error?.message || '暂无法查询二级工单状态');
+  } catch {
+    // ignore: 打开处理页拉状态失败不打扰坐席
   } finally {
     waterStatusLoading.value = false;
   }

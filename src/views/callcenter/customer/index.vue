@@ -1,148 +1,171 @@
 <template>
   <div class="app-container customer-list-page">
-    <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <el-form v-show="showSearch" ref="queryFormRef" :model="query" :inline="true" label-width="68px" @submit.prevent>
-        <el-form-item label="客户电话">
-          <el-input v-model="query.primaryPhone" clearable placeholder="手机号或电话" style="width: 180px" @keyup.enter="handleSearch" />
-        </el-form-item>
-        <el-form-item label="客户姓名">
-          <el-input v-model="query.customerName" clearable placeholder="客户姓名" style="width: 160px" @keyup.enter="handleSearch" />
-        </el-form-item>
-        <el-form-item label="户号">
-          <el-input v-model="query.accountNo" clearable placeholder="供水户号" style="width: 160px" @keyup.enter="handleSearch" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" icon="Search" @click="handleSearch">搜索</el-button>
-          <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
-    </transition>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
-        <el-button v-hasPermi="['callcenter:customer:create']" type="primary" plain icon="Plus" @click="openCreateCustomer">
-          新增客户
-        </el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          v-hasPermi="['callcenter:customer:assign']"
-          type="warning"
-          plain
-          :disabled="!selectedCustomers.length"
-          @click="openAssign"
+    <el-card class="customer-panel customer-panel--filter" shadow="never">
+      <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
+        <el-form
+          v-show="showSearch"
+          ref="queryFormRef"
+          class="customer-filter"
+          :model="query"
+          :inline="true"
+          label-width="68px"
+          @submit.prevent
         >
-          资料分配{{ selectedCustomers.length ? `（${selectedCustomers.length}）` : '' }}
-        </el-button>
-      </el-col>
-      <right-toolbar v-model:show-search="showSearch" :search="true" @query-table="load" />
-    </el-row>
+          <el-form-item label="客户电话">
+            <el-input v-model="query.primaryPhone" clearable placeholder="手机号或电话" class="filter-input filter-input--phone" @keyup.enter="handleSearch" />
+          </el-form-item>
+          <el-form-item label="客户姓名">
+            <el-input v-model="query.customerName" clearable placeholder="客户姓名" class="filter-input" @keyup.enter="handleSearch" />
+          </el-form-item>
+          <el-form-item label="户号">
+            <el-input v-model="query.accountNo" clearable placeholder="供水户号" class="filter-input" @keyup.enter="handleSearch" />
+          </el-form-item>
+          <el-form-item class="filter-actions">
+            <el-button type="primary" icon="Search" @click="handleSearch">搜索</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+      </transition>
+    </el-card>
 
-    <el-table
-      v-loading="loading"
-      :data="rows"
-      class="customer-table"
-      row-key="id"
-      @selection-change="handleSelectionChange"
-    >
-        <el-table-column type="selection" width="40" fixed="left" />
-        <el-table-column label="客户姓名" min-width="132" fixed="left" show-overflow-tooltip class-name="customer-name-column">
-          <template #default="{ row }">
-            <el-button link type="primary" class="name-link" @click="showDetail(row)">
-              {{ row.customerName || '未命名客户' }}
-            </el-button>
-          </template>
-        </el-table-column>
-        <el-table-column label="客户电话" min-width="168" show-overflow-tooltip>
-          <template #default="{ row }">
-            <div v-if="primaryPhone(row)" class="phone-cell">
-              <button
-                v-if="primaryPhone(row)?.enabled"
-                type="button"
-                class="phone-link"
-                title="点击拨打"
-                @click="requestDialPhone(row, primaryPhone(row)!)"
-              >
-                <el-icon><Phone /></el-icon>
-                <span>{{ primaryPhone(row)?.phoneNumber }}</span>
+    <el-card class="customer-panel customer-panel--list" shadow="never">
+      <div class="table-toolbar">
+        <div class="table-toolbar__title">
+          <span class="table-toolbar__badge" />
+          <div class="table-toolbar__copy">
+            <strong>客户信息</strong>
+            <span class="table-toolbar__count">共 {{ total }} 条</span>
+          </div>
+          <span v-if="selectedCustomers.length" class="table-toolbar__selected">已选 {{ selectedCustomers.length }}</span>
+        </div>
+        <div class="table-toolbar__actions">
+          <el-button v-hasPermi="['callcenter:customer:create']" type="primary" icon="Plus" @click="openCreateCustomer">
+            新增客户
+          </el-button>
+          <el-button
+            v-hasPermi="['callcenter:customer:assign']"
+            plain
+            type="warning"
+            :disabled="!selectedCustomers.length"
+            @click="openAssign"
+          >
+            资料分配{{ selectedCustomers.length ? `（${selectedCustomers.length}）` : '' }}
+          </el-button>
+          <right-toolbar v-model:show-search="showSearch" :search="true" @query-table="load" />
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <el-table
+          v-loading="loading"
+          :data="rows"
+          class="customer-table"
+          row-key="id"
+          height="100%"
+          @selection-change="handleSelectionChange"
+        >
+          <el-table-column type="selection" width="44" fixed="left" />
+          <el-table-column label="客户姓名" min-width="168" fixed="left" show-overflow-tooltip class-name="customer-name-column">
+            <template #default="{ row }">
+              <button type="button" class="name-cell" @click="showDetail(row)">
+                <span class="name-avatar" :data-tone="nameTone(row)">{{ nameInitial(row) }}</span>
+                <span class="name-text">{{ row.customerName || '未命名客户' }}</span>
               </button>
-              <span v-else class="phone-disabled">{{ primaryPhone(row)?.phoneNumber }}</span>
-              <el-popover v-if="customerPhones(row).length > 1" placement="bottom-start" :width="360" trigger="click">
-                <template #reference>
-                  <span class="phone-extra">+{{ customerPhones(row).length - 1 }}</span>
-                </template>
-                <div class="phone-popover-title">选择要拨打的号码</div>
-                <div class="phone-popover-list">
-                  <div v-for="phone in customerPhones(row)" :key="phone.id || phone.phoneNumber" class="phone-popover-item">
-                    <el-button v-if="phone.enabled" link type="primary" @click="requestDialPhone(row, phone)">
-                      <el-icon><Phone /></el-icon>
-                      {{ phone.phoneNumber }}
-                    </el-button>
-                    <span v-else class="is-disabled">{{ phone.phoneNumber }}</span>
-                    <div class="phone-popover-tags">
-                      <el-tag v-if="phone.primaryFlag" size="small" effect="plain" round>主号</el-tag>
-                      <el-tag v-if="phone.phoneLabel" size="small" type="info" effect="plain" round>{{ phone.phoneLabel }}</el-tag>
-                      <el-tag v-if="phone.enabled === false" size="small" type="danger" effect="plain" round>停用</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="客户电话" min-width="200" show-overflow-tooltip>
+            <template #default="{ row }">
+              <div v-if="primaryPhone(row)" class="phone-cell">
+                <button
+                  v-if="primaryPhone(row)?.enabled"
+                  type="button"
+                  class="phone-link"
+                  title="点击拨打"
+                  @click="requestDialPhone(row, primaryPhone(row)!)"
+                >
+                  <el-icon><Phone /></el-icon>
+                  <span>{{ primaryPhone(row)?.phoneNumber }}</span>
+                </button>
+                <span v-else class="phone-disabled">{{ primaryPhone(row)?.phoneNumber }}</span>
+                <el-popover v-if="customerPhones(row).length > 1" placement="bottom-start" :width="360" trigger="click">
+                  <template #reference>
+                    <span class="phone-extra">+{{ customerPhones(row).length - 1 }}</span>
+                  </template>
+                  <div class="phone-popover-title">选择要拨打的号码</div>
+                  <div class="phone-popover-list">
+                    <div v-for="phone in customerPhones(row)" :key="phone.id || phone.phoneNumber" class="phone-popover-item">
+                      <el-button v-if="phone.enabled" link type="primary" @click="requestDialPhone(row, phone)">
+                        <el-icon><Phone /></el-icon>
+                        {{ phone.phoneNumber }}
+                      </el-button>
+                      <span v-else class="is-disabled">{{ phone.phoneNumber }}</span>
+                      <div class="phone-popover-tags">
+                        <el-tag v-if="phone.primaryFlag" size="small" effect="plain" round>主号</el-tag>
+                        <el-tag v-if="phone.phoneLabel" size="small" type="info" effect="plain" round>{{ phone.phoneLabel }}</el-tag>
+                        <el-tag v-if="phone.enabled === false" size="small" type="danger" effect="plain" round>停用</el-tag>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </el-popover>
-            </div>
-            <span v-else class="text-muted">暂无号码</span>
+                </el-popover>
+              </div>
+              <span v-else class="text-muted">暂无号码</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="户号" min-width="150" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span v-if="customerAccountNo(row)" class="account-chip">{{ customerAccountNo(row) }}</span>
+              <span v-else class="account-empty">未关联</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="创建时间" width="168" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="time-cell">{{ formatCreateTime(row.createTime) || '-' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="136" align="center" fixed="right">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-tooltip content="查看详情" placement="top">
+                  <el-button link icon="View" class="row-action-btn row-action-view" @click="showDetail(row)" />
+                </el-tooltip>
+                <el-tooltip content="编辑资料" placement="top">
+                  <el-button
+                    v-hasPermi="['callcenter:customer:edit']"
+                    link
+                    type="primary"
+                    icon="Edit"
+                    class="row-action-btn row-action-edit"
+                    @click="openEditCustomer(row)"
+                  />
+                </el-tooltip>
+                <el-tooltip content="删除客户" placement="top">
+                  <el-button
+                    v-hasPermi="['callcenter:customer:delete']"
+                    link
+                    type="danger"
+                    icon="Delete"
+                    class="row-action-btn"
+                    @click="handleDeleteCustomer(row)"
+                  />
+                </el-tooltip>
+              </div>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <el-empty description="暂无客户，可调整筛选条件或新增客户" :image-size="72" />
           </template>
-        </el-table-column>
-        <el-table-column label="户号" min-width="128" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span>{{ customerAccountNo(row) || '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="156" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span>{{ formatCreateTime(row.createTime) || '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="116" align="center" fixed="right">
-          <template #default="{ row }">
-            <div class="row-actions">
-              <el-tooltip content="查看详情" placement="top">
-                <el-button link icon="View" class="row-action-btn row-action-view" @click="showDetail(row)" />
-              </el-tooltip>
-              <el-tooltip content="编辑资料" placement="top">
-                <el-button
-                  v-hasPermi="['callcenter:customer:edit']"
-                  link
-                  type="primary"
-                  icon="Edit"
-                  class="row-action-btn row-action-edit"
-                  @click="openEditCustomer(row)"
-                />
-              </el-tooltip>
-              <el-tooltip content="删除客户" placement="top">
-                <el-button
-                  v-hasPermi="['callcenter:customer:delete']"
-                  link
-                  type="danger"
-                  icon="Delete"
-                  class="row-action-btn"
-                  @click="handleDeleteCustomer(row)"
-                />
-              </el-tooltip>
-            </div>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无客户，可调整筛选条件或新增客户" :image-size="72" />
-        </template>
-      </el-table>
+        </el-table>
+      </div>
 
-    <pagination
-      v-show="total > 0"
-      v-model:page="query.pageNum"
-      v-model:limit="query.pageSize"
-      :total="total"
-      :auto-scroll="false"
-      @pagination="load"
-    />
+      <pagination
+        v-show="total > 0"
+        v-model:page="query.pageNum"
+        v-model:limit="query.pageSize"
+        :total="total"
+        :auto-scroll="false"
+        @pagination="load"
+      />
+    </el-card>
 
     <DynamicBusinessFormDialog v-model="createVisible" business-type="CUSTOMER" :phone-number="customerDialogPhone" @saved="handleCreated" />
 
@@ -612,6 +635,18 @@ const customerAccountNo = (row: CustomerVO) => {
   return '';
 };
 
+const nameInitial = (row: CustomerVO) => {
+  const name = String(row.customerName || '').trim();
+  return name ? name.slice(0, 1) : '客';
+};
+
+const nameTone = (row: CustomerVO) => {
+  const seed = String(row.id || row.customerName || row.primaryPhone || '0');
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  return String((hash % 5) + 1);
+};
+
 const customerPhones = (row: CustomerVO): CustomerPhoneVO[] => {
   if (row.phones?.length) {
     return row.phones;
@@ -1032,8 +1067,160 @@ onBeforeUnmount(stopImportPolling);
 </script>
 
 <style scoped>
+.customer-list-page {
+  --customer-ink: #303133;
+  --customer-muted: #909399;
+  --customer-line: #ebeef5;
+  --customer-soft: #fafafa;
+  --customer-panel: #ffffff;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: calc(100vh - 84px);
+  padding: 16px 18px 18px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.customer-panel {
+  margin-bottom: 0;
+  border: 1px solid var(--customer-line);
+  border-radius: 6px;
+  background: var(--customer-panel);
+  box-shadow: none;
+}
+
+.customer-panel :deep(.el-card__body) {
+  padding: 14px 16px;
+}
+
+.customer-panel--filter {
+  flex-shrink: 0;
+}
+
+.customer-panel--filter :deep(.el-card__body) {
+  padding: 12px 16px 6px;
+}
+
+.customer-panel--list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.customer-panel--list :deep(.el-card__body) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  padding-bottom: 8px;
+  overflow: hidden;
+}
+
+.customer-filter :deep(.el-form-item) {
+  margin-bottom: 10px;
+}
+
+.filter-input {
+  width: 160px;
+}
+
+.filter-input--phone {
+  width: 180px;
+}
+
+.table-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.table-toolbar__title {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  color: var(--customer-ink);
+}
+
+.table-toolbar__badge {
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: #909399;
+}
+
+.table-toolbar__title strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.table-toolbar__count,
+.table-toolbar__selected {
+  color: var(--customer-muted);
+  font-size: 12px;
+}
+
+.table-toolbar__selected {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning-dark-2);
+}
+
+.table-toolbar__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.table-wrap {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.customer-table {
+  width: 100%;
+}
+
 .customer-list-page .customer-table :deep(.customer-name-column .cell) {
   padding-left: 4px;
+}
+
+.table-wrap :deep(.el-table) {
+  --el-table-border-color: #ebeef5;
+  --el-table-header-bg-color: #fafafa;
+  --el-table-row-hover-bg-color: #f5f7fa;
+  --el-table-bg-color: #fff;
+  --el-table-tr-bg-color: #fff;
+  height: 100%;
+}
+
+.table-wrap :deep(.el-table th.el-table__cell) {
+  color: #606266;
+  font-weight: 600;
+  background: #fafafa;
+}
+
+.table-wrap :deep(.el-table .el-table__cell) {
+  padding: 10px 0;
+  color: var(--customer-ink);
+}
+
+.table-wrap :deep(.el-table__row:hover > td.el-table__cell) {
+  background: #f5f7fa !important;
 }
 
 .name-link.el-button.is-link {
@@ -1041,10 +1228,15 @@ onBeforeUnmount(stopImportPolling);
   max-width: 100%;
   padding: 0;
   overflow: hidden;
-  font-weight: 400;
+  color: #303133;
+  font-weight: 500;
   text-overflow: ellipsis;
   vertical-align: middle;
   white-space: nowrap;
+}
+
+.name-link.el-button.is-link:hover {
+  color: var(--el-color-primary);
 }
 
 .phone-cell {
@@ -1059,11 +1251,11 @@ onBeforeUnmount(stopImportPolling);
   align-items: center;
   max-width: 100%;
   padding: 0;
-  gap: 4px;
+  gap: 5px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 0;
   background: transparent;
-  color: var(--el-text-color-regular);
+  color: #606266;
   font: inherit;
   cursor: pointer;
 }
@@ -1076,19 +1268,24 @@ onBeforeUnmount(stopImportPolling);
 
 .phone-link .el-icon {
   flex: none;
-  color: var(--el-color-primary);
+  color: #909399;
   font-size: 14px;
 }
 
-.phone-link:hover {
+.phone-link:hover,
+.phone-link:hover .el-icon {
   color: var(--el-color-primary);
 }
 
 .phone-extra {
   flex: none;
-  color: var(--el-color-primary);
+  color: #909399;
   font-size: 12px;
   cursor: pointer;
+}
+
+.phone-extra:hover {
+  color: var(--el-color-primary);
 }
 
 .phone-disabled {
@@ -1096,8 +1293,32 @@ onBeforeUnmount(stopImportPolling);
   text-decoration: line-through;
 }
 
+.account-chip {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  color: #606266;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.time-cell {
+  color: #909399;
+  font-variant-numeric: tabular-nums;
+}
+
 .text-muted {
   color: var(--el-text-color-placeholder);
+}
+
+.customer-panel--list :deep(.pagination-container) {
+  flex-shrink: 0;
+  margin-top: 8px;
+  padding: 4px 0 0;
 }
 
 .assign-cell {

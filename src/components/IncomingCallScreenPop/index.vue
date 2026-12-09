@@ -668,7 +668,13 @@ const regionOptions = computed(() => {
 const collectNodes = reactive<Record<string, string>>({});
 const bizTopicOptions = computed(() => bizCategoryTopicMap[intake.bizCategory as keyof typeof bizCategoryTopicMap] || []);
 const collectSchema = computed(() => getCollectSchema(intake.bizCategory, intake.bizTopic));
-const missingCollectLabels = computed(() => missingCollectFields(intake.bizCategory, intake.bizTopic, collectNodes));
+/** 主表单已有：问题描述/联系人/电话/地址，采集区不再重复渲染 */
+const isMainFormCollectField = (label: string) =>
+  /^(问题描述|来电原因|联系人|联系方式|联系电话)$/.test(label) || /^地址$/.test(label);
+const visibleCollectFields = computed(() => collectSchema.value.fields.filter((label) => !isMainFormCollectField(label)));
+const missingCollectLabels = computed(() =>
+  missingCollectFields(intake.bizCategory, intake.bizTopic, collectNodes, intake.callReason)
+);
 const syncCollectNodeKeys = () => {
   const next = new Set(collectSchema.value.fields);
   Object.keys(collectNodes).forEach((key) => {
@@ -682,6 +688,10 @@ const syncCollectNodeKeys = () => {
     if (/联系方式|联系电话/.test(label) && phone.value) collectNodes[label] = phone.value;
     if (/^地址/.test(label) && intake.address) collectNodes[label] = intake.address;
     if (/问题描述|来电原因/.test(label) && intake.callReason) collectNodes[label] = intake.callReason;
+    // 窗口业务等主题必采「办理内容/咨询内容」时，有问题描述则自动带入，避免无表单项却拦办结
+    if (/^(办理内容|咨询内容|查询内容)$/.test(label) && !String(collectNodes[label] || '').trim() && intake.callReason) {
+      collectNodes[label] = intake.callReason;
+    }
   });
 };
 const displayAccountNo = computed(() => linkedAccountNo.value || handoff.value?.accountNo || '');
@@ -1228,6 +1238,125 @@ const onHistoryTabChange = (name: string | number) => {
   }
 };
 
+/** 把受理区取值映射到当前工单模板 fieldCode，仅保留模板内字段 */
+const buildTicketTemplateFormData = (values: {
+  accountNo?: string;
+  contactName?: string;
+  contactPhone?: string;
+  callSource?: string;
+  bizCategory?: string;
+  bizTopic?: string;
+  district?: string;
+  address?: string;
+  communityName?: string;
+  issueDescription?: string;
+}) => {
+  const template = selectedTicketTemplate.value;
+  const data: Record<string, any> = {};
+  const fields = (template?.fields || []).filter((f) => f.enabled !== false);
+  const byName = new Map(fields.map((f) => [String(f.fieldName || '').trim(), f]));
+  const byCode = new Map(fields.map((f) => [f.fieldCode, f]));
+  const callSourceLabel: Record<string, string> = {
+    USER: '用户来电',
+    GOV_12345: '12345转办',
+    MEDIA: '媒体来电',
+    DEPT: '部门反馈'
+  };
+  // 模板字段选项在前端是 label/value；兼容后端 optionLabel/optionValue
+  const optLabel = (o: any) => String(o?.label ?? o?.optionLabel ?? '').trim();
+  const optValue = (o: any) => String(o?.value ?? o?.optionValue ?? '').trim();
+  const categoryFallback: Record<string, string> = {
+    业务咨询: 'consult',
+    业务投诉: 'complaint',
+    业务报修: 'repair',
+    信息反馈: 'feedback'
+  };
+  const topicFallback: Record<string, string> = {
+    供水政策法规咨询: 'waterSupplyPolicyRegulationConsultation',
+    停水信息查询: 'waterOutageInfoConsultation',
+    停水信息咨询: 'waterOutageInfoConsultation',
+    号码查询: 'numberInquiry',
+    窗口业务咨询: 'serviceCounterConsultation',
+    缴费信息查询: 'paymentInfoInquiry',
+    水质咨询: 'waterQualityConsultation',
+    其他咨询: 'otherConsultation'
+  };
+  const districtFallback: Record<string, string> = {
+    城东区: 'eastDistrict',
+    东区: 'eastDistrict',
+    城西区: 'westDistrict',
+    西区: 'westDistrict',
+    城北区: 'northDistrict',
+    北区: 'northDistrict',
+    城南新区: 'southNewDistrict',
+    海湖新区: 'haihuNewDistrict',
+    经开区: 'economicDevelopmentZone',
+    生物园区: 'biotechPark',
+    多巴: 'duoba',
+    其他: 'other'
+  };
+  const resolveSelectValue = (field: (typeof fields)[number], text: string) => {
+    const raw = String(text || '').trim();
+    if (!raw) return undefined;
+    const name = String(field.fieldName || '');
+    const opts = field.options || [];
+    if (opts.length) {
+      const exact = opts.find((o) => optValue(o) === raw || optLabel(o) === raw);
+      if (exact) return optValue(exact);
+      const compact = raw.replace(/^城/, '');
+      const fuzzy = opts.find((o) => {
+        const label = optLabel(o);
+        return (label && raw.includes(label)) || (label && label.includes(compact));
+      });
+      if (fuzzy) return optValue(fuzzy);
+    }
+    if (name === '工单类别' || name === '工单类型') return categoryFallback[raw];
+    if (name === '工单主题' || name === '业务主题') return topicFallback[raw];
+    if (name === '所属区域') return districtFallback[raw];
+    return opts.length ? undefined : raw;
+  };
+  // 先带上模板已有合法值
+  for (const field of fields) {
+    const existing = ticketFormData[field.fieldCode];
+    if (existing === undefined || existing === null || String(existing).trim() === '') continue;
+    if (['SELECT', 'RADIO', 'CHECKBOX', 'MULTI_SELECT'].includes(String(field.fieldType || ''))) {
+      const resolved = resolveSelectValue(field, String(existing));
+      if (resolved != null) data[field.fieldCode] = resolved;
+    } else {
+      data[field.fieldCode] = existing;
+    }
+  }
+  const put = (names: string[], value?: string) => {
+    let text = String(value || '').trim();
+    if (!text) return;
+    if (names.includes('callSource') || names.includes('工单来源')) {
+      text = callSourceLabel[text] || text;
+    }
+    for (const name of names) {
+      const field = byName.get(name) || byCode.get(name);
+      if (!field) continue;
+      if (['SELECT', 'RADIO'].includes(String(field.fieldType || ''))) {
+        const resolved = resolveSelectValue(field, text);
+        if (resolved != null) data[field.fieldCode] = resolved;
+      } else {
+        data[field.fieldCode] = text;
+      }
+      return;
+    }
+  };
+  put(['户号', 'accountNo'], values.accountNo);
+  put(['联系人', 'contactName'], values.contactName);
+  put(['联系电话', '联系方式', 'callerNumber', 'contactPhone'], values.contactPhone);
+  put(['工单来源', 'callSource'], values.callSource);
+  put(['工单类别', '工单类型', 'bizCategory'], values.bizCategory);
+  put(['工单主题', '业务主题', 'bizTopic'], values.bizTopic);
+  put(['所属区域', 'district', 'region'], values.district);
+  put(['联系地址', '地址', 'address'], values.address);
+  put(['小区名称', 'communityName'], values.communityName);
+  put(['问题描述', '来电原因', 'issueDescription', 'callReason'], values.issueDescription);
+  return data;
+};
+
 const populateFormData = (target: Record<string, any>, template?: FormTemplate, source?: Record<string, unknown>) => {
   Object.keys(target).forEach((key) => delete target[key]);
   template?.fields.forEach((field) => {
@@ -1518,27 +1647,46 @@ const generateTicketDraft = async () => {
 };
 
 const submitWorkOrder = async (kind: TicketKindAction) => {
+  const accountNoForCreate = String(
+    linkedAccountNo.value ||
+      waterPanelRef.value?.getAccountNo?.() ||
+      ticketFormData['accountNo'] ||
+      ticketFormData['户号'] ||
+      ''
+  ).trim();
+  // 主表单必填：户号、工单来源、所属区域、工单类型、业务主题、问题描述
+  if (!accountNoForCreate) {
+    ElMessage.warning('请填写户号');
+    ticketSectionExpanded.value = true;
+    return;
+  }
+  if (!String(intake.callSource || '').trim()) {
+    ElMessage.warning('请选择工单来源');
+    ticketSectionExpanded.value = true;
+    return;
+  }
+  if (!String(intake.region || '').trim()) {
+    ElMessage.warning('请选择所属区域');
+    ticketSectionExpanded.value = true;
+    return;
+  }
   if (!intake.callReason.trim()) {
     ElMessage.warning('请填写问题描述');
     ticketSectionExpanded.value = true;
     return;
   }
   if (!intake.bizCategory.trim()) {
-    ElMessage.warning('请选择一级类型');
+    ElMessage.warning('请选择工单类型');
     ticketSectionExpanded.value = true;
     return;
   }
   if (!intake.bizTopic.trim()) {
-    ElMessage.warning('请选择二级主题');
+    ElMessage.warning('请选择业务主题');
     ticketSectionExpanded.value = true;
     return;
   }
+  // 必采清单暂屏蔽：不校验、不展示，仅主表单必填
   syncCollectNodeKeys();
-  if (missingCollectLabels.value.length) {
-    ElMessage.warning(`请补齐必采项：${missingCollectLabels.value.slice(0, 4).join('、')}${missingCollectLabels.value.length > 4 ? '…' : ''}`);
-    ticketSectionExpanded.value = true;
-    return;
-  }
   if (kind === 'formal' && linkedOutage.value?.hasOutage && (intake.bizTopic.includes('无水') || intake.bizTopic.includes('水压'))) {
     try {
       await ElMessageBox.confirm(
@@ -1562,24 +1710,6 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
     ElMessage.warning('请选择紧急程度');
     return;
   }
-  const accountNoForCreate = String(linkedAccountNo.value || ticketFormData['accountNo'] || ticketFormData['户号'] || '').trim();
-  if (
-    kind === 'formal' &&
-    !accountNoForCreate &&
-    (intake.bizCategory === '业务报修' || intake.bizCategory === '业务投诉') &&
-    !/路面|绿化|人行道|过河管|井盖|给水井|管道故障|表井/.test(intake.bizTopic)
-  ) {
-    try {
-      await ElMessageBox.confirm(
-        '当前未填写户号。户内报修/投诉建议先认户；若确为无户号现场事项可继续。是否继续创建？',
-        '户号未填',
-        { type: 'warning', confirmButtonText: '继续创建', cancelButtonText: '去填户号' }
-      );
-    } catch {
-      ticketSectionExpanded.value = true;
-      return;
-    }
-  }
   if (kind === 'formal') {
     ensureDispatchAt();
     if (!ticketDispatchAt.value) {
@@ -1602,7 +1732,8 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
   savingTicket.value = true;
   try {
     const savedCustomer = await ensureCustomerSaved();
-    const accountNo = linkedAccountNo.value || waterPanelRef.value?.getAccountNo?.() || handoff.value?.accountNo || '';
+    const accountNo = accountNoForCreate || handoff.value?.accountNo || '';
+    if (accountNo) linkedAccountNo.value = accountNo;
     const issueDescription =
       intake.callReason ||
       String(
@@ -1613,6 +1744,19 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
           ''
       );
     const visitMode = kind === 'simple' && simpleAutoCallbackEnabled.value ? 'AI' : 'NONE';
+    // 只提交模板字段编码，避免「表单提交包含未知字段」
+    const formData = buildTicketTemplateFormData({
+      accountNo,
+      contactName: customerName.value,
+      contactPhone: phone.value,
+      callSource: intake.callSource,
+      bizCategory: intake.bizCategory,
+      bizTopic: intake.bizTopic,
+      district: intake.region || linkedProfile.value?.region,
+      address: intake.address || linkedProfile.value?.address,
+      communityName: intake.communityName,
+      issueDescription
+    });
     const created = await createTicket({
       customerId: savedCustomer?.id,
       callerNumber: phone.value,
@@ -1631,29 +1775,7 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
       callSource: intake.callSource || undefined,
       sourceRefNo: intake.sourceRefNo || undefined,
       callReason: intake.callReason || undefined,
-      formData: {
-        ...ticketFormData,
-        accountNo: accountNo || ticketFormData.accountNo,
-        address: intake.address || linkedProfile.value?.address || ticketFormData.address,
-        communityName: intake.communityName || undefined,
-        小区名称: intake.communityName || undefined,
-        contactName: customerName.value || undefined,
-        suggestedDeptCode: suggestedDeptCode.value,
-        suggestedDeptName: suggestedDeptName.value,
-        ticketKind: kind,
-        visitMode,
-        bizCategory: intake.bizCategory,
-        bizTopic: intake.bizTopic,
-        callSource: intake.callSource,
-        sourceRefNo: intake.sourceRefNo,
-        callReason: intake.callReason,
-        issueDescription,
-        district: intake.region || linkedProfile.value?.region,
-        outageHit: linkedOutage.value?.hasOutage === true,
-        dispatchAt: kind === 'formal' ? ticketDispatchAt.value : undefined,
-        发单时间: kind === 'formal' ? ticketDispatchAt.value : undefined,
-        collectNodes: { ...collectNodes }
-      }
+      formData
     });
     const ticketId = created.data;
     if (kind === 'simple' && ticketId) {
@@ -1661,7 +1783,7 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
       if (visitMode === 'AI') {
         try {
           await armSimpleTicketCallback(ticketId);
-          ElMessage.success('简易工单已办结，已进入智能体自动回访');
+          ElMessage.success('简易工单已办结，已入队智能体自动回访');
         } catch (error: any) {
           ElMessage.warning(`简易工单已办结，但自动回访未入队：${error?.message || '请检查智能体外呼任务配置'}`);
         }
@@ -1949,6 +2071,15 @@ const handleClosed = () => emit('closed');
   display: flex;
   align-items: center;
   margin: 2px 0 8px;
+}
+.collect-tip {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  color: #606266;
+  font-size: 12px;
+  line-height: 1.45;
+  background: #f4f4f5;
+  border-radius: 6px;
 }
 .ticket-body {
   flex: 1;

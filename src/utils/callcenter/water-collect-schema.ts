@@ -259,16 +259,25 @@ export function getCollectSchema(level1?: string, level2?: string): WaterCollect
   return group[level2 || ''] || { tip: '', fields: ['问题描述', '联系人', '联系方式'] };
 }
 
-/** 校验必采节点；values 为 label->value；未填返回缺失字段列表 */
+/** 与主表单「问题描述」等价的短文本采集项，有问题描述即视为已采 */
+const CONTENT_ALIASES = /^(办理内容|咨询内容|查询内容|问题描述|来电原因)$/;
+
+/** 校验必采节点；values 为 label->value；可传 problemDesc 用问题描述兜底 */
 export function missingCollectFields(
   level1: string | undefined,
   level2: string | undefined,
-  values: Record<string, string | undefined | null> = {}
+  values: Record<string, string | undefined | null> = {},
+  problemDesc?: string
 ): string[] {
   const schema = getCollectSchema(level1, level2);
+  const desc = String(problemDesc || values['问题描述'] || values['来电原因'] || '').trim();
   return schema.fields.filter((label) => {
     const v = values[label];
-    return v == null || String(v).trim() === '' || String(v).trim() === '待采集';
+    const filled = v != null && String(v).trim() !== '' && String(v).trim() !== '待采集';
+    if (filled) return false;
+    // 主表单已填问题描述时，不再因「办理内容」等文案项拦办结
+    if (CONTENT_ALIASES.test(label) && desc) return false;
+    return true;
   });
 }
 

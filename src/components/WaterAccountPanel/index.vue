@@ -21,10 +21,10 @@
 
     <el-form :label-position="compact ? 'left' : 'top'" :label-width="compact ? '48px' : undefined" class="bind-form" @submit.prevent>
       <div class="bind-row" :class="{ compact }">
-        <el-form-item label="户号" class="account-item" :class="{ 'need-fill': compact && !profile }">
+        <el-form-item label="户号" required class="account-item" :class="{ 'need-fill': compact && !profile && !accountNoInput }">
           <el-input
             v-model="accountNoInput"
-            :placeholder="profile ? '已关联，可改号重绑' : '无户号时手填补录'"
+            :placeholder="profile ? '已关联，可改号重绑' : '请填写户号'"
             clearable
             @keyup.enter="bindAccount"
           />
@@ -146,10 +146,18 @@ getWaterRuntimeMode()
     modeLabel.value = '正式对接';
   });
 
+const isCustomerApiNoise = (msg?: string) =>
+  /customer api failed|ConnectException|Connection refused|timed out/i.test(String(msg || ''));
+
 const loadByAccount = async (accountNo: string) => {
   loading.value = true;
   try {
-    profile.value = await getWaterAccountProfile(accountNo);
+    try {
+      profile.value = await getWaterAccountProfile(accountNo);
+    } catch {
+      // 营收不可用：仍记下户号，允许继续手填
+      profile.value = undefined;
+    }
     accountNoInput.value = accountNo;
     const [billingRes, outageRes] = await Promise.allSettled([getWaterBilling(accountNo), getWaterOutage(accountNo)]);
     billing.value = billingRes.status === 'fulfilled' ? billingRes.value : undefined;
@@ -177,7 +185,9 @@ const lookupByPhone = async () => {
     await loadByAccount(result.accountNo);
     ElMessage.success(`已关联户号 ${result.accountNo}`);
   } catch (error: any) {
-    ElMessage.error(error?.message || '认户失败');
+    if (!isCustomerApiNoise(error?.message)) {
+      ElMessage.error(error?.message || '认户失败');
+    }
   } finally {
     lookingUp.value = false;
   }
@@ -192,9 +202,11 @@ const bindAccount = async () => {
   binding.value = true;
   try {
     await loadByAccount(accountNo);
-    ElMessage.success('户号信息已加载');
+    ElMessage.success(profile.value ? '户号信息已加载' : `已记下户号 ${accountNo}（营收暂不可用，可继续手填）`);
   } catch (error: any) {
-    ElMessage.error(error?.message || '查询失败');
+    if (!isCustomerApiNoise(error?.message)) {
+      ElMessage.error(error?.message || '查询失败');
+    }
   } finally {
     binding.value = false;
   }
@@ -205,14 +217,8 @@ const refreshAll = async () => {
   else await lookupByPhone();
 };
 
-watch(
-  () => props.phone,
-  async (phone) => {
-    if (!phone) return;
-    await lookupByPhone();
-  },
-  { immediate: true }
-);
+// 不在打开页/改电话时自动打营收接口：手填表单不打扰。
+// 需要查户时点「关联 / 来电认户 / 刷新」。
 
 const bindByAccount = async (accountNo: string) => {
   accountNoInput.value = (accountNo || '').trim();

@@ -170,6 +170,10 @@ service.interceptors.response.use(
     }
   },
   (error: any) => {
+    const skipErrorNotify =
+      error?.config?.skipErrorNotify === true ||
+      error?.config?.headers?.skipErrorNotify === true ||
+      error?.config?.headers?.skipErrorNotify === 'true';
     let message = userFacingMessage(error.message || '请求失败，请稍后重试');
     if (message == 'Network Error') {
       message = '服务启动异常，请检查前端或后台服务是否正常启动，启动后重新尝试';
@@ -178,7 +182,9 @@ service.interceptors.response.use(
     } else if (message.includes('Request failed with status code')) {
       message = '系统接口' + message.substr(message.length - 3) + '异常';
     }
-    ElMessage({ message: message, type: 'error', duration: 5 * 1000 });
+    if (!skipErrorNotify) {
+      ElMessage({ message: message, type: 'error', duration: 5 * 1000 });
+    }
     if (error && typeof error === 'object') error.message = message;
     return Promise.reject(error);
   }

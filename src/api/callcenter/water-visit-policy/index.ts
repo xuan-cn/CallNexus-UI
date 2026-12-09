@@ -24,6 +24,10 @@ export interface WaterVisitPolicy {
   judgeFieldOptions?: Array<{ value: string; label: string }>;
   simpleDefaultCallback: boolean;
   requireVisitBeforeClose: boolean;
+  /** 正式单可走智能体回访的紧急程度编码（多选） */
+  formalUrgencyCodes?: string[];
+  /** 可选紧急程度 */
+  formalUrgencyOptions?: Array<{ value: string; label: string; color?: string }>;
   /** 字典 water_visit_sample_condition */
   sampleConditions?: string[];
 }

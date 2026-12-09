@@ -31,7 +31,7 @@ const unwrap = <T>(res: any): T => (res?.data !== undefined ? res.data : res) as
 
 export async function getWaterRuntimeMode(): Promise<'MOCK' | 'REAL'> {
   try {
-    const res = await request({ url: `${BASE}/runtime`, method: 'get' });
+    const res = await request({ url: `${BASE}/runtime`, method: 'get', skipErrorNotify: true } as any);
     const data = unwrap<{ mode?: string }>(res);
     return data?.mode === 'MOCK' ? 'MOCK' : 'REAL';
   } catch {
@@ -101,8 +101,9 @@ export async function getWaterCallHandoff(businessCallId: string, phone?: string
   const res = await request({
     url: `${BASE}/calls/${encodeURIComponent(businessCallId)}/handoff`,
     method: 'get',
-    params: phone ? { phone } : undefined
-  });
+    params: phone ? { phone } : undefined,
+    skipErrorNotify: true
+  } as any);
   return unwrap<WaterCallHandoffContext>(res);
 }
 
@@ -118,8 +119,9 @@ export async function lookupAccountByPhone(
   const res = await request({
     url: `${BASE}/account-by-phone`,
     method: 'get',
-    params: { phone, sourceCallId: opts?.sourceCallId, district: opts?.district }
-  });
+    params: { phone, sourceCallId: opts?.sourceCallId, district: opts?.district },
+    skipErrorNotify: true
+  } as any);
   return unwrap(res);
 }
 
@@ -130,8 +132,9 @@ export async function getWaterAccountProfile(
   const res = await request({
     url: `${BASE}/account-profile`,
     method: 'get',
-    params: { accountNo, ...opts }
-  });
+    params: { accountNo, ...opts },
+    skipErrorNotify: true
+  } as any);
   return unwrap(res);
 }
 
@@ -180,8 +183,9 @@ export async function getWaterBilling(
   const res = await request({
     url: `${BASE}/billing`,
     method: 'get',
-    params: { accountNo, channel, ...opts }
-  });
+    params: { accountNo, channel, ...opts },
+    skipErrorNotify: true
+  } as any);
   return unwrap(res);
 }
 
@@ -192,13 +196,18 @@ export async function getWaterOutage(
   const res = await request({
     url: `${BASE}/outage`,
     method: 'get',
-    params: { accountNo, ...opts }
-  });
+    params: { accountNo, ...opts },
+    skipErrorNotify: true
+  } as any);
   return unwrap(res);
 }
 
 export async function listWaterDepartments(): Promise<WaterDepartmentNode[]> {
-  const res = await request({ url: `${BASE}/departments`, method: 'get' });
+  const res = await request({
+    url: `${BASE}/departments`,
+    method: 'get',
+    skipErrorNotify: true
+  } as any);
   return unwrap(res);
 }
 
@@ -213,8 +222,9 @@ export async function suggestWaterDepartmentRemote(
       url: `${BASE}/departments/suggest`,
       method: 'post',
       data: payload,
-      headers: { repeatSubmit: false }
-    });
+      headers: { repeatSubmit: false },
+      skipErrorNotify: true
+    } as any);
     const data = unwrap<WaterDepartmentSuggestResult>(res);
     if (data?.deptCode && data?.deptName) {
       return {
@@ -244,8 +254,10 @@ export async function queryWaterTicketStatus(ticketNo: string, externalTicketNo?
   const res = await request({
     url: `${BASE}/tickets/status`,
     method: 'get',
-    params: { ticketNo, externalTicketNo }
-  });
+    params: { ticketNo, externalTicketNo },
+    // 远端未配/占位地址时后端会回退本地；失败也不要全局弹错打断处理页
+    skipErrorNotify: true
+  } as any);
   return unwrap(res);
 }
 

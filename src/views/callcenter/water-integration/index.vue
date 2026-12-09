@@ -1,91 +1,94 @@
 <template>
   <div v-loading="loading" class="app-container water-page">
     <div class="water-shell">
-      <!-- 顶栏 -->
-      <header class="water-top">
-        <div class="water-top__copy">
-          <h3>供水对接配置</h3>
-          <p>多平台鉴权与接口绑定 · 一接口仅能被一个平台占用</p>
-        </div>
-        <div class="water-top__actions">
-          <el-button @click="reload">刷新</el-button>
-          <el-button @click="resetConfig">恢复默认</el-button>
-          <el-button type="primary" :loading="saving" @click="save">保存配置</el-button>
-        </div>
-      </header>
+      <div class="water-sticky">
+        <!-- 顶栏 -->
+        <header class="water-top">
+          <div class="water-top__copy">
+            <h3>供水对接配置</h3>
+            <p>多平台鉴权与接口绑定 · 一接口仅能被一个平台占用</p>
+          </div>
+          <div class="water-top__actions">
+            <el-button @click="reload">刷新</el-button>
+            <el-button @click="resetConfig">恢复默认</el-button>
+            <el-button type="primary" :loading="saving" @click="save">保存配置</el-button>
+          </div>
+        </header>
 
-      <!-- 全局条 -->
-      <div class="global-bar">
-        <div class="global-bar__stats">
-          <span class="stat" :class="form.mode === 'MOCK' ? 'is-warn' : 'is-ok'">
-            {{ form.mode === 'MOCK' ? '模拟' : '正式' }}
-          </span>
-          <span class="stat">{{ platformCount }} 平台</span>
-          <span class="stat">{{ boundEndpointCount }} / {{ form.endpoints.length }} 已绑</span>
-          <span v-if="form.updatedAt" class="stat is-muted">{{ form.updatedAt }}</span>
-        </div>
-        <div class="global-bar__fields">
-          <div class="g-field">
-            <label>运行模式</label>
-            <el-radio-group v-model="form.mode" size="small">
-              <el-radio-button value="MOCK">模拟</el-radio-button>
-              <el-radio-button value="REAL">正式</el-radio-button>
-            </el-radio-group>
-          </div>
-          <div class="g-field">
-            <label>默认超时</label>
-            <el-input-number
-              v-model="form.timeoutMs"
-              :min="1000"
-              :max="60000"
-              :step="500"
-              controls-position="right"
-              size="small"
-            />
-            <span class="g-unit">ms</span>
-          </div>
-          <div class="g-field g-field--wide">
-            <label>回调验签</label>
-            <el-input
-              v-model="form.callbackSecret"
-              type="password"
-              show-password
-              size="small"
-              placeholder="客户回调平台时校验"
-              autocomplete="new-password"
-              clearable
-            />
-          </div>
-        </div>
-      </div>
-
-      <!-- 平台切换 -->
-      <div class="platform-switch">
-        <div class="platform-tabs" role="tablist">
-          <button
-            v-for="platform in form.platforms"
-            :key="platform.code"
-            type="button"
-            role="tab"
-            class="platform-tab"
-            :class="{
-              active: platform.code === activePlatformCode,
-              off: !platform.enabled
-            }"
-            @click="activePlatformCode = platform.code"
-          >
-            <span class="platform-tab__name">{{ platform.name || platform.code }}</span>
-            <span class="platform-tab__meta">
-              <i :class="platform.enabled ? 'on' : 'off'" />
-              {{ boundCount(platform.code) }} 接口
+        <!-- 全局条 -->
+        <div class="global-bar">
+          <div class="global-bar__stats">
+            <span class="stat" :class="form.mode === 'MOCK' ? 'is-warn' : 'is-ok'">
+              {{ form.mode === 'MOCK' ? '模拟' : '正式' }}
             </span>
-          </button>
-          <button type="button" class="platform-tab platform-tab--add" @click="addPlatform">
-            + 添加平台
-          </button>
+            <span class="stat">{{ platformCount }} 平台</span>
+            <span class="stat">{{ boundEndpointCount }} / {{ form.endpoints.length }} 已绑</span>
+            <span v-if="form.updatedAt" class="stat is-muted">{{ form.updatedAt }}</span>
+          </div>
+          <div class="global-bar__fields">
+            <div class="g-field">
+              <label>运行模式</label>
+              <el-radio-group v-model="form.mode" size="small">
+                <el-radio-button value="MOCK">模拟</el-radio-button>
+                <el-radio-button value="REAL">正式</el-radio-button>
+              </el-radio-group>
+            </div>
+            <div class="g-field">
+              <label>默认超时</label>
+              <el-input-number
+                v-model="form.timeoutMs"
+                :min="1000"
+                :max="60000"
+                :step="500"
+                controls-position="right"
+                size="small"
+              />
+              <span class="g-unit">ms</span>
+            </div>
+            <div class="g-field g-field--wide">
+              <label>回调验签</label>
+              <el-input
+                v-model="form.callbackSecret"
+                type="password"
+                show-password
+                size="small"
+                placeholder="客户回调平台时校验"
+                autocomplete="new-password"
+                clearable
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- 平台切换 -->
+        <div class="platform-switch">
+          <div class="platform-tabs" role="tablist">
+            <button
+              v-for="platform in form.platforms"
+              :key="platform.code"
+              type="button"
+              role="tab"
+              class="platform-tab"
+              :class="{
+                active: platform.code === activePlatformCode,
+                off: !platform.enabled
+              }"
+              @click="activePlatformCode = platform.code"
+            >
+              <span class="platform-tab__name">{{ platform.name || platform.code }}</span>
+              <span class="platform-tab__meta">
+                <i :class="platform.enabled ? 'on' : 'off'" />
+                {{ boundCount(platform.code) }} 接口
+              </span>
+            </button>
+            <button type="button" class="platform-tab platform-tab--add" @click="addPlatform">
+              + 添加平台
+            </button>
+          </div>
         </div>
       </div>
 
+      <div class="water-scroll">
       <!-- 当前平台详情 -->
       <template v-if="currentPlatform">
         <section class="work-panel">
@@ -342,6 +345,7 @@
           <div class="probe-label">返回结果</div>
           <pre>{{ formatSample(lastProbe.sample) }}</pre>
         </div>
+      </div>
       </div>
     </div>
 
@@ -863,13 +867,38 @@ const formatSample = (sample: unknown) => JSON.stringify(sample, null, 2);
   --soft: #f5f7fa;
   --brand: var(--el-color-primary);
   --brand-soft: var(--el-color-primary-light-9);
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 84px);
+  min-height: 0;
+  overflow: hidden;
 }
 
 .water-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 18px 20px 20px;
+  padding: 18px 20px 12px;
+  overflow: hidden;
+}
+
+.water-sticky {
+  flex-shrink: 0;
+  padding-bottom: 4px;
+  background: #fff;
+  z-index: 2;
+}
+
+.water-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 4px;
+  padding-bottom: 8px;
 }
 
 .water-top {
@@ -984,7 +1013,7 @@ const formatSample = (sample: unknown) => JSON.stringify(sample, null, 2);
 }
 
 .platform-switch {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .platform-tabs {

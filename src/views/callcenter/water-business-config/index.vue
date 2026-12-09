@@ -103,6 +103,32 @@
                     />
                   </el-select>
                 </div>
+
+                <div class="field-block field-block--wide">
+                  <label>可走智能体回访的紧急程度</label>
+                  <el-select
+                    v-model="policy.formalUrgencyCodes"
+                    class="w-full"
+                    multiple
+                    collapse-tags
+                    collapse-tags-tooltip
+                    :disabled="!policy.aiEnabled"
+                    placeholder="多选：勾选的紧急程度才可进智能体回访"
+                  >
+                    <el-option
+                      v-for="item in formalUrgencyOptions"
+                      :key="item.value"
+                      :label="item.label"
+                      :value="item.value"
+                    >
+                      <span class="urgency-opt">
+                        <i class="urgency-dot" :style="{ background: item.color || '#909399' }" />
+                        {{ item.label }}
+                      </span>
+                    </el-option>
+                  </el-select>
+                  <p class="field-hint">未勾选的紧急程度（如非常紧急/12345）一律人工，不进 AI；选项来自紧急程度配置，可动态增减</p>
+                </div>
               </div>
             </div>
 
@@ -204,14 +230,14 @@
             <span class="lane-mark">共用</span>
             <div>
               <h4>正式 / 简易共用外呼任务</h4>
-              <p>只选一个任务：正式智能体回访、简易办结自动回访都走它</p>
+              <p>任务共用；正式是否进智能体由上方「紧急程度多选」决定，不是写死全部正式单</p>
             </div>
           </div>
 
           <div class="panel panel--shared">
             <div class="shared-hero">
               <div class="shared-flow">
-                <span class="shared-chip">正式 · 智能体</span>
+                <span class="shared-chip">正式 · 勾选紧急程度</span>
                 <span class="shared-join">+</span>
                 <span class="shared-chip">简易 · 办结自动</span>
                 <span class="shared-join">→</span>
@@ -340,6 +366,11 @@ const fallbackJudgeOptions = [
   { value: 'remark', label: '备注' }
 ];
 const judgeFieldOptions = ref([...fallbackJudgeOptions]);
+const fallbackFormalUrgencyOptions = [
+  { value: 'URGENT', label: '紧急', color: '#E6A23C' },
+  { value: 'CRITICAL', label: '非常紧急', color: '#F56C6C' }
+];
+const formalUrgencyOptions = ref([...fallbackFormalUrgencyOptions]);
 
 const normalizeTriggerStatus = (value?: string, legacyStage?: string) => {
   const raw = (value || '').trim();
@@ -363,6 +394,18 @@ const normalizeJudgeFields = (fields?: string[], legacy?: string) => {
   return next.length ? next : ['handleResult'];
 };
 
+const normalizeFormalUrgencyCodes = (codes?: string[]) => {
+  const allowed = new Set(formalUrgencyOptions.value.map((item) => item.value));
+  const next: string[] = [];
+  for (const item of codes || []) {
+    const value = String(item || '')
+      .trim()
+      .toUpperCase();
+    if (value && allowed.has(value) && !next.includes(value)) next.push(value);
+  }
+  return next.length ? next : ['URGENT'];
+};
+
 const defaultPolicy = (): WaterVisitPolicy => ({
   aiEnabled: true,
   aiAgentId: undefined,
@@ -373,6 +416,8 @@ const defaultPolicy = (): WaterVisitPolicy => ({
   judgeField: 'handleResult',
   judgeFields: ['handleResult'],
   judgeFieldOptions: [...fallbackJudgeOptions],
+  formalUrgencyCodes: ['URGENT'],
+  formalUrgencyOptions: [...fallbackFormalUrgencyOptions],
   simpleDefaultCallback: false,
   requireVisitBeforeClose: false,
   sampleConditions: [...sampleConditions.value]
@@ -411,6 +456,15 @@ const applyPolicy = (data?: WaterVisitPolicy) => {
       label: item.label
     }));
   }
+  if (next.formalUrgencyOptions?.length) {
+    formalUrgencyOptions.value = next.formalUrgencyOptions.map((item) => ({
+      value: String(item.value || '')
+        .trim()
+        .toUpperCase(),
+      label: item.label || item.value,
+      color: item.color
+    }));
+  }
   policy.aiEnabled = next.aiEnabled !== false;
   const agentId = next.aiAgentId;
   policy.aiAgentId =
@@ -429,6 +483,8 @@ const applyPolicy = (data?: WaterVisitPolicy) => {
   policy.judgeFieldOptions = [...judgeFieldOptions.value];
   policy.simpleDefaultCallback = next.simpleDefaultCallback === true;
   policy.requireVisitBeforeClose = next.requireVisitBeforeClose === true;
+  policy.formalUrgencyCodes = normalizeFormalUrgencyCodes(next.formalUrgencyCodes);
+  policy.formalUrgencyOptions = [...formalUrgencyOptions.value];
   policy.sampleConditions = [...sampleConditions.value];
 };
 
@@ -551,6 +607,11 @@ const saveVisitTab = async () => {
     ElMessage.warning('开启智能体回访时请选择判定用智能体');
     return;
   }
+  const formalCodes = normalizeFormalUrgencyCodes(policy.formalUrgencyCodes);
+  if (policy.aiEnabled && !formalCodes.length) {
+    ElMessage.warning('开启智能体回访时请至少选择一个正式单紧急程度');
+    return;
+  }
   saving.value = true;
   try {
     const payload: WaterVisitPolicy = {
@@ -563,6 +624,7 @@ const saveVisitTab = async () => {
       triggerStage: (policy.triggerStatus || '上报') === '办结' ? 'RESOLVED' : 'REPORT',
       judgeFields: normalizeJudgeFields(policy.judgeFields, policy.judgeField),
       judgeField: (policy.judgeFields && policy.judgeFields[0]) || 'handleResult',
+      formalUrgencyCodes: formalCodes,
       simpleDefaultCallback: policy.simpleDefaultCallback,
       requireVisitBeforeClose: policy.requireVisitBeforeClose
     };
@@ -1032,6 +1094,10 @@ onMounted(() => {
     margin-bottom: 0;
   }
 
+  &--wide {
+    grid-column: 1 / -1;
+  }
+
   label {
     display: block;
     margin-bottom: 8px;
@@ -1039,6 +1105,25 @@ onMounted(() => {
     font-size: 13px;
     font-weight: 700;
   }
+}
+
+.field-hint {
+  margin: 6px 0 0;
+  color: var(--muted, #909399);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.urgency-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.urgency-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
 }
 
 .cond-actions {

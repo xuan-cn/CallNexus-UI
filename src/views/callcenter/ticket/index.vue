@@ -352,6 +352,14 @@ const loadUrgencyLevels = async () => {
   const response = await listTicketUrgencyLevels();
   urgencyLevels.value = response.data || [];
 };
+/** 动态筛选用模板：多模板看下拉；单模板界面不展示，有动态条件时仍要带上 id */
+const resolveQueryTemplateId = (dynamicFilters: ReturnType<typeof buildDynamicFilters>) => {
+  if (query.templateId) return query.templateId;
+  if (dynamicFilters.length && ticketTemplates.value.length === 1) {
+    return ticketTemplates.value[0].id;
+  }
+  return undefined;
+};
 const load = async (options?: { soft?: boolean }) => {
   const seq = ++loadSeq;
   const soft = Boolean(options?.soft);
@@ -360,8 +368,12 @@ const load = async (options?: { soft?: boolean }) => {
   try {
     syncCreateTimeRange();
     query.dynamicFilters = buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value);
+    const searchQuery = {
+      ...query,
+      templateId: resolveQueryTemplateId(query.dynamicFilters || [])
+    };
     const key = listCacheKey();
-    const response = await searchTickets(query);
+    const response = await searchTickets(searchQuery);
     if (seq !== loadSeq) return;
     rows.value = response.rows;
     total.value = response.total;
@@ -372,9 +384,11 @@ const load = async (options?: { soft?: boolean }) => {
 };
 const exportCurrentTickets = async () => {
   syncCreateTimeRange();
+  const dynamicFilters = buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value);
   const data = {
     ...query,
-    dynamicFilters: buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value)
+    dynamicFilters,
+    templateId: resolveQueryTemplateId(dynamicFilters)
   };
   const blob = await exportTickets(data);
   FileSaver.saveAs(blob, `工单资料_${Date.now()}.xlsx`);
