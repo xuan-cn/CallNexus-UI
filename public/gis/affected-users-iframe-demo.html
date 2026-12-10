@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>受影响用户查询 - iframe 接入示例</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        font-family: "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+      }
+
+      .app {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        background: #1e293b;
+        border-bottom: 1px solid #334155;
+      }
+
+      .toolbar .title {
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .toolbar label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #94a3b8;
+        white-space: nowrap;
+      }
+
+      .toolbar input {
+        width: 260px;
+        height: 28px;
+        padding: 0 8px;
+        color: #e2e8f0;
+        background: #0f172a;
+        border: 1px solid #475569;
+        border-radius: 4px;
+        outline: none;
+        font-size: 12px;
+      }
+
+      .toolbar input:focus {
+        border-color: #38bdf8;
+      }
+
+      .toolbar button {
+        height: 28px;
+        padding: 0 14px;
+        color: #0f172a;
+        background: #38bdf8;
+        border: 0;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .toolbar button:hover {
+        background: #7dd3fc;
+      }
+
+      .status {
+        margin-left: auto;
+        font-size: 12px;
+        color: #94a3b8;
+      }
+
+      .status.ok {
+        color: #4ade80;
+      }
+
+      .main {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+      }
+
+      .frame-wrap {
+        flex: 1;
+        min-width: 0;
+        background: #ffffff;
+      }
+
+      .frame-wrap iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+
+      .result {
+        display: flex;
+        flex-direction: column;
+        width: 380px;
+        border-left: 1px solid #334155;
+        background: #0f172a;
+      }
+
+      .result-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        border-bottom: 1px solid #334155;
+      }
+
+      .result-head h2 {
+        flex: 1;
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .result-head button {
+        height: 24px;
+        padding: 0 10px;
+        color: #cbd5e1;
+        background: #1e293b;
+        border: 1px solid #475569;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+
+      .summary {
+        padding: 10px 14px;
+        color: #cbd5e1;
+        border-bottom: 1px solid #334155;
+        font-size: 12px;
+        line-height: 18px;
+        word-break: break-all;
+      }
+
+      .result pre {
+        flex: 1;
+        margin: 0;
+        padding: 12px 14px;
+        overflow: auto;
+        color: #93c5fd;
+        font-family: Consolas, Monaco, monospace;
+        font-size: 12px;
+        line-height: 18px;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+
+      @media (max-width: 900px) {
+        .main {
+          flex-direction: column;
+        }
+
+        .result {
+          width: 100%;
+          height: 220px;
+          border-top: 1px solid #334155;
+          border-left: 0;
+        }
+
+        .toolbar input {
+          width: 180px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <div class="toolbar">
+        <span class="title">受影响用户查询 - iframe 接入示例</span>
+        <label>
+          Token
+          <input id="tokenInput" type="text" spellcheck="false" />
+        </label>
+        <button id="reloadBtn" type="button">重新加载</button>
+        <span id="status" class="status">等待接入结果...</span>
+      </div>
+      <div class="main">
+        <div class="frame-wrap">
+          <iframe id="demoFrame" title="受影响用户查询"></iframe>
+        </div>
+        <aside class="result">
+          <div class="result-head">
+            <h2>postMessage 结果</h2>
+            <button id="replayBtn" type="button">回显测试</button>
+            <button id="copyBtn" type="button">复制 JSON</button>
+          </div>
+          <div id="summary" class="summary">尚未收到结果</div>
+          <pre id="resultJson">{}</pre>
+        </aside>
+      </div>
+    </div>
+    <script>
+      (function () {
+        // Standalone vendor-style demo. Prefer in-app page:
+        // /callcenter/water-affected-users (backend exchanges token).
+        var params = new URLSearchParams(window.location.search);
+        var BASE_URL = params.get("base") || "http://198.40.1.2:8877/webgis/iframe.html";
+        var tokenInput = document.getElementById("tokenInput");
+        var frame = document.getElementById("demoFrame");
+        var statusEl = document.getElementById("status");
+        var summaryEl = document.getElementById("summary");
+        var resultJsonEl = document.getElementById("resultJson");
+        var reloadBtn = document.getElementById("reloadBtn");
+        var copyBtn = document.getElementById("copyBtn");
+        var replayBtn = document.getElementById("replayBtn");
+        var latestResult = null;
+
+        tokenInput.value = params.get("token") || "";
+        if (!tokenInput.value) {
+          statusEl.textContent = "请通过 ?token= 传入，或到系统页 /callcenter/water-affected-users 由后端换票";
+        }
+
+        function buildIframeUrl() {
+          var url = new URL(BASE_URL);
+          var token = tokenInput.value.trim();
+          if (token) url.searchParams.set("token", token);
+          url.hash = "/queryAffectedUsers";
+          return url.toString();
+        }
+
+        function reload() {
+          var token = tokenInput.value.trim();
+          var demoUrl = new URL(window.location.href);
+          if (token) demoUrl.searchParams.set("token", token);
+          try {
+            window.history.replaceState(null, "", demoUrl.toString());
+          } catch (error) {
+            // file:// 页面不支持修改地址时忽略
+          }
+
+          statusEl.textContent = "加载中...";
+          statusEl.className = "status";
+          summaryEl.textContent = "尚未收到结果";
+          resultJsonEl.textContent = "{}";
+          latestResult = null;
+          frame.src = buildIframeUrl();
+        }
+
+        window.addEventListener("message", function (event) {
+          if (event.source !== frame.contentWindow) return;
+          var data = event.data;
+          if (!data || data.type !== "AFFECTED_USERS_RESULT") return;
+
+          var payload = data.data || {};
+          var userIds = Array.isArray(payload.userIds) ? payload.userIds : [];
+          var burstPoint = Array.isArray(payload.burstPoint)
+            ? payload.burstPoint.join(", ")
+            : "无";
+
+          statusEl.textContent = "已收到结果";
+          statusEl.className = "status ok";
+          summaryEl.textContent =
+            "用户数：" + userIds.length + "，爆管点：" + burstPoint;
+          resultJsonEl.textContent = JSON.stringify(payload, null, 2);
+          latestResult = payload;
+        });
+
+        replayBtn.addEventListener("click", function () {
+          if (!latestResult || !latestResult.geometry) {
+            statusEl.textContent = "尚未收到可回显的结果";
+            statusEl.className = "status";
+            return;
+          }
+
+          var url = new URL(BASE_URL);
+          var token = tokenInput.value.trim();
+          if (token) url.searchParams.set("token", token);
+
+          var routeQuery = new URLSearchParams();
+          routeQuery.set("geometry", JSON.stringify(latestResult.geometry));
+          if (Array.isArray(latestResult.burstPoint)) {
+            routeQuery.set("burstPoint", latestResult.burstPoint.join(","));
+          }
+          url.hash = "/page/query_affected_users?" + routeQuery.toString();
+          window.open(url.toString(), "_blank");
+        });
+
+        copyBtn.addEventListener("click", function () {
+          var text = resultJsonEl.textContent || "";
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text);
+          } else {
+            var textarea = document.createElement("textarea");
+            textarea.value = text;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand("copy");
+            document.body.removeChild(textarea);
+          }
+        });
+
+        reloadBtn.addEventListener("click", reload);
+        reload();
+      })();
+    </script>
+  </body>
+</html>

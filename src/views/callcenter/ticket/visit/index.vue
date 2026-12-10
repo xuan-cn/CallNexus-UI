@@ -22,11 +22,38 @@
             <el-option label="回访失败" value="FAILED" />
           </el-select>
         </el-form-item>
+        <el-form-item label="创建时间">
+          <el-date-picker
+            v-model="createTimeRange"
+            type="daterange"
+            unlink-panels
+            clearable
+            range-separator="-"
+            start-placeholder="开始"
+            end-placeholder="结束"
+            value-format="YYYY-MM-DD"
+            style="width: 240px"
+          />
+        </el-form-item>
         <el-form-item>
           <el-button type="primary" icon="Search" @click="handleSearch">查询</el-button>
           <el-button icon="Refresh" @click="resetQuery">重置</el-button>
         </el-form-item>
       </el-form>
+      <div v-if="drillFilterTags.length" class="drill-filter-bar">
+        <span class="drill-filter-bar__label">报表下钻</span>
+        <el-tag
+          v-for="tag in drillFilterTags"
+          :key="tag.key"
+          size="small"
+          effect="plain"
+          closable
+          @close="clearDrillFilter(tag.key)"
+        >
+          {{ tag.label }}
+        </el-tag>
+        <el-button link type="primary" size="small" @click="clearAllDrillFilters">清除</el-button>
+      </div>
     </el-card>
 
     <el-card shadow="never" class="visit-panel visit-panel--list">
@@ -111,6 +138,7 @@ const route = useRoute();
 const loading = ref(false);
 const rows = ref<TicketVO[]>([]);
 const total = ref(0);
+const createTimeRange = ref<[string, string] | undefined>();
 const query = reactive<TicketQuery>({
   pageNum: 1,
   pageSize: 20,
@@ -118,19 +146,67 @@ const query = reactive<TicketQuery>({
   callerNumber: '',
   visitMode: undefined,
   visitStatus: undefined,
-  visitOnly: true
+  visitOnly: true,
+  bizCategory: undefined,
+  assignDeptName: undefined,
+  createTimeBegin: undefined,
+  createTimeEnd: undefined
 });
+
+const syncCreateTimeRange = () => {
+  const range = createTimeRange.value;
+  query.createTimeBegin = range?.[0] ? `${range[0]} 00:00:00` : undefined;
+  query.createTimeEnd = range?.[1] ? `${range[1]} 23:59:59` : undefined;
+};
+watch(createTimeRange, syncCreateTimeRange);
+
+const applyReportDrillQuery = () => {
+  const q = route.query || {};
+  if (q.beginDate && q.endDate) {
+    createTimeRange.value = [String(q.beginDate), String(q.endDate)];
+    syncCreateTimeRange();
+  }
+  if (q.bizCategory) query.bizCategory = String(q.bizCategory);
+  if (q.assignDeptName) query.assignDeptName = String(q.assignDeptName);
+  if (q.metric === 'visitDoneRate') query.visitStatus = 'DONE';
+};
+
+const drillFilterTags = computed(() => {
+  const tags: Array<{ key: string; label: string }> = [];
+  if (query.bizCategory) tags.push({ key: 'bizCategory', label: `类别：${query.bizCategory}` });
+  if (query.assignDeptName) tags.push({ key: 'assignDeptName', label: `部门：${query.assignDeptName}` });
+  return tags;
+});
+
+const clearDrillFilter = (key: string) => {
+  if (key === 'bizCategory') query.bizCategory = undefined;
+  if (key === 'assignDeptName') query.assignDeptName = undefined;
+  query.pageNum = 1;
+  load();
+};
+
+const clearAllDrillFilters = () => {
+  query.bizCategory = undefined;
+  query.assignDeptName = undefined;
+  query.pageNum = 1;
+  load();
+};
 
 const load = async () => {
   loading.value = true;
   try {
+    syncCreateTimeRange();
     const response: any = await listTickets({
       ...query,
       visitOnly: true,
       ticketNo: query.ticketNo || undefined,
       callerNumber: query.callerNumber || undefined,
       visitMode: query.visitMode || undefined,
-      visitStatus: query.visitStatus || undefined
+      visitStatus: query.visitStatus || undefined,
+      bizCategory: query.bizCategory || undefined,
+      assignDeptName: query.assignDeptName || undefined,
+      createTimeBegin: query.createTimeBegin || undefined,
+      createTimeEnd: query.createTimeEnd || undefined
     });
     rows.value = response.rows || [];
     total.value = response.total || 0;
@@ -149,6 +225,11 @@ const resetQuery = () => {
   query.callerNumber = '';
   query.visitMode = undefined;
   query.visitStatus = undefined;
+  query.bizCategory = undefined;
+  query.assignDeptName = undefined;
+  query.createTimeBegin = undefined;
+  query.createTimeEnd = undefined;
+  createTimeRange.value = undefined;
   query.pageNum = 1;
   load();
 };
@@ -186,7 +267,19 @@ const handleVisitAction = (row: TicketVO) => {
   openProcess(row, true);
 };
 
-onMounted(load);
+onMounted(() => {
+  applyReportDrillQuery();
+  load();
+});
+watch(
+  () => [route.query.beginDate, route.query.endDate, route.query.bizCategory, route.query.assignDeptName, route.query.metric],
+  () => {
+    if (!route.query.fromReport && !route.query.beginDate) return;
+    applyReportDrillQuery();
+    query.pageNum = 1;
+    load();
+  }
+);
 </script>
 
 <style scoped>
@@ -218,6 +311,24 @@ onMounted(load);
 
 .visit-query-form {
   margin-bottom: 0;
+}
+
+.drill-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #f5f9ff;
+  border: 1px solid #e4eefc;
+}
+
+.drill-filter-bar__label {
+  font-size: 12px;
+  font-weight: 650;
+  color: #409eff;
 }
 
 .visit-panel--list {

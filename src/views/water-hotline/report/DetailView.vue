@@ -1,11 +1,12 @@
 <template>
-  <div class="report-formal" v-loading="loading" v-if="catalog">
+  <div class="report-formal" v-if="catalog">
     <section class="toolbar-card">
       <div class="toolbar">
         <div class="title-block">
           <div class="title-row">
             <h2>{{ catalog.name }}</h2>
-            <el-tag size="small" effect="light" type="primary">统计报表</el-tag>
+            <el-tag size="small" effect="light" type="primary">{{ catalog.category || '统计报表' }}</el-tag>
+            <el-tag v-if="sheetLoading" size="small" effect="plain" type="warning">明细加载中</el-tag>
           </div>
           <p>{{ periodLabel }} · {{ sheetRows.length }} 行</p>
         </div>
@@ -26,7 +27,7 @@
             style="width: 240px"
             @change="loadData"
           />
-          <el-button size="small" :loading="loading" @click="loadData">刷新</el-button>
+          <el-button size="small" :loading="summaryLoading || sheetLoading" @click="loadData">刷新</el-button>
           <el-button type="primary" size="small" :loading="exporting" @click="handleExport">
             导出 Excel
           </el-button>
@@ -34,18 +35,27 @@
       </div>
     </section>
 
-    <div v-if="kpis.length" class="kpi-strip">
+    <div v-loading="summaryLoading" class="kpi-strip">
       <div
         v-for="(k, i) in kpis"
         :key="k.key"
         class="kpi-card"
         :class="{ on: activeMetric === k.key }"
         :style="{ '--tone': kpiTones[i % kpiTones.length], '--tone-soft': kpiSoft[i % kpiSoft.length] }"
-        @click="activeMetric = k.key"
+        @click="onKpiClick(k)"
       >
         <div class="kpi-card__head">
           <span class="kpi-card__name">{{ k.name }}</span>
-          <span class="kpi-card__icon">
+          <button
+            v-if="activeMetric === k.key"
+            type="button"
+            class="kpi-card__go"
+            title="查看明细"
+            @click.stop="goBizPage({ metric: k.key })"
+          >
+            <el-icon><Right /></el-icon>
+          </button>
+          <span v-else class="kpi-card__icon">
             <el-icon><component :is="kpiIcons[i % kpiIcons.length]" /></el-icon>
           </span>
         </div>
@@ -62,15 +72,15 @@
       </div>
     </div>
 
-    <section v-if="aiSummary" class="ai-summary-card">
+    <section v-if="aiSummary || summaryLoading" class="ai-summary-card" v-loading="summaryLoading && !aiSummary">
       <div class="ai-summary-card__head">
         <strong>AI智能体总结</strong>
         <el-tag size="small" effect="plain" type="primary">区间自动生成</el-tag>
       </div>
-      <p class="ai-summary-card__body">{{ aiSummary }}</p>
+      <p class="ai-summary-card__body">{{ aiSummary || '正在生成…' }}</p>
     </section>
 
-    <el-card shadow="never" class="trend-card">
+    <el-card shadow="never" class="trend-card" v-loading="summaryLoading">
       <template #header>
         <div class="sheet-head">
           <div>
@@ -81,14 +91,15 @@
         </div>
       </template>
       <div ref="chartRef" class="trend-chart" />
-      <el-empty v-if="!loading && !trendPoints.length" description="暂无趋势数据" :image-size="72" />
+      <el-empty v-if="!summaryLoading && !trendPoints.length" description="暂无趋势数据" :image-size="72" />
     </el-card>
 
-    <el-card shadow="never" class="sheet-card">
+    <el-card shadow="never" class="sheet-card" v-loading="sheetLoading">
       <template #header>
         <div class="sheet-head">
           <div>
             <h3>{{ sheetTitle }}</h3>
+            <p v-if="sheetLoading" class="sheet-sub">正在拉取明细（含年累计），上方指标可先看</p>
           </div>
           <el-tag size="small" effect="light" type="primary">共 {{ sheetRows.length }} 行</el-tag>
         </div>
@@ -98,10 +109,11 @@
         :data="sheetRows"
         size="small"
         border
-        height="calc(100vh - 520px)"
+        height="calc(100vh - 480px)"
         :row-class-name="rowClassName"
-        empty-text="暂无数据"
+        :empty-text="sheetLoading ? '明细加载中…' : '暂无数据'"
         class="report-table"
+        @row-dblclick="onSheetRowClick"
       >
         <el-table-column
           v-for="col in sheetColumns"
@@ -116,7 +128,50 @@
           :class-name="isDimCol(col.prop) ? 'is-dim-col' : 'is-num-col'"
         />
       </el-table>
+      <p class="sheet-hint">单击指标卡切换趋势；点箭头或双击明细行进入业务页</p>
     </el-card>
+
+    <section class="compare-panel" v-loading="summaryLoading">
+      <header class="compare-panel__head">
+        <div>
+          <h3>期间对比</h3>
+          <p>全部指标 · 本期 / 同比 / 环比</p>
+        </div>
+      </header>
+      <div class="compare-panel__body">
+        <el-table :data="kpis" size="small" class="compare-table" empty-text="暂无对比数据">
+          <el-table-column prop="name" label="指标" min-width="128" />
+          <el-table-column label="本期" min-width="108" align="right">
+            <template #default="{ row }">
+              <strong class="cmp-cur">{{ formatVal(row.current, row.unit) }}</strong>
+              <small class="cmp-unit">{{ row.unit || '' }}</small>
+            </template>
+          </el-table-column>
+          <el-table-column label="同比期" min-width="100" align="right">
+            <template #default="{ row }">
+              <span class="cmp-base">{{ formatVal(row.yoyValue, row.unit) }}</span>
+              <small class="cmp-unit">{{ row.unit || '' }}</small>
+            </template>
+          </el-table-column>
+          <el-table-column label="同比" min-width="92" align="right">
+            <template #default="{ row }">
+              <span class="cmp-delta" :class="deltaClass(row.yoyDelta)">{{ fmtDelta(row.yoyDelta) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="环比期" min-width="100" align="right">
+            <template #default="{ row }">
+              <span class="cmp-base">{{ formatVal(row.momValue, row.unit) }}</span>
+              <small class="cmp-unit">{{ row.unit || '' }}</small>
+            </template>
+          </el-table-column>
+          <el-table-column label="环比" min-width="92" align="right">
+            <template #default="{ row }">
+              <span class="cmp-delta" :class="deltaClass(row.momDelta)">{{ fmtDelta(row.momDelta) }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </section>
 
   </div>
   <el-empty v-else description="未找到该报表" />
@@ -131,7 +186,8 @@ import {
   Warning,
   CircleCheck,
   TrendCharts,
-  ChatDotRound
+  ChatDotRound,
+  Right
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
@@ -141,22 +197,38 @@ import { getWaterHotlineReport, exportWaterHotlineReport } from '@/api/callcente
 import { blobValidate } from '@/utils/callnexus'
 
 const route = useRoute()
+const router = useRouter()
+
+const KNOWN_REPORT_IDS = new Set(reportCatalog.map((r) => r.id))
 
 const reportId = computed(() => {
   const fromQuery = route.query.reportId
   if (typeof fromQuery === 'string' && fromQuery) return fromQuery
   if (route.meta.reportId) return route.meta.reportId
-  if (route.params.type) return route.params.type
+  if (route.params.type && KNOWN_REPORT_IDS.has(String(route.params.type))) {
+    return String(route.params.type)
+  }
   const parts = String(route.path || '')
     .split('/')
     .filter(Boolean)
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (KNOWN_REPORT_IDS.has(parts[i])) return parts[i]
+  }
   const idx = parts.lastIndexOf('report')
-  if (idx >= 0 && parts[idx + 1]) return parts[idx + 1]
+  if (idx >= 0 && parts[idx + 1] && KNOWN_REPORT_IDS.has(parts[idx + 1])) {
+    return parts[idx + 1]
+  }
   return undefined
 })
 const catalog = computed(() => reportCatalog.find((r) => r.id === reportId.value))
 
-const loading = ref(false)
+const summaryLoading = ref(false)
+const sheetLoading = ref(false)
+/** 需要年累计明细的报表：先 lite 出指标，再拉全量表格 */
+const HEAVY_SHEET_IDS = new Set(['traffic', 'detail', 'ticket'])
+let loadSeq = 0
+/** @type {AbortController | null} */
+let loadAbort = null
 const exporting = ref(false)
 const liveSheet = ref(null)
 const kpis = ref([])
@@ -187,7 +259,23 @@ const periodLabel = computed(() => {
   return period.value === 'day' ? '当日' : period.value === 'week' ? '近7日' : '本月'
 })
 
-const FIXED_LEFT = new Set(['cat', 'period', 'topic', 'dept', 'work', 'reason', 'block', 'item', 'category', 'name'])
+const FIXED_LEFT = new Set([
+  'cat',
+  'period',
+  'topic',
+  'dept',
+  'work',
+  'reason',
+  'block',
+  'item',
+  'category',
+  'name',
+  'day',
+  'district',
+  'agent',
+  'ticketType',
+  'kind'
+])
 
 function isFixedCol(prop) {
   return FIXED_LEFT.has(prop)
@@ -320,33 +408,16 @@ function onResize() {
   chartInst?.resize()
 }
 
-async function loadData() {
-  if (!catalog.value) return
-  loading.value = true
-  const id = catalog.value.id
-  liveSheet.value = null
-  aiSummary.value = ''
-  kpis.value = (catalog.value.metrics || []).slice(0, 8).map((key) => ({
-    key,
-    name: metricDefs[key]?.name || key,
-    current: '—',
-    unit: metricDefs[key]?.unit || '',
-    yoyDelta: 0,
-    momDelta: 0
-  }))
-
-  const range = Array.isArray(dateRange.value) ? dateRange.value : []
-  try {
-    const { data } = await getWaterHotlineReport(id, {
-      beginDate: range[0],
-      endDate: range[1]
-    })
+function applyReportPayload(data, { sheetOnly = false } = {}) {
+  if (!sheetOnly) {
     if (data?.kpis?.length) {
       kpis.value = data.kpis.map((k) => ({
         key: k.key,
         name: k.name,
         current: k.current,
         unit: k.unit,
+        yoyValue: k.yoyValue,
+        momValue: k.momValue,
         yoyDelta: k.yoyDelta,
         momDelta: k.momDelta
       }))
@@ -354,16 +425,232 @@ async function loadData() {
         activeMetric.value = kpis.value[0]?.key || ''
       }
     }
-    if (data?.sheet) liveSheet.value = data.sheet
     trendPoints.value = Array.isArray(data?.trend) ? data.trend : []
     aiSummary.value = String(data?.aiSummary || data?.agentSummary || '').trim()
+  }
+  if (data?.sheet) liveSheet.value = data.sheet
+}
+
+/** 指标 → 业务页 */
+function resolveBizTarget(metricKey = '', dim = '', dimValue = '') {
+  const range = Array.isArray(dateRange.value) ? dateRange.value : []
+  const beginDate = range[0]
+  const endDate = range[1]
+  const key = String(metricKey || '')
+  const callKeys = new Set([
+    'inbound',
+    'outbound',
+    'validCnt',
+    'invalidCnt',
+    'leaveMsg',
+    'connectRate',
+    'abandonRate',
+    'avgTalkSec',
+    'answerCnt',
+    'avgHandleSec'
+  ])
+  const visitKeys = new Set(['visitCnt', 'visitDoneRate'])
+  const simpleKeys = new Set(['consultCnt', 'feedbackCnt', 'consultTicketCnt', 'aiFinish', 'selfServeRate'])
+  const formalKeys = new Set([
+    'assignCnt',
+    'repairCnt',
+    'complainCnt',
+    'flowTicketCnt',
+    'judgeCnt',
+    'ontimeEntry',
+    'ontimeRate',
+    'overtimeCnt',
+    'overtimeRate',
+    'finishCnt',
+    'finishRate',
+    'resendCnt',
+    'urgeCnt',
+    'stopCnt',
+    'lateEntry',
+    'badTicket',
+    'passRate',
+    'satRate',
+    'unsatCnt',
+    'noSatCnt',
+    'misjudgeCnt',
+    'accuracyRate',
+    'rejudgeRate',
+    'pushOkRate',
+    'callbackRate',
+    'toAgentRate',
+    'aiRecv',
+    'waterFeeCnt',
+    'outageCnt',
+    'outagePeak',
+    'topTopicCnt'
+  ])
+
+  if (callKeys.has(key)) {
+    return {
+      path: '/call-history/call-record',
+      query: { beginDate, endDate, fromReport: catalog.value?.id || '' }
+    }
+  }
+  if (visitKeys.has(key)) {
+    const visitQuery = {
+      beginDate: beginDate || '',
+      endDate: endDate || '',
+      fromReport: catalog.value?.id || '',
+      metric: key || ''
+    }
+    if (dim === 'dept' || dim === 'assignDeptName') visitQuery.assignDeptName = dimValue
+    if (dim === 'category' || dim === 'cat' || dim === 'bizCategory') visitQuery.bizCategory = dimValue
+    return {
+      path: '/callcenter/ticket-visit',
+      query: visitQuery
+    }
+  }
+
+  let ticketKind = 'ALL'
+  if (simpleKeys.has(key)) ticketKind = 'simple'
+  else if (formalKeys.has(key) || !key) ticketKind = 'formal'
+
+  const query = {
+    beginDate,
+    endDate,
+    ticketKind,
+    fromReport: catalog.value?.id || '',
+    metric: key || undefined
+  }
+  // 点 KPI 时按指标带上业务类别
+  const metricCategory = {
+    consultCnt: '业务咨询',
+    repairCnt: '业务报修',
+    feedbackCnt: '信息反馈',
+    complainCnt: '业务投诉',
+    waterFeeCnt: '业务咨询',
+    outageCnt: '业务咨询'
+  }
+  if (metricCategory[key] && !dim) {
+    query.bizCategory = metricCategory[key]
+  }
+  if (key === 'waterFeeCnt' && !dim) query.bizTopic = '缴费信息查询'
+  if ((key === 'outageCnt' || key === 'outagePeak') && !dim) query.bizTopic = '停水信息咨询'
+
+  if (dim === 'dept' || dim === 'assignDeptName') query.assignDeptName = dimValue
+  if (dim === 'category' || dim === 'cat' || dim === 'bizCategory') query.bizCategory = dimValue
+  if (dim === 'topic' || dim === 'work' || dim === 'bizTopic') query.bizTopic = dimValue
+  if (dim === 'district') query.district = dimValue
+  if (dim === 'kind' && dimValue) {
+    if (String(dimValue).includes('咨询')) query.ticketKind = 'simple'
+    if (String(dimValue).includes('流转') || String(dimValue).includes('正式')) query.ticketKind = 'formal'
+  }
+  return { path: '/callcenter/ticket', query }
+}
+
+function onKpiClick(k) {
+  if (!k?.key) return
+  // 单击只切换趋势指标，不跳转
+  activeMetric.value = k.key
+}
+
+function resolveRowDim(row) {
+  if (!row || typeof row !== 'object') return { dim: '', dimValue: '' }
+  const pairs = [
+    ['dept', row.dept],
+    ['category', row.category || row.cat],
+    ['topic', row.topic || row.work],
+    ['district', row.district],
+    ['day', row.day],
+    ['agent', row.agent],
+    ['reason', row.reason],
+    ['kind', row.kind || row.ticketType]
+  ]
+  for (const [dim, value] of pairs) {
+    if (value != null && String(value).trim() !== '' && String(value) !== '-') {
+      const text = String(value).trim()
+      if (['合计', '小计', '高频问题'].includes(text)) continue
+      return { dim, dimValue: text }
+    }
+  }
+  return { dim: '', dimValue: '' }
+}
+
+function onSheetRowClick(row) {
+  if (!row || row.rowType === 'subtotal' || row.rowType === 'meta') return
+  const { dim, dimValue } = resolveRowDim(row)
+  goBizPage({
+    metric: activeMetric.value || '',
+    dim,
+    dimValue
+  })
+}
+
+function goBizPage({ metric = '', dim = '', dimValue = '' } = {}) {
+  const target = resolveBizTarget(metric, dim, dimValue)
+  const query = {}
+  Object.entries(target.query || {}).forEach(([k, v]) => {
+    if (v != null && v !== '') query[k] = String(v)
+  })
+  router.push({ path: target.path, query })
+}
+
+async function loadData() {
+  if (!catalog.value) return
+  const seq = ++loadSeq
+  loadAbort?.abort()
+  loadAbort = new AbortController()
+  const signal = loadAbort.signal
+  const id = catalog.value.id
+  const heavy = HEAVY_SHEET_IDS.has(id)
+  const range = Array.isArray(dateRange.value) ? dateRange.value : []
+  const params = { beginDate: range[0], endDate: range[1] }
+
+  summaryLoading.value = true
+  sheetLoading.value = true
+  liveSheet.value = null
+  aiSummary.value = ''
+  trendPoints.value = []
+  kpis.value = (catalog.value.metrics || []).slice(0, 8).map((key) => ({
+    key,
+    name: metricDefs[key]?.name || key,
+    current: '—',
+    unit: metricDefs[key]?.unit || '',
+    yoyValue: '—',
+    momValue: '—',
+    yoyDelta: 0,
+    momDelta: 0
+  }))
+
+  try {
+    if (heavy) {
+      // 1) 先出 KPI / 趋势 / 总结（不拉年累计表）
+      const { data: lite } = await getWaterHotlineReport(id, { ...params, lite: true }, signal)
+      if (seq !== loadSeq) return
+      applyReportPayload(lite)
+      summaryLoading.value = false
+      scheduleRenderTrend()
+
+      // 2) 再补明细表（可走缓存，通常更快）
+      const { data: full } = await getWaterHotlineReport(id, { ...params, lite: false }, signal)
+      if (seq !== loadSeq) return
+      applyReportPayload(full)
+    } else {
+      const { data } = await getWaterHotlineReport(id, params, signal)
+      if (seq !== loadSeq) return
+      applyReportPayload(data)
+      summaryLoading.value = false
+    }
   } catch (error) {
+    if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError' || signal.aborted) {
+      return
+    }
     console.warn('报表数据加载失败', error)
-    ElMessage.warning('加载失败')
-    trendPoints.value = []
+    if (seq === loadSeq) {
+      ElMessage.warning('加载失败')
+      trendPoints.value = []
+    }
   } finally {
-    loading.value = false
-    scheduleRenderTrend()
+    if (seq === loadSeq) {
+      summaryLoading.value = false
+      sheetLoading.value = false
+      scheduleRenderTrend()
+    }
   }
 }
 
@@ -459,6 +746,119 @@ onBeforeUnmount(() => {
   border: 1px solid #ebeef5;
   border-radius: 6px;
   background: #fff;
+}
+
+.sheet-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.report-table {
+  :deep(.el-table__row) {
+    cursor: pointer;
+  }
+}
+
+.compare-panel {
+  border: 1px solid #e8eef5;
+  border-radius: 10px;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, #f8fbff 0%, #ffffff 42px),
+    #ffffff;
+}
+
+.compare-panel__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #eef2f7;
+
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: 0.02em;
+  }
+
+  p {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: #94a3b8;
+  }
+}
+
+.compare-panel__body {
+  padding: 4px 8px 10px;
+}
+
+.compare-table {
+  width: 100%;
+
+  :deep(.el-table__header th) {
+    background: transparent;
+    color: #64748b;
+    font-weight: 600;
+    border-bottom-color: #eef2f7;
+  }
+
+  :deep(.el-table__row td) {
+    border-bottom-color: #f1f5f9;
+  }
+
+  :deep(.el-table__row:hover > td) {
+    background: #f8fafc !important;
+  }
+
+  :deep(.el-table__inner-wrapper::before) {
+    display: none;
+  }
+}
+
+.cmp-cur {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cmp-base {
+  color: #64748b;
+}
+
+.cmp-unit {
+  margin-left: 2px;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.cmp-delta {
+  display: inline-block;
+  min-width: 56px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 18px;
+  text-align: center;
+
+  &.up {
+    color: #15803d;
+    background: #ecfdf3;
+  }
+
+  &.down {
+    color: #b91c1c;
+    background: #fef2f2;
+  }
+
+  &.flat {
+    color: #64748b;
+    background: #f1f5f9;
+  }
 }
 
 .ai-summary-card {
@@ -661,6 +1061,31 @@ onBeforeUnmount(() => {
     color: #909399;
     font-size: 11px;
     font-weight: 600;
+  }
+}
+
+.kpi-card__go {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  color: var(--tone);
+  background: var(--tone-soft);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+
+  &:hover {
+    transform: translateX(1px);
+    filter: brightness(0.97);
+  }
+
+  .el-icon {
+    font-size: 14px;
   }
 }
 

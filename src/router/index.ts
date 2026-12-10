@@ -115,21 +115,150 @@ export const constantRoutes: RouteRecordRaw[] = [
     meta: { title: '热线数据大屏', noCache: true }
   },
   {
+    path: '/water-report',
+    component: Layout,
+    redirect: '/water-report/legacy/traffic',
+    hidden: true,
+    meta: { title: '统计报表', icon: 'chart' },
+    children: [
+      {
+        path: 'legacy',
+        component: () => import('@/components/ParentView/index.vue'),
+        name: 'WaterReportLegacy',
+        redirect: '/water-report/legacy/traffic',
+        meta: { title: '客服业务报表', icon: 'list' },
+        children: [
+          {
+            path: 'traffic',
+            component: () => import('@/views/water-hotline/report/DetailView.vue'),
+            name: 'WaterHotlineReportTraffic',
+            meta: { title: '话务量一览', icon: 'chart', reportId: 'traffic' }
+          },
+          {
+            path: 'detail',
+            component: () => import('@/views/water-hotline/report/DetailView.vue'),
+            name: 'WaterHotlineReportDetail',
+            meta: { title: '办理事项详单', icon: 'table', reportId: 'detail' }
+          },
+          {
+            path: 'ticket',
+            component: () => import('@/views/water-hotline/report/DetailView.vue'),
+            name: 'WaterHotlineReportTicket',
+            meta: { title: '交办事项一览', icon: 'form', reportId: 'ticket' }
+          },
+          {
+            path: 'daily',
+            component: () => import('@/views/water-hotline/report/DetailView.vue'),
+            name: 'WaterHotlineReportDaily',
+            meta: { title: '客服日报', icon: 'time', reportId: 'daily' }
+          }
+        ]
+      },
+      {
+        path: 'plan',
+        component: () => import('@/components/ParentView/index.vue'),
+        name: 'WaterReportPlan',
+        redirect: '/water-report/plan/ops',
+        meta: { title: '运营分析报表', icon: 'chart' },
+        children: [
+          {
+            path: 'ops',
+            component: () => import('@/views/water-hotline/report/DetailView.vue'),
+            name: 'WaterHotlineReportOps',
+            meta: { title: '话务运营', icon: 'chart', reportId: 'ops' }
+          },
+          {
+            path: 'ai',
+            component: () => import('@/views/water-hotline/report/DetailView.vue'),
+            name: 'WaterHotlineReportAi',
+            meta: { title: 'AI效能分析', icon: 'guide', reportId: 'ai' }
+          },
+          {
+            path: 'flow',
+            component: () => import('@/views/water-hotline/report/DetailView.vue'),
+            name: 'WaterHotlineReportFlow',
+            meta: { title: '工单分类与流转', icon: 'tree-table', reportId: 'flow' }
+          },
+          {
+            path: 'sla',
+            component: () => import('@/views/water-hotline/report/DetailView.vue'),
+            name: 'WaterHotlineReportSla',
+            meta: { title: '处置时效与回访', icon: 'time', reportId: 'sla' }
+          },
+          {
+            path: 'topic',
+            component: () => import('@/views/water-hotline/report/DetailView.vue'),
+            name: 'WaterHotlineReportTopic',
+            meta: { title: '业务专题', icon: 'list', reportId: 'topic' }
+          },
+          {
+            path: 'agent',
+            component: () => import('@/views/water-hotline/report/DetailView.vue'),
+            name: 'WaterHotlineReportAgent',
+            meta: { title: '坐席绩效', icon: 'peoples', reportId: 'agent' }
+          }
+        ]
+      },
+      // 兼容旧路径
+      { path: 'traffic', redirect: '/water-report/legacy/traffic', hidden: true },
+      { path: 'detail', redirect: '/water-report/legacy/detail', hidden: true },
+      { path: 'ticket', redirect: '/water-report/legacy/ticket', hidden: true },
+      { path: 'daily', redirect: '/water-report/legacy/daily', hidden: true },
+      { path: 'ops', redirect: '/water-report/plan/ops', hidden: true },
+      { path: 'ai', redirect: '/water-report/plan/ai', hidden: true },
+      { path: 'sla', redirect: '/water-report/plan/sla', hidden: true },
+      { path: 'topic', redirect: '/water-report/plan/topic', hidden: true },
+      {
+        path: 'screen',
+        component: () => import('@/views/screen/ScreenLaunch.vue'),
+        name: 'WaterHotlineScreenLaunch',
+        meta: { title: '热线数据大屏', icon: 'monitor', screenPath: '/water-hotline-screen', noCache: true }
+      }
+    ]
+  },
+  {
+    path: '/water-manage',
+    component: Layout,
+    redirect: '/callcenter/water-outage',
+    hidden: true,
+    meta: { title: '业务管理', icon: 'tool' },
+    children: [
+      {
+        path: 'water-outage',
+        redirect: '/callcenter/water-outage',
+        hidden: true,
+        meta: { title: '停水管理' }
+      },
+      {
+        path: 'business-config',
+        redirect: '/callcenter/water-business-config',
+        hidden: true,
+        meta: { title: '回访分流' }
+      },
+      {
+        path: 'water-integration',
+        redirect: '/callcenter/water-integration',
+        hidden: true,
+        meta: { title: '供水对接' }
+      }
+    ]
+  },
+  {
     path: '/water-hotline',
     component: Layout,
-    redirect: '/water-hotline/report/traffic',
+    redirect: '/water-report/legacy/traffic',
     hidden: true,
     meta: { title: '供水热线', icon: 'phone' },
     children: [
       {
         path: 'ai-flow',
-        redirect: '/water-hotline/report/ai',
+        redirect: '/water-report/plan/ai',
         hidden: true,
-        meta: { title: '智能客服概况' }
+        meta: { title: 'AI效能分析' }
       },
       {
         path: 'call',
-        redirect: '/water-hotline/report/traffic',
+        redirect: '/water-report/legacy/traffic',
         hidden: true,
         meta: { title: '来电弹屏' }
       },
@@ -165,51 +294,27 @@ export const constantRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'reports',
-        redirect: '/water-hotline/report/traffic',
+        redirect: '/water-report/legacy/traffic',
         hidden: true,
-        meta: { title: '报表中心', activeMenu: '/water-hotline/report/traffic' }
+        meta: { title: '报表中心', activeMenu: '/water-report/legacy/traffic' }
       },
       {
-        path: 'report/traffic',
-        component: () => import('@/views/water-hotline/report/DetailView.vue'),
-        name: 'WaterHotlineReportTraffic',
-        meta: { title: '话务量一览', icon: 'chart', reportId: 'traffic' }
-      },
-      {
-        path: 'report/detail',
-        component: () => import('@/views/water-hotline/report/DetailView.vue'),
-        name: 'WaterHotlineReportDetail',
-        meta: { title: '办理事项详单', icon: 'table', reportId: 'detail' }
-      },
-      {
-        path: 'report/ticket',
-        component: () => import('@/views/water-hotline/report/DetailView.vue'),
-        name: 'WaterHotlineReportTicket',
-        meta: { title: '交办事项一览', icon: 'form', reportId: 'ticket' }
-      },
-      {
-        path: 'report/daily',
-        component: () => import('@/views/water-hotline/report/DetailView.vue'),
-        name: 'WaterHotlineReportDaily',
-        meta: { title: '客服日报', icon: 'time', reportId: 'daily' }
-      },
-      {
-        path: 'report/sla',
-        redirect: '/water-hotline/report/daily',
-        hidden: true,
-        meta: { title: '客服日报', activeMenu: '/water-hotline/report/daily' }
-      },
-      {
-        path: 'report/ai',
-        component: () => import('@/views/water-hotline/report/DetailView.vue'),
-        name: 'WaterHotlineReportAi',
-        meta: { title: '智能客服概况', icon: 'guide', reportId: 'ai' }
+        path: 'report/:id',
+        redirect: (to) => {
+          const id = String(to.params.id || '')
+          const legacy = new Set(['traffic', 'detail', 'ticket', 'daily'])
+          const plan = new Set(['ops', 'ai', 'flow', 'sla', 'topic', 'agent'])
+          if (legacy.has(id)) return `/water-report/legacy/${id}`
+          if (plan.has(id)) return `/water-report/plan/${id}`
+          return `/water-report/${id}`
+        },
+        hidden: true
       },
       {
         path: 'screen',
-        component: () => import('@/views/screen/ScreenLaunch.vue'),
-        name: 'WaterHotlineScreenLaunch',
-        meta: { title: '热线数据大屏', icon: 'monitor', screenPath: '/water-hotline-screen', noCache: true }
+        redirect: '/water-report/screen',
+        hidden: true,
+        meta: { title: '热线数据大屏' }
       },
       {
         path: 'ticket/:id',
@@ -256,6 +361,25 @@ export const constantRoutes: RouteRecordRaw[] = [
     ]
   },
   {
+    path: '/call-history/call-record',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/callcenter/call-record/index.vue'),
+        name: 'CallRecordDrill',
+        meta: { title: '通话记录', activeMenu: '/call-history/call-record', noCache: true }
+      }
+    ]
+  },
+  // 兼容旧路径
+  {
+    path: '/callcenter/call-record',
+    redirect: '/call-history/call-record',
+    hidden: true
+  },
+  {
     path: '/callcenter/water-integration',
     component: Layout,
     children: [
@@ -288,6 +412,18 @@ export const constantRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/callcenter/water-outage/index.vue'),
         name: 'WaterOutage',
         meta: { title: '停水管理', icon: 'warning' }
+      }
+    ]
+  },
+  {
+    path: '/callcenter/water-affected-users',
+    component: Layout,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/callcenter/water-affected-users/index.vue'),
+        name: 'WaterAffectedUsers',
+        meta: { title: '受影响用户查询', icon: 'guide' }
       }
     ]
   },
@@ -325,6 +461,16 @@ export const constantRoutes: RouteRecordRaw[] = [
   {
     path: '/water-outage',
     redirect: '/callcenter/water-outage',
+    hidden: true
+  },
+  {
+    path: '/water-affected-users',
+    redirect: '/callcenter/water-affected-users',
+    hidden: true
+  },
+  {
+    path: '/water-hotline/water-affected-users',
+    redirect: '/callcenter/water-affected-users',
     hidden: true
   },
   {

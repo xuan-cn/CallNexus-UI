@@ -82,6 +82,8 @@ export interface WaterOutageMapUrl {
   configured?: boolean;
   /** GIS=威派格受影响用户；LEGACY=二级天地图静态入口 */
   source?: 'GIS' | 'LEGACY' | string;
+  /** 已配置但换票/连通失败时的说明（如内网不可达） */
+  message?: string;
 }
 
 export const OUTAGE_TEMPLATE_OPTIONS = [

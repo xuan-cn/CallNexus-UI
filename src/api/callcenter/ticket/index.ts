@@ -144,6 +144,14 @@ export interface TicketQuery extends PageQuery {
   createTimeBegin?: string;
   /** 创建时间止（含）yyyy-MM-dd HH:mm:ss */
   createTimeEnd?: string;
+  /** 业务类别（报表下钻） */
+  bizCategory?: string;
+  /** 业务主题（报表下钻） */
+  bizTopic?: string;
+  /** 片区（报表下钻） */
+  district?: string;
+  /** 转办部门名称（报表下钻） */
+  assignDeptName?: string;
   /**
    * 二级当前节点：未推送|待签收|…|上报|办结|终止；
    * READY_CLOSE_VISIT=上报及以后（可办结/回访）

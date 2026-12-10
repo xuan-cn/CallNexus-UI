@@ -7,6 +7,7 @@
           <p>计划 / 临时 / 欠费三类模板 · GIS 圈选受影响户号</p>
         </div>
         <div class="page-actions">
+          <el-button @click="openAffectedUsersPage">受影响用户查询</el-button>
           <el-button @click="reload">刷新</el-button>
           <el-button type="primary" icon="Plus" @click="openCreate">新增停水通知</el-button>
         </div>
@@ -288,7 +289,7 @@
                 <strong>画范围</strong>
                 <p>{{ mapHint }}</p>
               </div>
-              <el-button type="primary" plain size="small" :disabled="mapLoading || dialog.readonly" @click="reloadMap">
+              <el-button type="primary" plain size="small" :disabled="mapLoading || dialog.readonly || !mapUrl" @click="reloadMap">
                 {{ mapLoading ? '加载中…' : mapVisible ? '重新加载地图' : '加载地图' }}
               </el-button>
             </div>
@@ -348,7 +349,7 @@
                 <strong>辅助画范围</strong>
                 <p>{{ mapHint }}</p>
               </div>
-              <el-button type="primary" plain size="small" :disabled="mapLoading || dialog.readonly" @click="reloadMap">
+              <el-button type="primary" plain size="small" :disabled="mapLoading || dialog.readonly || !mapUrl" @click="reloadMap">
                 {{ mapLoading ? '加载中…' : mapVisible ? '重新加载地图' : '加载地图' }}
               </el-button>
             </div>
@@ -428,6 +429,7 @@
 
 <script setup lang="ts" name="WaterOutage">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadFile } from 'element-plus';
 import { Location, Search } from '@element-plus/icons-vue';
 import {
@@ -450,6 +452,7 @@ import {
   type WaterOutageSaveRequest
 } from '@/api/callcenter/water-outage';
 
+const router = useRouter();
 const loading = ref(false);
 const saving = ref(false);
 const rows = ref<WaterOutageNotice[]>([]);
@@ -457,23 +460,33 @@ const total = ref(0);
 const formRef = ref<FormInstance>();
 const mapUrl = ref('');
 const mapSource = ref('');
+const mapConfigured = ref(false);
+const mapMessage = ref('');
 const mapVisible = ref(false);
 const mapLoading = ref(false);
 const mapFrameRef = ref<HTMLIFrameElement | null>(null);
 
 const mapHint = computed(() => {
-  if (!mapUrl.value && !mapSource.value) {
-    return '尚未配置 GIS / 地图入口，可先手填影响区域摘要';
-  }
-  if (mapSource.value === 'GIS') {
+  if (mapUrl.value && mapSource.value === 'GIS') {
     return '打开后绘制范围或爆管分析，完成后自动回传户号与几何';
   }
-  return '打开地图后圈选，完成后回传摘要、几何与户号';
+  if (mapUrl.value) {
+    return '打开地图后圈选，完成后回传摘要、几何与户号';
+  }
+  if (mapConfigured.value && mapSource.value === 'GIS') {
+    return 'GIS 已配置，但当前环境访问不到内网地图服务，可先手填影响区域摘要';
+  }
+  return '尚未配置 GIS / 地图入口，可先手填影响区域摘要';
 });
 
 const mapPlaceholder = computed(() => {
   if (mapUrl.value) {
     return mapSource.value === 'GIS' ? '点击右上角加载受影响用户地图' : '点击右上角加载地图';
+  }
+  if (mapConfigured.value && mapSource.value === 'GIS') {
+    return mapMessage.value
+      ? `内网 GIS 暂不可达：${mapMessage.value}`
+      : '内网 GIS 暂不可达（后端需能访问供水对接里配置的 GIS 地址），可先手填范围与户号';
   }
   return '请在「供水对接」配置威派格 GIS（平台 GIS）或计划停水地图 URL';
 });
@@ -556,6 +569,10 @@ const onMoreCommand = (command: string, row: WaterOutageNotice) => {
   else if (command === 'remove') doRemove(row);
 };
 
+const openAffectedUsersPage = () => {
+  router.push('/callcenter/water-affected-users');
+};
+
 const switchType = (value: string) => {
   query.templateCode = value;
   query.pageNum = 1;
@@ -585,13 +602,21 @@ const loadMapUrl = async (opts: { silent?: boolean } = {}) => {
     const data = await getWaterOutageMapUrl();
     mapUrl.value = data?.mapUrl || '';
     mapSource.value = data?.source || '';
+    mapConfigured.value = Boolean(data?.configured);
+    mapMessage.value = data?.message || '';
     if (!mapUrl.value && !opts.silent) {
-      ElMessage.warning('未配置地图入口：请检查供水对接「受影响用户GIS」或「计划停水地图」');
+      if (mapConfigured.value && mapSource.value === 'GIS') {
+        ElMessage.warning(mapMessage.value || 'GIS 已配置，但内网地址当前不可达，可先手填范围');
+      } else {
+        ElMessage.warning('未配置地图入口：请检查供水对接「受影响用户GIS」或「计划停水地图」');
+      }
     }
     return Boolean(mapUrl.value);
   } catch (e: any) {
     mapUrl.value = '';
     mapSource.value = '';
+    mapConfigured.value = false;
+    mapMessage.value = e?.message || '';
     if (!opts.silent) {
       ElMessage.error(e?.message || '地图入口加载失败');
     }
@@ -829,7 +854,8 @@ const doRemove = async (row: WaterOutageNotice) => {
 onMounted(() => {
   window.addEventListener('message', onMapMessage);
   reload();
-  loadMapUrl();
+  // Intranet GIS often unreachable; probe quietly and show status in the map panel.
+  loadMapUrl({ silent: true });
 });
 
 onUnmounted(() => {
