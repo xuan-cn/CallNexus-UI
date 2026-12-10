@@ -30,6 +30,8 @@ export interface WaterVisitPolicy {
   formalUrgencyOptions?: Array<{ value: string; label: string; color?: string }>;
   /** 字典 water_visit_sample_condition */
   sampleConditions?: string[];
+  /** 来电业务受理默认工单模板（租户统一） */
+  intakeTemplateId?: string | number;
 }
 
 export type WaterVisitPolicyInput = WaterVisitPolicy;

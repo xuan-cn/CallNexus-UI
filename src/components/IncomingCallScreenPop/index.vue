@@ -107,22 +107,12 @@
               >
                智能体填单
               </el-button>
-              <el-select
-                v-model="ticketTemplateId"
-                clearable
-                placeholder="模板"
-                class="template-select"
-                size="small"
-                :title="selectedTicketTemplate?.templateName || '工单模板'"
+              <span
+                class="intake-template-label"
+                :title="selectedTicketTemplate?.templateName || '请在回访分流中配置来电受理模板'"
               >
-                <el-option
-                  v-for="item in ticketTemplates"
-                  :key="String(item.id)"
-                  :label="item.templateName"
-                  :value="item.id"
-                  :disabled="!item.enabled"
-                />
-              </el-select>
+                {{ selectedTicketTemplate?.templateName || '未配置受理模板' }}
+              </span>
             </div>
           </div>
 
@@ -1492,7 +1482,9 @@ const bootstrapFromPhone = async (overridePhone?: string) => {
     const enabledCustomer = customerTemplates.value.filter((item) => item.enabled);
     const enabledTicket = ticketTemplates.value.filter((item) => item.enabled);
     customerTemplateId.value = enabledCustomer.length === 1 ? enabledCustomer[0].id : undefined;
-    ticketTemplateId.value = enabledTicket.length === 1 ? enabledTicket[0].id : undefined;
+    const configuredIntakeId = visitPolicyRes?.data?.intakeTemplateId;
+    const configuredIntake = enabledTicket.find((item) => String(item.id) === String(configuredIntakeId));
+    ticketTemplateId.value = configuredIntake?.id ?? (enabledTicket.length === 1 ? enabledTicket[0].id : undefined);
     await Promise.all([loadHandoff(), loadUrgencyLevels()]);
     applySourceUrgency();
 
@@ -1697,6 +1689,10 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
     } catch {
       return;
     }
+  }
+  if (!ticketTemplateId.value) {
+    ElMessage.warning('请先在「回访分流」配置来电业务受理工单模板');
+    return;
   }
   if (kind === 'formal' && !willCreateTicket.value) {
     ElMessage.warning('未勾选「是否创建工单」，请改走简易办结，或勾选后再提交正式工单');
@@ -2179,7 +2175,14 @@ const handleClosed = () => emit('closed');
   gap: 8px;
   align-items: center;
 }
-.template-select { width: 128px; }
+.intake-template-label {
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
 
 .intake-section { margin-bottom: 12px; }
 .intake-section + .intake-section {

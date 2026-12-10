@@ -11,51 +11,28 @@
     <div v-loading="loading" class="policy-body">
       <el-empty v-if="!loading && !policy" description="回访策略加载失败，请确认是否有权限" />
       <el-form v-else-if="policy" label-position="top">
-        <el-alert
-          class="mb-3"
-          type="info"
-          :closable="false"
-          title="正式与简易可共用下方外呼任务。正式是否进智能体由「回访分流」里紧急程度多选决定；简易为办结后自动入队。"
-        />
-
         <el-form-item label="回访策略" required>
           <el-radio-group v-model="policy.mode" class="mode-group">
             <el-radio value="OFF" border>关闭</el-radio>
             <el-radio value="BOTH" border>开启（正式 + 简易共用）</el-radio>
           </el-radio-group>
+          <div class="app-hint">
+            {{ policy.mode === 'OFF' ? '关闭后不自动入队，仍可手工回访。' : '正式看分流；简易看办结后等待/有效期。' }}
+          </div>
         </el-form-item>
 
-        <div class="mode-card">
-          <template v-if="policy.mode === 'OFF'">
-            <strong>关闭</strong>
-            <ul>
-              <li>正式/简易均不自动入队；仍可手工登记回访</li>
-            </ul>
-          </template>
-          <template v-else>
-            <strong>正式 + 简易共用同一外呼任务</strong>
-            <ul>
-              <li>正式单：紧急程度已勾选且分流为智能体 → 进入下方任务；未勾选（如非常紧急）走人工</li>
-              <li>简易单：办结后登记号码，过等待时间且在有效期内由调度入队</li>
-            </ul>
-          </template>
-        </div>
-
         <template v-if="policy.mode !== 'OFF'">
-          <el-divider content-position="left">共用自动外呼任务</el-divider>
-
-          <el-form-item label="回访号码来源">
-            <el-checkbox v-model="policy.allowInboundCaller">允许使用原来电号码回访（简易自动）</el-checkbox>
-            <div class="app-hint w-full">仅对关联了呼入记录的工单生效；号码仍需核对，不会未确认就拨打。</div>
+          <el-form-item label="回访号码">
+            <el-checkbox v-model="policy.allowInboundCaller">允许用原来电号码（简易）</el-checkbox>
           </el-form-item>
 
-          <el-form-item label="自动外呼任务" required>
+          <el-form-item label="外呼任务" required>
             <el-select
               v-model="policy.taskId"
               class="w-full"
               filterable
               clearable
-              placeholder="请选择任务（如：供水工单智能回访）"
+              placeholder="选择自动外呼任务"
             >
               <el-option v-for="item in policy.tasks" :key="item.id" :label="taskOptionLabel(item)" :value="item.id" />
             </el-select>
@@ -64,9 +41,8 @@
               class="mt-2"
               type="warning"
               :closable="false"
-              title="暂无可用任务。请先在「任务管理 → 自动外呼」创建智能体外呼任务（不含普通名单），并绑定已发布的回访流程。"
+              title="暂无任务，请先在「自动外呼」创建智能体外呼任务。"
             />
-            <div v-else class="app-hint">正式智能体回访、简易办结自动回访都进入此任务</div>
           </el-form-item>
 
           <el-row :gutter="16">
@@ -91,11 +67,10 @@
                     <el-option label="天" value="day" />
                   </el-select>
                 </div>
-                <div class="app-hint">折合 {{ policy.expiryMinutes }} 分钟</div>
+                <div class="app-hint">={{ policy.expiryMinutes }} 分钟；仅简易单</div>
               </el-form-item>
             </el-col>
           </el-row>
-          <div class="app-hint mb-3">等待/有效期只作用于简易单调度扫单；正式单智能体回访仍按分流结果即时入队。</div>
         </template>
       </el-form>
     </div>

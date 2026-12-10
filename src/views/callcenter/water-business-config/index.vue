@@ -4,7 +4,6 @@
       <div class="biz-shell__header">
         <div class="page-heading">
           <h3>回访分流</h3>
-          <p>正式单上报后分流 · 简易单办结后回访 · 模板绑定外呼任务</p>
         </div>
         <div class="page-actions">
           <el-button @click="reloadAll">刷新</el-button>
@@ -31,7 +30,6 @@
             <span class="lane-mark">正式</span>
             <div>
               <h4>正式工单分流</h4>
-              <p>推二级后按节点自动判智能体 / 人工，先回访再办结</p>
             </div>
           </div>
 
@@ -41,7 +39,6 @@
                 <div class="switch-row" :class="{ on: policy.aiEnabled }">
                   <div>
                     <strong>智能体回访</strong>
-                    <p>{{ policy.aiEnabled ? `按「${judgeFieldsLabel}」对照下方条件` : '关闭则一律人工' }}</p>
                   </div>
                   <el-switch v-model="policy.aiEnabled" />
                 </div>
@@ -49,7 +46,6 @@
                 <div class="switch-row" :class="{ on: policy.requireVisitBeforeClose }">
                   <div>
                     <strong>关单前需回访</strong>
-                    <p>未回访不可办结</p>
                   </div>
                   <el-switch v-model="policy.requireVisitBeforeClose" />
                 </div>
@@ -105,7 +101,7 @@
                 </div>
 
                 <div class="field-block field-block--wide">
-                  <label>可走智能体回访的紧急程度</label>
+                  <label>可走智能体的紧急程度</label>
                   <el-select
                     v-model="policy.formalUrgencyCodes"
                     class="w-full"
@@ -113,7 +109,7 @@
                     collapse-tags
                     collapse-tags-tooltip
                     :disabled="!policy.aiEnabled"
-                    placeholder="多选：勾选的紧急程度才可进智能体回访"
+                    placeholder="勾选后可进智能体，其余走人工"
                   >
                     <el-option
                       v-for="item in formalUrgencyOptions"
@@ -127,7 +123,6 @@
                       </span>
                     </el-option>
                   </el-select>
-                  <p class="field-hint">未勾选的紧急程度（如非常紧急/12345）一律人工，不进 AI；选项来自紧急程度配置，可动态增减</p>
                 </div>
               </div>
             </div>
@@ -135,21 +130,13 @@
             <div class="panel panel--conditions" :class="{ 'is-empty': !policy.conditions.length }">
               <div class="cond-hero">
                 <div class="cond-hero__main">
-                  <div class="cond-kicker">核心规则</div>
                   <h3>分流条件</h3>
-                  <p>
-                    对照二级「{{ judgeFieldsLabel }}」逐条核对；
-                    <b>全部符合</b>走智能体，<b>任一条不符</b>走人工
-                  </p>
+                  <p>对照「{{ judgeFieldsLabel }}」：全符合 → 智能体，否则人工</p>
                 </div>
                 <div class="cond-hero__meta">
                   <div class="cond-count">
                     <strong>{{ policy.conditions.length }}</strong>
-                    <span>条条件</span>
-                  </div>
-                  <div class="cond-flow">
-                    <span class="flow-pill flow-pill--ai">全符合 → 智能体</span>
-                    <span class="flow-pill flow-pill--manual">否则 → 人工</span>
+                    <span>条</span>
                   </div>
                 </div>
               </div>
@@ -184,14 +171,13 @@
               </div>
 
               <div v-if="!policy.conditions.length" class="empty-rule empty-rule--hero">
-                <strong>还没有分流条件</strong>
-                <span>客户侧规则通常较多，可先「批量导入」整份清单，再逐条微调</span>
+                <strong>暂无条件</strong>
                 <div class="empty-actions">
-                  <el-button type="primary" @click="addCondition">添加第一条</el-button>
+                  <el-button type="primary" @click="addCondition">添加</el-button>
                   <el-button @click="openBatchImport">批量导入</el-button>
                 </div>
               </div>
-              <div v-else-if="!filteredConditionRows.length" class="empty-rule">无匹配条件</div>
+              <div v-else-if="!filteredConditionRows.length" class="empty-rule">无匹配</div>
               <div v-else class="rule-list rule-list--tall">
                 <div
                   v-for="row in filteredConditionRows"
@@ -203,7 +189,7 @@
                     v-model="row.item.text"
                     maxlength="120"
                     show-word-limit
-                    placeholder="写一条可判断的规则，例如：非常紧急的先人工"
+                    placeholder="例如：非常紧急的先人工"
                   />
                   <div class="rule-ops">
                     <el-button
@@ -229,30 +215,39 @@
           <div class="lane-head">
             <span class="lane-mark">共用</span>
             <div>
-              <h4>正式 / 简易共用外呼任务</h4>
-              <p>任务共用；正式是否进智能体由上方「紧急程度多选」决定，不是写死全部正式单</p>
+              <h4>来电受理与外呼</h4>
             </div>
           </div>
 
           <div class="panel panel--shared">
             <div class="shared-hero">
-              <div class="shared-flow">
-                <span class="shared-chip">正式 · 勾选紧急程度</span>
-                <span class="shared-join">+</span>
-                <span class="shared-chip">简易 · 调度入队</span>
-                <span class="shared-join">→</span>
-                <span class="shared-chip shared-chip--task">同一外呼任务</span>
+              <div class="field-block intake-template-block">
+                <label>来电受理模板</label>
+                <el-select
+                  v-model="policy.intakeTemplateId"
+                  class="intake-template-select"
+                  filterable
+                  clearable
+                  placeholder="弹屏统一使用"
+                >
+                  <el-option
+                    v-for="item in enabledTicketTemplates"
+                    :key="String(item.id)"
+                    :label="item.templateName"
+                    :value="item.id"
+                  />
+                </el-select>
               </div>
-              <div class="switch-row switch-row--compact" :class="{ on: policy.simpleDefaultCallback }">
-                <div>
-                  <strong>简易办结自动回访</strong>
-                  <p>{{ policy.simpleDefaultCallback ? '开：办结后登记号码，按等待/有效期由调度入队' : '关：简易单不自动入队（正式仍可用该任务）' }}</p>
-                </div>
+              <label class="shared-switch-line">
+                <span>简易自动回访</span>
                 <el-switch v-model="policy.simpleDefaultCallback" />
-              </div>
+              </label>
             </div>
 
             <div v-loading="templateLoading" class="shared-list">
+              <p v-if="templateBindings.length > 1" class="field-hint template-multi-hint">
+                {{ templateBindings.length }} 个模板，请绑同一外呼任务；多余可停用。
+              </p>
               <div v-if="!templateBindings.length" class="empty-rule">暂无工单模板</div>
               <div v-for="row in templateBindings" :key="String(row.template.id)" class="shared-card">
                 <div class="shared-card__name">
@@ -260,6 +255,12 @@
                   <el-tag size="small" effect="light" :type="row.template.enabled ? 'success' : 'info'">
                     {{ row.template.enabled ? '启用' : '停用' }}
                   </el-tag>
+                  <el-tag
+                    v-if="isIntakeTemplate(row.template)"
+                    size="small"
+                    effect="plain"
+                    type="warning"
+                  >来电受理</el-tag>
                 </div>
                 <div class="shared-card__row">
                   <div class="shared-card__task" :class="{ 'is-on': !!row.taskLabel, 'is-off': !row.taskLabel }">
@@ -287,7 +288,7 @@
     <TicketCallbackPolicyDialog ref="callbackPolicyDialog" @saved="loadTemplates" />
 
     <el-dialog v-model="batchImportVisible" title="批量导入分流条件" width="520px" destroy-on-close>
-      <p class="batch-hint">每行一条；已存在的内容会自动跳过。适合一次粘贴客户整理好的规则清单。</p>
+      <p class="batch-hint">每行一条，重复自动跳过。</p>
       <el-input
         v-model="batchImportText"
         type="textarea"
@@ -420,10 +421,14 @@ const defaultPolicy = (): WaterVisitPolicy => ({
   formalUrgencyOptions: [...fallbackFormalUrgencyOptions],
   simpleDefaultCallback: false,
   requireVisitBeforeClose: false,
-  sampleConditions: [...sampleConditions.value]
+  sampleConditions: [...sampleConditions.value],
+  intakeTemplateId: undefined
 });
 
 const policy = reactive<WaterVisitPolicy>(defaultPolicy());
+const enabledTicketTemplates = computed(() => ticketTemplates.value.filter((item) => item.enabled !== false));
+const isIntakeTemplate = (template?: FormTemplate) =>
+  template?.id != null && policy.intakeTemplateId != null && String(template.id) === String(policy.intakeTemplateId);
 const availableSamples = computed(() =>
   sampleConditions.value.filter((sample) => !policy.conditions.some((item) => item.text === sample))
 );
@@ -486,6 +491,7 @@ const applyPolicy = (data?: WaterVisitPolicy) => {
   policy.formalUrgencyCodes = normalizeFormalUrgencyCodes(next.formalUrgencyCodes);
   policy.formalUrgencyOptions = [...formalUrgencyOptions.value];
   policy.sampleConditions = [...sampleConditions.value];
+  policy.intakeTemplateId = next.intakeTemplateId ?? undefined;
 };
 
 const loadAiAgents = async () => {
@@ -626,7 +632,8 @@ const saveVisitTab = async () => {
       judgeField: (policy.judgeFields && policy.judgeFields[0]) || 'handleResult',
       formalUrgencyCodes: formalCodes,
       simpleDefaultCallback: policy.simpleDefaultCallback,
-      requireVisitBeforeClose: policy.requireVisitBeforeClose
+      requireVisitBeforeClose: policy.requireVisitBeforeClose,
+      intakeTemplateId: policy.intakeTemplateId
     };
     const { data } = await saveWaterVisitPolicy(payload);
     applyPolicy(data);
@@ -775,12 +782,25 @@ onMounted(() => {
 .shared-hero {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 12px 16px;
+  gap: 12px 24px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--el-color-primary-light-7);
   background: linear-gradient(180deg, var(--el-color-primary-light-9) 0%, #fff 100%);
+}
+
+.shared-switch-line {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 2px;
+  padding: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .shared-flow {
@@ -810,13 +830,6 @@ onMounted(() => {
   color: var(--muted);
   font-size: 13px;
   font-weight: 700;
-}
-
-.switch-row--compact {
-  min-height: 56px;
-  margin: 0;
-  flex: 1 1 280px;
-  max-width: 420px;
 }
 
 .shared-list {
@@ -1112,6 +1125,20 @@ onMounted(() => {
   color: var(--muted, #909399);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.intake-template-block {
+  width: 280px;
+  max-width: 100%;
+  margin: 0;
+}
+
+.intake-template-select {
+  width: 100%;
+}
+
+.template-multi-hint {
+  margin: 0 0 10px;
 }
 
 .urgency-opt {

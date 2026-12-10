@@ -1500,7 +1500,12 @@ const continueAiVisit = async () => {
     }
     await reload();
   } catch (error: any) {
-    ElMessage.error(error?.message || '自动入队失败，请确认工单有有效联系电话');
+    const msg = String(error?.message || '');
+    if (msg.includes('已存在')) {
+      ElMessage.warning(msg);
+    } else {
+      ElMessage.error(msg || '自动入队失败，请确认工单有有效联系电话');
+    }
   } finally {
     processBusy.value = false;
   }
