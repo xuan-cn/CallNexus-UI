@@ -2,6 +2,7 @@
   <div class="dashboard" :class="{ 'is-loading': loading }">
     <section class="page-head">
       <div class="page-head-glow" aria-hidden="true" />
+      <div class="page-head-mesh" aria-hidden="true" />
       <div class="page-head-copy">
         <div class="eyebrow"><span class="live-dot"></span>{{ periodKicker }}</div>
         <h1>智能客服业务看板</h1>
@@ -98,28 +99,28 @@
           <div class="overview-legend">
             <div class="legend-row is-static">
               <span class="legend-label">
-                <i class="stat-dot" style="background: #909399" />
+                <i class="stat-dot" style="background: #94a3b8" />
                 客户总量
               </span>
               <strong>{{ overview?.customerTotal || 0 }}</strong>
             </div>
             <div class="legend-row is-static">
               <span class="legend-label">
-                <i class="stat-dot" style="background: var(--el-color-primary)" />
+                <i class="stat-dot" style="background: #2563eb" />
                 {{ periodPrefix }}新增
               </span>
               <strong>{{ overview?.customerPeriodNew || 0 }}</strong>
             </div>
             <button type="button" class="legend-row is-warn" @click="openUnassignedCustomer">
               <span class="legend-label">
-                <i class="stat-dot" style="background: #e6a23c" />
+                <i class="stat-dot" style="background: #6366f1" />
                 未分配
               </span>
               <strong>{{ overview?.customerUnassigned || 0 }}</strong>
             </button>
             <div class="legend-row is-static">
               <span class="legend-label">
-                <i class="stat-dot" style="background: #67c23a" />
+                <i class="stat-dot" style="background: #0ea5e9" />
                 已分配
               </span>
               <strong>{{ customerAssigned }}</strong>
@@ -322,10 +323,7 @@ const ticketPending = computed(
 
 const navigateDashboard = (key: DashboardLinkKey, query?: Record<string, string>) => {
   const path = resolveDashboardPath(key);
-  if (!path || !isNavigablePath(path)) {
-    ElMessage.warning('未找到对应页面，请从左侧菜单进入');
-    return;
-  }
+  if (!path || !isNavigablePath(path)) return;
   void router.push(query ? { path, query } : path);
 };
 
@@ -348,7 +346,7 @@ const metrics = computed(() => [
     change: `总量 ${overview.value?.ticketTotal || 0}`,
     positive: ticketPending.value === 0,
     alert: ticketPending.value > 0,
-    tone: 'orange',
+    tone: 'blue',
     icon: Tickets,
     onClick: openTicket
   },
@@ -359,7 +357,7 @@ const metrics = computed(() => [
     change: `总量 ${overview.value?.customerTotal || 0}`,
     positive: (overview.value?.customerUnassigned || 0) === 0,
     alert: (overview.value?.customerUnassigned || 0) > 0,
-    tone: 'orange',
+    tone: 'blue',
     icon: UserFilled,
     onClick: openUnassignedCustomer
   },
@@ -388,10 +386,10 @@ const metrics = computed(() => [
 ]);
 
 const ticketBars = computed(() => [
-  { label: '待处理', value: Number(overview.value?.ticketOpen || 0), color: '#e6a23c' },
-  { label: '处理中', value: Number(overview.value?.ticketProcessing || 0), color: 'var(--el-color-primary)' },
-  { label: '已解决', value: Number(overview.value?.ticketResolved || 0), color: '#67c23a' },
-  { label: '已关闭', value: Number(overview.value?.ticketClosed || 0), color: '#909399' }
+  { label: '待处理', value: Number(overview.value?.ticketOpen || 0), color: '#818cf8' },
+  { label: '处理中', value: Number(overview.value?.ticketProcessing || 0), color: '#2563eb' },
+  { label: '已解决', value: Number(overview.value?.ticketResolved || 0), color: '#0ea5e9' },
+  { label: '已关闭', value: Number(overview.value?.ticketClosed || 0), color: '#94a3b8' }
 ]);
 
 const ticketChartRef = ref<HTMLDivElement>();
@@ -407,6 +405,8 @@ const doughnutOption = (data: Array<{ name: string; value: number; color: string
       trigger: 'item',
       backgroundColor: 'rgba(15, 23, 42, 0.92)',
       borderWidth: 0,
+      borderRadius: 8,
+      padding: [8, 12],
       textStyle: { color: '#fff', fontSize: 12 },
       formatter: '{b}: {c} ({d}%)'
     },
@@ -416,26 +416,26 @@ const doughnutOption = (data: Array<{ name: string; value: number; color: string
       left: 'center',
       top: '36%',
       textStyle: {
-        color: '#303133',
-        fontSize: 24,
-        fontWeight: 700,
-        lineHeight: 28,
-        letterSpacing: '-0.03em'
+        color: '#1f2a37',
+        fontSize: 26,
+        fontWeight: 750,
+        lineHeight: 30,
+        letterSpacing: '-0.04em'
       },
-      subtextStyle: { color: '#909399', fontSize: 12, lineHeight: 18 }
+      subtextStyle: { color: '#6b7a90', fontSize: 12, lineHeight: 18 }
     },
     series: [
       {
         type: 'pie',
-        radius: ['58%', '76%'],
+        radius: ['56%', '74%'],
         center: ['50%', '50%'],
         avoidLabelOverlap: true,
-        itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 3 },
+        itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 3 },
         label: { show: false },
         labelLine: { show: false },
         data: total
           ? data
-          : [{ name: emptyText, value: 1, itemStyle: { color: '#ebeef5' }, tooltip: { show: false } }]
+          : [{ name: emptyText, value: 1, itemStyle: { color: '#e8eef6' }, tooltip: { show: false } }]
       }
     ]
   };
@@ -459,8 +459,8 @@ const renderCustomerChart = () => {
   customerChart.setOption(
     doughnutOption(
       [
-        { name: '未分配', value: Number(overview.value?.customerUnassigned || 0), color: '#e6a23c' },
-        { name: '已分配', value: customerAssigned.value, color: '#67c23a' }
+        { name: '未分配', value: Number(overview.value?.customerUnassigned || 0), color: '#6366f1' },
+        { name: '已分配', value: customerAssigned.value, color: '#0ea5e9' }
       ],
       '客户'
     ),
@@ -547,8 +547,8 @@ const todos = computed<TodoItem[]>(() => [
     title: '待办工单',
     description: ticketPending.value > 0 ? '有工单等待处理或跟进' : '暂无待办工单',
     count: `${ticketPending.value} 单`,
-    tone: 'orange',
-    tagType: ticketPending.value > 0 ? 'warning' : 'info',
+    tone: 'blue',
+    tagType: 'info',
     icon: Tickets,
     urgent: ticketPending.value > 0,
     action: 'TICKET'
@@ -557,8 +557,8 @@ const todos = computed<TodoItem[]>(() => [
     title: '未分配客户',
     description: (overview.value?.customerUnassigned || 0) > 0 ? '客户资料待分配跟进' : '客户均已分配',
     count: `${overview.value?.customerUnassigned || 0} 位`,
-    tone: 'orange',
-    tagType: (overview.value?.customerUnassigned || 0) > 0 ? 'warning' : 'info',
+    tone: 'blue',
+    tagType: 'info',
     icon: UserFilled,
     urgent: (overview.value?.customerUnassigned || 0) > 0,
     action: 'CUSTOMER'
@@ -567,8 +567,8 @@ const todos = computed<TodoItem[]>(() => [
     title: '未处理留言',
     description: (overview.value?.voicemailPending || 0) > 0 ? '客户留言需要回访' : '暂无待处理留言',
     count: `${overview.value?.voicemailPending || 0} 条`,
-    tone: 'red',
-    tagType: (overview.value?.voicemailPending || 0) > 0 ? 'danger' : 'info',
+    tone: 'blue',
+    tagType: 'info',
     icon: Bell,
     urgent: (overview.value?.voicemailPending || 0) > 0,
     action: 'VOICEMAIL'
@@ -644,11 +644,11 @@ const dashboardRouteTargets: Record<DashboardLinkKey, DashboardRouteTarget> = {
 
 const quickActions: QuickAction[] = [
   { label: '客户管理', desc: '客户资料与跟进', tone: 'blue', icon: User, routeKey: 'customer' },
-  { label: '工单管理', desc: '服务闭环处理', tone: 'orange', icon: Tickets, routeKey: 'ticket' },
+  { label: '工单管理', desc: '服务闭环处理', tone: 'blue', icon: Tickets, routeKey: 'ticket' },
   { label: '通话记录', desc: '呼入呼出明细', tone: 'blue', icon: Document, routeKey: 'callRecord' },
   { label: '外呼任务', desc: '任务进度跟踪', tone: 'green', icon: Phone, routeKey: 'outboundTask' },
   { label: '首页大屏', desc: '现场实时监控', tone: 'green', icon: DataAnalysis, routeKey: 'screenHome' },
-  { label: '未分配客户', desc: '待分配线索', tone: 'orange', icon: UserFilled, routeKey: 'customer' }
+  { label: '未分配客户', desc: '待分配线索', tone: 'blue', icon: UserFilled, routeKey: 'customer' }
 ];
 
 const EXCLUDED_DASHBOARD_ROUTE_NAMES = new Set(['TicketWorkflowForm', 'CustomerDetailWorkspace']);
@@ -790,26 +790,34 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .dashboard {
-  /* 主色蓝 + 预警橙 + 成功绿 + 中性灰，统一一套 */
-  --ink: #303133;
-  --muted: #909399;
-  --line: #ebeef5;
-  --soft: #fafafa;
+  --ink: #1f2a37;
+  --muted: #6b7a90;
+  --line: rgba(31, 42, 55, 0.08);
+  --soft: #f4f7fb;
   --cell: #ffffff;
-  --cell-line: #ebeef5;
+  --cell-line: rgba(31, 42, 55, 0.08);
   --card: #ffffff;
   --accent: var(--el-color-primary);
-  --hover: #f5f7fa;
-  --warn: #e6a23c;
-  --ok: #67c23a;
-  --section-gap: 12px;
+  --hover: #f0f5fb;
+  --warn: #c45c6a;
+  --warn-soft: #fbf4f5;
+  --warn-mid: #f3e4e7;
+  --ok: #16a34a;
+  --danger: #c45c6a;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.04);
+  --shadow-hover: 0 4px 12px rgba(15, 23, 42, 0.08), 0 14px 28px rgba(37, 99, 235, 0.08);
+  --section-gap: 14px;
+  --radius: 12px;
   display: flex;
   flex-direction: column;
   gap: var(--section-gap);
   min-height: calc(100vh - 84px);
-  padding: 16px 18px 22px;
+  padding: 16px 18px 24px;
   color: var(--ink);
-  background: #ffffff;
+  background:
+    radial-gradient(ellipse 80% 50% at 100% -10%, rgba(37, 99, 235, 0.08), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 0% 100%, rgba(14, 165, 233, 0.05), transparent 50%),
+    linear-gradient(180deg, #f7f9fc 0%, #eef2f7 100%);
   transition: opacity 0.22s ease;
 
   &.is-loading > :not(.page-head) {
@@ -822,7 +830,6 @@ onBeforeUnmount(() => {
     margin-bottom: 0 !important;
   }
 
-  /* 覆盖全局 .panel { margin-bottom: 12px }，避免区块间距叠加 */
   .panel {
     margin-bottom: 0 !important;
   }
@@ -830,9 +837,10 @@ onBeforeUnmount(() => {
 
 .panel {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--card);
-  box-shadow: none;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
 }
 
 .page-head {
@@ -841,24 +849,37 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 16px 20px;
+  padding: 20px 22px;
   margin-bottom: 0;
   overflow: hidden;
   color: #fff;
-  border: 1px solid var(--el-color-primary-light-5);
-  border-radius: 6px;
-  background: linear-gradient(90deg, var(--el-color-primary) 0%, var(--el-color-primary-light-3) 100%);
-  box-shadow: none;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background:
+    linear-gradient(135deg, #1d4ed8 0%, #2563eb 42%, #0ea5e9 100%);
+  box-shadow: 0 10px 28px rgba(37, 99, 235, 0.22);
 }
 
 .page-head-glow {
   position: absolute;
-  right: -40px;
-  top: -56px;
-  width: 180px;
-  height: 180px;
+  right: -48px;
+  top: -72px;
+  width: 220px;
+  height: 220px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.18), transparent 68%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22), transparent 68%);
+  pointer-events: none;
+}
+
+.page-head-mesh {
+  position: absolute;
+  inset: 0;
+  opacity: 0.18;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.12) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(120deg, transparent 10%, #000 55%, transparent 100%);
   pointer-events: none;
 }
 
@@ -869,19 +890,20 @@ onBeforeUnmount(() => {
   flex: 1;
 
   h1 {
-    margin: 4px 0 2px;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
+    margin: 6px 0 4px;
+    font-size: 24px;
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
   }
 
   p {
     margin: 0;
-    max-width: 480px;
-    color: rgba(226, 239, 255, 0.75);
+    max-width: 520px;
+    color: rgba(236, 246, 255, 0.82);
     font-size: 13px;
-    line-height: 1.4;
+    line-height: 1.5;
   }
 }
 
@@ -898,53 +920,59 @@ onBeforeUnmount(() => {
 .page-head-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 
   :deep(.el-button--primary) {
     height: 30px;
-    border-radius: 4px;
+    border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.28);
     color: #fff;
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(6px);
   }
 
   :deep(.el-button--primary:hover) {
-    background: rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.26);
   }
 }
 
 .date-chip {
-  padding: 4px 10px;
-  color: rgba(255, 255, 255, 0.95);
+  padding: 5px 11px;
+  color: rgba(255, 255, 255, 0.96);
   font-size: 12px;
   white-space: nowrap;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(6px);
 }
 
 .eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: rgba(255, 255, 255, 0.92);
+  padding: 3px 10px 3px 8px;
+  color: rgba(255, 255, 255, 0.95);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 .live-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.45);
+  background: #86efac;
+  box-shadow: 0 0 0 0 rgba(134, 239, 172, 0.5);
   animation: live-pulse 1.8s ease-out infinite;
 }
 
 @keyframes live-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.4); }
-  70% { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(134, 239, 172, 0.45); }
+  70% { box-shadow: 0 0 0 7px rgba(134, 239, 172, 0); }
 }
 
 .period-filter {
@@ -952,40 +980,41 @@ onBeforeUnmount(() => {
   flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 10px;
 
   :deep(.el-radio-group) {
-    --el-border-radius-base: 4px;
+    --el-border-radius-base: 8px;
   }
 
   :deep(.el-radio-button__inner) {
     min-width: 0;
-    height: 26px;
-    padding: 0 10px;
+    height: 28px;
+    padding: 0 12px;
     font-size: 12px;
-    line-height: 24px;
+    line-height: 26px;
     color: rgba(255, 255, 255, 0.92);
     background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.22);
     box-shadow: none;
   }
 
   :deep(.el-radio-button:first-child .el-radio-button__inner) {
-    border-left-color: rgba(255, 255, 255, 0.24);
+    border-left-color: rgba(255, 255, 255, 0.22);
   }
 
   :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
-    color: var(--el-color-primary);
+    color: #1d4ed8;
     background: #fff;
     border-color: #fff;
     box-shadow: none;
   }
 
   :deep(.el-range-editor.el-input__wrapper) {
-    height: 26px;
+    height: 28px;
     padding: 0 8px;
+    border-radius: 8px;
     background: rgba(255, 255, 255, 0.14);
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24) inset;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22) inset;
   }
 
   :deep(.el-range-input) {
@@ -1013,7 +1042,7 @@ onBeforeUnmount(() => {
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
   margin-bottom: 0;
 }
 
@@ -1024,39 +1053,54 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
-  padding: 14px 16px;
+  padding: 16px 16px 16px 18px;
   overflow: hidden;
   cursor: pointer;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #fff;
-  box-shadow: none;
-  transition: border-color 0.15s ease;
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
+  box-shadow: var(--shadow);
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
 
   &::before {
     position: absolute;
     left: 0;
-    top: 10px;
-    bottom: 10px;
+    top: 12px;
+    bottom: 12px;
     width: 3px;
     content: '';
-    border-radius: 0 3px 3px 0;
+    border-radius: 0 4px 4px 0;
     background: var(--el-color-primary);
+  }
+
+  &::after {
+    position: absolute;
+    right: -20px;
+    top: -28px;
+    width: 88px;
+    height: 88px;
+    content: '';
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(37, 99, 235, 0.08), transparent 70%);
+    pointer-events: none;
   }
 
   &.tone-orange::before { background: var(--warn); }
   &.tone-blue::before { background: var(--el-color-primary); }
   &.tone-green::before { background: var(--ok); }
-  &.tone-red::before { background: #f56c6c; }
+  &.tone-red::before { background: var(--danger); }
   &.tone-purple::before,
   &.tone-cyan::before { background: var(--el-color-primary); }
 
   &.is-alert {
-    border-color: #f5dab1;
+    border-color: rgba(37, 99, 235, 0.22);
+    background: #fff;
   }
 
   &:hover {
-    border-color: var(--el-color-primary-light-5);
+    border-color: rgba(37, 99, 235, 0.28);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-hover);
   }
 
   small {
@@ -1073,7 +1117,7 @@ onBeforeUnmount(() => {
 
 .metric-main {
   display: grid;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
   flex: 1;
 }
@@ -1085,22 +1129,29 @@ onBeforeUnmount(() => {
 }
 
 .metric-icon {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   color: var(--el-color-primary);
-  background: #ecf5ff;
-  font-size: 16px;
+  background: #eff6ff;
+  font-size: 17px;
+  transition: transform 0.2s ease;
 
-  &.orange { color: #b88230; background: #fdf6ec; }
+  &.orange { color: #b4535f; background: #fbf4f5; }
   &.blue,
   &.purple,
-  &.cyan { color: var(--el-color-primary); background: #ecf5ff; }
-  &.green { color: #529b2e; background: #f0f9eb; }
-  &.red { color: #c45656; background: #fef0f0; }
+  &.cyan { color: #1d4ed8; background: #eff6ff; }
+  &.green { color: #15803d; background: #f0fdf4; }
+  &.red { color: #b4535f; background: #fbf4f5; }
+}
+
+.metric-card:hover .metric-icon {
+  transform: scale(1.06);
 }
 
 .metric-value {
@@ -1111,11 +1162,11 @@ onBeforeUnmount(() => {
 
   strong {
     color: var(--ink);
-    font-size: 26px;
-    font-weight: 700;
+    font-size: 28px;
+    font-weight: 750;
     line-height: 1;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.04em;
   }
 
   em {
@@ -1128,15 +1179,15 @@ onBeforeUnmount(() => {
 
 .blue,
 .cyan,
-.purple { color: var(--el-color-primary); background: #ecf5ff; }
-.green { color: #529b2e; background: #f0f9eb; }
-.orange { color: #b88230; background: #fdf6ec; }
-.red { color: #c45656; background: #fef0f0; }
+.purple { color: #1d4ed8; background: #eff6ff; }
+.green { color: #15803d; background: #f0fdf4; }
+.orange { color: #b4535f; background: #fbf4f5; }
+.red { color: #b4535f; background: #fbf4f5; }
 
 .main-grid,
 .bottom-grid {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   margin-bottom: 0;
 }
 
@@ -1152,7 +1203,7 @@ onBeforeUnmount(() => {
 .panel {
   display: flex;
   flex-direction: column;
-  padding: 14px 16px;
+  padding: 16px 18px;
   min-height: 0;
 }
 
@@ -1165,14 +1216,17 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .panel-meta {
-  color: #909399;
+  padding: 3px 10px;
+  color: var(--muted);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
+  border-radius: 999px;
+  background: var(--soft);
 }
 
 .panel-title {
@@ -1184,8 +1238,8 @@ onBeforeUnmount(() => {
     width: 3px;
     height: 14px;
     content: '';
-    border-radius: 2px;
-    background: var(--el-color-primary);
+    border-radius: 3px;
+    background: linear-gradient(180deg, #60a5fa, #2563eb);
   }
 
   h2 {
@@ -1193,6 +1247,7 @@ onBeforeUnmount(() => {
     color: var(--ink);
     font-size: 15px;
     font-weight: 700;
+    letter-spacing: -0.01em;
   }
 }
 
@@ -1203,7 +1258,7 @@ onBeforeUnmount(() => {
 .overview-body {
   display: grid;
   grid-template-columns: minmax(150px, 1fr) minmax(180px, 1.1fr);
-  gap: 10px 14px;
+  gap: 10px 16px;
   align-items: center;
   flex: 0 0 auto;
   min-height: 0;
@@ -1211,7 +1266,7 @@ onBeforeUnmount(() => {
 
 .overview-chart {
   width: 100%;
-  height: 168px;
+  height: 176px;
   min-width: 0;
 }
 
@@ -1228,28 +1283,29 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 10px;
   width: 100%;
-  min-height: 40px;
+  min-height: 42px;
   padding: 10px 14px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 10px;
   background: var(--soft);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
 
   strong {
     color: var(--ink);
     font-size: 18px;
-    font-weight: 700;
+    font-weight: 720;
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }
 
   &:hover {
-    border-color: var(--line);
+    border-color: rgba(37, 99, 235, 0.16);
     background: #fff;
+    transform: translateX(2px);
   }
 
   &.is-static {
@@ -1258,19 +1314,21 @@ onBeforeUnmount(() => {
     &:hover {
       border-color: transparent;
       background: var(--soft);
+      transform: none;
     }
   }
 
   &.is-warn {
-    background: #fdf6ec;
+    background: #f5f3ff;
+    border-color: rgba(99, 102, 241, 0.16);
 
     strong {
-      color: #b88230;
+      color: #4f46e5;
     }
 
     &:hover {
-      border-color: #f5dab1;
-      background: #fdf6ec;
+      border-color: rgba(99, 102, 241, 0.28);
+      background: #f5f3ff;
     }
   }
 }
@@ -1285,10 +1343,11 @@ onBeforeUnmount(() => {
 }
 
 .stat-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex: 0 0 auto;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.04);
 }
 
 .traffic-panel {
@@ -1298,7 +1357,7 @@ onBeforeUnmount(() => {
 .traffic-strip {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
   width: 100%;
 }
 
@@ -1310,26 +1369,28 @@ onBeforeUnmount(() => {
   width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 10px 12px;
+  padding: 12px 12px;
   overflow: hidden;
   border: 1px solid var(--cell-line);
-  border-radius: 6px;
-  background: #fff;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
   box-sizing: border-box;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 
   &.is-click {
     cursor: pointer;
   }
 
   &:hover {
-    border-color: var(--el-color-primary-light-5);
+    border-color: rgba(37, 99, 235, 0.22);
     background: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
   }
 
   &.is-warn {
-    border-color: #f5dab1;
-    background: #fdf6ec;
+    border-color: rgba(196, 92, 106, 0.22);
+    background: #fff;
 
     &::before {
       position: absolute;
@@ -1343,7 +1404,7 @@ onBeforeUnmount(() => {
     }
 
     .traffic-value strong {
-      color: #b88230;
+      color: #b4535f;
     }
   }
 }
@@ -1352,13 +1413,13 @@ onBeforeUnmount(() => {
   height: 4px;
   overflow: hidden;
   border-radius: 999px;
-  background: #ebeef5;
+  background: #e8eef6;
 
   span {
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, var(--el-color-primary-light-3), var(--el-color-primary));
+    background: linear-gradient(90deg, #60a5fa, #2563eb);
     transition: width 0.35s ease;
   }
 }
@@ -1379,11 +1440,11 @@ onBeforeUnmount(() => {
 .traffic-icon {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  color: var(--el-color-primary);
-  background: #ecf5ff;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: #1d4ed8;
+  background: #eff6ff;
   font-size: 13px;
 }
 
@@ -1394,11 +1455,11 @@ onBeforeUnmount(() => {
 
   strong {
     color: var(--ink);
-    font-size: 20px;
-    font-weight: 700;
+    font-size: 22px;
+    font-weight: 740;
     line-height: 1;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.03em;
   }
 
   em {
@@ -1421,18 +1482,19 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 48px;
-  padding: 8px 10px 8px 14px;
+  min-height: 52px;
+  padding: 10px 12px 10px 14px;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 10px;
   background: #fff;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 
   &::before {
     position: absolute;
     left: 0;
-    top: 10px;
-    bottom: 10px;
+    top: 12px;
+    bottom: 12px;
     width: 3px;
     content: '';
     border-radius: 0 3px 3px 0;
@@ -1442,26 +1504,27 @@ onBeforeUnmount(() => {
   &.tone-orange::before { background: var(--warn); }
   &.tone-blue::before { background: var(--el-color-primary); }
   &.tone-green::before { background: var(--ok); }
-  &.tone-red::before { background: #f56c6c; }
+  &.tone-red::before { background: var(--danger); }
   &.tone-purple::before,
   &.tone-cyan::before { background: var(--el-color-primary); }
 
   &.is-urgent {
-    border-color: #f5dab1;
-    background: #fdf6ec;
+    border-color: rgba(37, 99, 235, 0.2);
+    background: #fff;
   }
 
   &.is-action {
     cursor: pointer;
-    transition: background 0.15s ease, border-color 0.15s ease;
   }
 
   &.is-action:hover {
-    border-color: var(--el-color-primary-light-5);
+    border-color: rgba(37, 99, 235, 0.22);
+    transform: translateX(2px);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
 
     .todo-arrow {
-      color: #909399;
-      transform: translateX(2px);
+      color: #64748b;
+      transform: translateX(3px);
     }
   }
 
@@ -1477,7 +1540,7 @@ onBeforeUnmount(() => {
     }
 
     small {
-      color: #909399;
+      color: var(--muted);
       font-size: 11px;
     }
   }
@@ -1486,15 +1549,15 @@ onBeforeUnmount(() => {
 .todo-icon {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   font-size: 14px;
 }
 
 .todo-arrow {
   flex: 0 0 auto;
-  color: #dbe3ee;
+  color: #cbd5e1;
   font-size: 13px;
   transition: color 0.18s ease, transform 0.18s ease;
 }
@@ -1513,18 +1576,18 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: 54px;
-    padding: 10px 12px;
+    min-height: 58px;
+    padding: 11px 12px;
     overflow: hidden;
     color: inherit;
     font: inherit;
     text-align: left;
     cursor: pointer;
     border: 1px solid var(--line);
-    border-radius: 6px;
-    background: #fff;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
     box-sizing: border-box;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 
     &::after {
       display: none;
@@ -1532,12 +1595,18 @@ onBeforeUnmount(() => {
   }
 
   button:hover {
-    border-color: var(--el-color-primary-light-5);
+    border-color: rgba(37, 99, 235, 0.22);
     background: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
 
     .quick-arrow {
-      color: #909399;
+      color: #64748b;
       transform: translateX(3px);
+    }
+
+    .quick-icon {
+      transform: scale(1.05);
     }
   }
 }
@@ -1546,10 +1615,11 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
-  border-radius: 6px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   font-size: 16px;
+  transition: transform 0.18s ease;
 }
 
 .quick-copy {
@@ -1567,7 +1637,7 @@ onBeforeUnmount(() => {
   }
 
   small {
-    color: #909399;
+    color: var(--muted);
     font-size: 11px;
   }
 }
