@@ -238,10 +238,23 @@
                   />
                 </el-select>
               </div>
-              <label class="shared-switch-line">
-                <span>简易自动回访</span>
-                <el-switch v-model="policy.simpleDefaultCallback" />
-              </label>
+              <div class="shared-simple-ops">
+                <label class="shared-switch-line">
+                  <span>简易自动回访</span>
+                  <el-switch v-model="policy.simpleDefaultCallback" />
+                </label>
+                <div v-if="policy.simpleDefaultCallback" class="reconcile-days">
+                  <span>纠偏办结窗口</span>
+                  <el-input-number
+                    v-model="policy.simpleReconcileDays"
+                    :min="1"
+                    :max="30"
+                    :step="1"
+                    controls-position="right"
+                  />
+                  <span>天</span>
+                </div>
+              </div>
             </div>
 
             <div v-loading="templateLoading" class="shared-list">
@@ -422,7 +435,8 @@ const defaultPolicy = (): WaterVisitPolicy => ({
   simpleDefaultCallback: false,
   requireVisitBeforeClose: false,
   sampleConditions: [...sampleConditions.value],
-  intakeTemplateId: undefined
+  intakeTemplateId: undefined,
+  simpleReconcileDays: 2
 });
 
 const policy = reactive<WaterVisitPolicy>(defaultPolicy());
@@ -492,6 +506,8 @@ const applyPolicy = (data?: WaterVisitPolicy) => {
   policy.formalUrgencyOptions = [...formalUrgencyOptions.value];
   policy.sampleConditions = [...sampleConditions.value];
   policy.intakeTemplateId = next.intakeTemplateId ?? undefined;
+  const days = Number(next.simpleReconcileDays);
+  policy.simpleReconcileDays = Number.isFinite(days) && days >= 1 ? Math.min(Math.floor(days), 30) : 2;
 };
 
 const loadAiAgents = async () => {
@@ -633,7 +649,8 @@ const saveVisitTab = async () => {
       formalUrgencyCodes: formalCodes,
       simpleDefaultCallback: policy.simpleDefaultCallback,
       requireVisitBeforeClose: policy.requireVisitBeforeClose,
-      intakeTemplateId: policy.intakeTemplateId
+      intakeTemplateId: policy.intakeTemplateId,
+      simpleReconcileDays: policy.simpleReconcileDays
     };
     const { data } = await saveWaterVisitPolicy(payload);
     applyPolicy(data);
@@ -790,17 +807,37 @@ onMounted(() => {
   background: linear-gradient(180deg, var(--el-color-primary-light-9) 0%, #fff 100%);
 }
 
+.shared-simple-ops {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
 .shared-switch-line {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   gap: 10px;
-  margin: 0 0 2px;
+  margin: 0;
   padding: 0;
   color: var(--ink);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.reconcile-days {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+
+  .el-input-number {
+    width: 110px;
+  }
 }
 
 .shared-flow {

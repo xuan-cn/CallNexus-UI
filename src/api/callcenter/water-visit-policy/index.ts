@@ -32,6 +32,8 @@ export interface WaterVisitPolicy {
   sampleConditions?: string[];
   /** 来电业务受理默认工单模板（租户统一） */
   intakeTemplateId?: string | number;
+  /** 简易纠偏：仅自动办结近 N 天创建的未办结单 */
+  simpleReconcileDays?: number;
 }
 
 export type WaterVisitPolicyInput = WaterVisitPolicy;
