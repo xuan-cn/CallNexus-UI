@@ -7,7 +7,7 @@ const setting: DefaultSettings = {
    */
   title: import.meta.env.VITE_APP_TITLE,
 
-  theme: '#004a91',
+  theme: '#409EFF',
 
   /**
    * 侧边栏主题 深色主题theme-dark，浅色主题theme-light
@@ -66,7 +66,7 @@ const setting: DefaultSettings = {
   /**
    * 默认大小
    */
-  size: 'small',
+  size: 'default',
 
   /**
    * 默认布局
@@ -74,8 +74,8 @@ const setting: DefaultSettings = {
   layout: '',
 
   /**
-   * 页面圆角大小（与列表页皮肤默认值对齐）
+   * 页面圆角大小（经典 Element / RuoYi 默认 4px）
    */
-  radiusBase: 0
+  radiusBase: 4
 };
 export default setting;

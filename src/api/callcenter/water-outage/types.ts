@@ -80,6 +80,8 @@ export interface WaterOutageImportResult {
 export interface WaterOutageMapUrl {
   mapUrl?: string;
   configured?: boolean;
+  /** GIS=威派格受影响用户；LEGACY=二级天地图静态入口 */
+  source?: 'GIS' | 'LEGACY' | string;
 }
 
 export const OUTAGE_TEMPLATE_OPTIONS = [

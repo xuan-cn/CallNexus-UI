@@ -403,7 +403,7 @@ const ENDPOINT_GROUPS: Array<{ key: string; label: string; keys: WaterApiKey[] }
   {
     key: 'outage',
     label: '停水信息',
-    keys: ['outage', 'outageMap']
+    keys: ['outage', 'outageMap', 'affectedUsersGis']
   },
   {
     key: 'dept',
@@ -580,6 +580,7 @@ const PROBE_SCHEMAS: Record<WaterApiKey, ProbeField[]> = {
   waterBill: [{ key: 'accountNo', label: '户号', placeholder: '0101028831' }],
   outage: [{ key: 'accountNo', label: '户号', placeholder: '0101028831', required: true }],
   outageMap: [],
+  affectedUsersGis: [],
   departments: [],
   departmentSuggest: [
     { key: 'bizCategory', label: '业务类别', placeholder: '业务报修', required: true },
@@ -658,6 +659,7 @@ const PROBE_DEFAULTS: Record<WaterApiKey, Record<string, string>> = {
   waterBill: { accountNo: '0101028831' },
   outage: { accountNo: '0101028831' },
   outageMap: {},
+  affectedUsersGis: {},
   departments: {},
   departmentSuggest: {
     bizCategory: '业务报修',

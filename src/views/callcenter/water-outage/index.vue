@@ -4,7 +4,7 @@
       <div class="outage-shell__header">
         <div class="page-heading">
           <h3>停水管理</h3>
-          <p>计划 / 临时 / 欠费三类模板 · 计划停水用二级天地图画范围</p>
+          <p>计划 / 临时 / 欠费三类模板 · GIS 圈选受影响户号</p>
         </div>
         <div class="page-actions">
           <el-button @click="reload">刷新</el-button>
@@ -281,21 +281,27 @@
         </section>
 
         <section v-if="form.templateCode === 'PLANNED'" class="form-section">
-          <div class="section-label">影响范围 · 二级天地图</div>
+          <div class="section-label">影响范围 · {{ mapSource === 'GIS' ? '威派格 GIS' : '地图圈选' }}</div>
           <div class="map-panel">
             <div class="map-panel__toolbar">
               <div>
                 <strong>画范围</strong>
-                <p>{{ mapUrl ? '打开地图后圈选，完成后回传摘要、几何与户号' : '尚未配置地图入口，可先手填影响区域摘要' }}</p>
+                <p>{{ mapHint }}</p>
               </div>
-              <el-button type="primary" plain size="small" :disabled="!mapUrl || dialog.readonly" @click="reloadMap">
-                {{ mapVisible ? '重新加载地图' : '加载地图' }}
+              <el-button type="primary" plain size="small" :disabled="mapLoading || dialog.readonly" @click="reloadMap">
+                {{ mapLoading ? '加载中…' : mapVisible ? '重新加载地图' : '加载地图' }}
               </el-button>
             </div>
-            <iframe v-if="mapUrl && mapVisible" :src="mapUrl" class="map-frame" title="outage-map" />
+            <iframe
+              v-if="mapUrl && mapVisible"
+              ref="mapFrameRef"
+              :src="mapUrl"
+              class="map-frame"
+              title="outage-map"
+            />
             <div v-else class="map-placeholder">
               <el-icon :size="28"><Location /></el-icon>
-              <span>{{ mapUrl ? '点击右上角加载二级天地图' : '请在「供水对接」配置计划停水地图 URL' }}</span>
+              <span>{{ mapPlaceholder }}</span>
             </div>
             <el-form-item label="影响区域摘要" class="map-fields mb-0">
               <el-input
@@ -322,7 +328,7 @@
           </el-form-item>
           <div v-if="form.accounts.length" class="account-preview">
             <div class="account-preview__head">
-              <strong>地图回传户号</strong>
+              <strong>圈选回传户号</strong>
               <span>共 {{ form.accounts.length }} 户{{ form.accounts.length > 50 ? '（预览前 50）' : '' }}</span>
             </div>
             <el-table :data="form.accounts.slice(0, 50)" size="small" max-height="200">
@@ -334,22 +340,28 @@
         </section>
 
         <section v-if="form.templateCode === 'TEMPORARY'" class="form-section">
-          <div class="section-label">影响范围 · GIS 辅助</div>
-          <p class="section-hint">地图用于辅助圈选影响户号，供热线解答。</p>
+          <div class="section-label">影响范围 · {{ mapSource === 'GIS' ? '威派格 GIS' : 'GIS 辅助' }}</div>
+          <p class="section-hint">圈选或爆管分析后回传户号，供热线解答。</p>
           <div class="map-panel">
             <div class="map-panel__toolbar">
               <div>
                 <strong>辅助画范围</strong>
-                <p>{{ mapUrl ? '可选：圈选后回传摘要与户号' : '未配置地图时可手填影响范围' }}</p>
+                <p>{{ mapHint }}</p>
               </div>
-              <el-button type="primary" plain size="small" :disabled="!mapUrl || dialog.readonly" @click="reloadMap">
-                {{ mapVisible ? '重新加载地图' : '加载地图' }}
+              <el-button type="primary" plain size="small" :disabled="mapLoading || dialog.readonly" @click="reloadMap">
+                {{ mapLoading ? '加载中…' : mapVisible ? '重新加载地图' : '加载地图' }}
               </el-button>
             </div>
-            <iframe v-if="mapUrl && mapVisible" :src="mapUrl" class="map-frame" title="outage-map-temp" />
+            <iframe
+              v-if="mapUrl && mapVisible"
+              ref="mapFrameRef"
+              :src="mapUrl"
+              class="map-frame"
+              title="outage-map-temp"
+            />
             <div v-else class="map-placeholder">
               <el-icon :size="28"><Location /></el-icon>
-              <span>{{ mapUrl ? '点击加载地图辅助圈选' : '未配置地图 URL，可在上方手填影响范围' }}</span>
+              <span>{{ mapPlaceholder }}</span>
             </div>
             <div v-if="form.geomJson || form.accounts.length" class="map-meta">
               {{ form.geomJson ? '已接收范围几何' : '已回传户号' }} · {{ form.accounts.length }} 户
@@ -444,7 +456,27 @@ const rows = ref<WaterOutageNotice[]>([]);
 const total = ref(0);
 const formRef = ref<FormInstance>();
 const mapUrl = ref('');
+const mapSource = ref('');
 const mapVisible = ref(false);
+const mapLoading = ref(false);
+const mapFrameRef = ref<HTMLIFrameElement | null>(null);
+
+const mapHint = computed(() => {
+  if (!mapUrl.value && !mapSource.value) {
+    return '尚未配置 GIS / 地图入口，可先手填影响区域摘要';
+  }
+  if (mapSource.value === 'GIS') {
+    return '打开后绘制范围或爆管分析，完成后自动回传户号与几何';
+  }
+  return '打开地图后圈选，完成后回传摘要、几何与户号';
+});
+
+const mapPlaceholder = computed(() => {
+  if (mapUrl.value) {
+    return mapSource.value === 'GIS' ? '点击右上角加载受影响用户地图' : '点击右上角加载地图';
+  }
+  return '请在「供水对接」配置威派格 GIS（平台 GIS）或计划停水地图 URL';
+});
 
 const typeFilterOptions = [{ value: '', label: '全部' }, ...OUTAGE_TEMPLATE_OPTIONS];
 
@@ -547,12 +579,25 @@ const reload = async () => {
   }
 };
 
-const loadMapUrl = async () => {
+const loadMapUrl = async (opts: { silent?: boolean } = {}) => {
+  mapLoading.value = true;
   try {
     const data = await getWaterOutageMapUrl();
     mapUrl.value = data?.mapUrl || '';
-  } catch {
+    mapSource.value = data?.source || '';
+    if (!mapUrl.value && !opts.silent) {
+      ElMessage.warning('未配置地图入口：请检查供水对接「受影响用户GIS」或「计划停水地图」');
+    }
+    return Boolean(mapUrl.value);
+  } catch (e: any) {
     mapUrl.value = '';
+    mapSource.value = '';
+    if (!opts.silent) {
+      ElMessage.error(e?.message || '地图入口加载失败');
+    }
+    return false;
+  } finally {
+    mapLoading.value = false;
   }
 };
 
@@ -568,7 +613,7 @@ const openCreate = async () => {
   dialog.title = '新增停水通知';
   dialog.visible = true;
   mapVisible.value = false;
-  await loadMapUrl();
+  await loadMapUrl({ silent: true });
 };
 
 const fillForm = (detail: WaterOutageNotice) => {
@@ -597,7 +642,7 @@ const openEdit = async (row: WaterOutageNotice) => {
   dialog.title = '编辑停水通知';
   dialog.visible = true;
   mapVisible.value = false;
-  await loadMapUrl();
+  await loadMapUrl({ silent: true });
 };
 
 const openView = async (row: WaterOutageNotice) => {
@@ -608,8 +653,8 @@ const openView = async (row: WaterOutageNotice) => {
   dialog.id = row.id;
   dialog.title = '查看停水通知';
   dialog.visible = true;
-  mapVisible.value = Boolean(detail.geomJson || detail.impactScope);
-  await loadMapUrl();
+  mapVisible.value = false;
+  await loadMapUrl({ silent: true });
 };
 
 const onTemplateChange = () => {
@@ -623,17 +668,17 @@ const onTemplateChange = () => {
   }
 };
 
-const reloadMap = () => {
-  if (!mapUrl.value) {
-    ElMessage.warning('未配置地图入口');
-    return;
-  }
+const reloadMap = async () => {
+  if (dialog.readonly) return;
+  // 每次加载重新换 token，避免过期
+  const ok = await loadMapUrl();
+  if (!ok) return;
+  mapVisible.value = false;
+  await Promise.resolve();
   mapVisible.value = true;
 };
 
-const onMapMessage = (event: MessageEvent) => {
-  const data = event?.data;
-  if (!data || data.type !== 'OUTAGE_MAP_RESULT') return;
+const applyLegacyMapResult = (data: any) => {
   if (typeof data.impactScope === 'string') form.impactScope = data.impactScope;
   if (typeof data.geomJson === 'string') form.geomJson = data.geomJson;
   if (Array.isArray(data.accounts)) {
@@ -646,7 +691,55 @@ const onMapMessage = (event: MessageEvent) => {
         remark: a.remark
       }));
   }
-  ElMessage.success('已接收地图范围');
+};
+
+const applyGisAffectedUsersResult = (payload: any) => {
+  const geometry = payload?.geometry;
+  const userIds = Array.isArray(payload?.userIds) ? payload.userIds : [];
+  const burstPoint = payload?.burstPoint;
+
+  if (geometry) {
+    form.geomJson = typeof geometry === 'string' ? geometry : JSON.stringify(geometry);
+  }
+
+  const accounts: WaterOutageAccountItem[] = [];
+  const seen = new Set<string>();
+  for (const id of userIds) {
+    const accountNo = String(id ?? '').trim();
+    if (!accountNo || seen.has(accountNo)) continue;
+    seen.add(accountNo);
+    accounts.push({ accountNo });
+  }
+  form.accounts = accounts;
+
+  if (!form.impactScope?.trim()) {
+    form.impactScope = accounts.length
+      ? `GIS圈选受影响用户 ${accounts.length} 户`
+      : 'GIS圈选范围';
+  }
+
+  if (burstPoint != null) {
+    form.extra = { ...(form.extra || {}), burstPoint };
+  }
+};
+
+const onMapMessage = (event: MessageEvent) => {
+  const frame = mapFrameRef.value;
+  if (frame?.contentWindow && event.source && event.source !== frame.contentWindow) return;
+
+  const data = event?.data;
+  if (!data || typeof data !== 'object') return;
+
+  if (data.type === 'AFFECTED_USERS_RESULT') {
+    applyGisAffectedUsersResult(data.data || {});
+    ElMessage.success(`已回填 ${form.accounts.length} 户`);
+    return;
+  }
+
+  if (data.type === 'OUTAGE_MAP_RESULT') {
+    applyLegacyMapResult(data);
+    ElMessage.success('已接收地图范围');
+  }
 };
 
 const onImportFile = async (file: UploadFile) => {
