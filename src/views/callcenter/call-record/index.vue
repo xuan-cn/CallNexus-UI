@@ -705,6 +705,7 @@ const props = withDefaults(defineProps<{ missedOnly?: boolean }>(), {
 });
 const loading = ref(false);
 const total = ref(0);
+const route = useRoute();
 const router = useRouter();
 const detailVisible = ref(false);
 const detail = ref<CallRecordVO>();
@@ -1318,7 +1319,13 @@ watch(
 watch(detailTab, (tab) => {
   if (tab === 'transcript') scrollTranscriptToBottom();
 });
-onMounted(getList);
+onMounted(() => {
+  const q = route.query || {};
+  if (q.beginDate && q.endDate) {
+    startedAtRange.value = [`${q.beginDate} 00:00:00`, `${q.endDate} 23:59:59`];
+  }
+  getList();
+});
 onBeforeUnmount(() => {
   stopRecordingPoll();
   stopTranscriptStream();

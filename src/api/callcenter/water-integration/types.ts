@@ -9,6 +9,7 @@ export type WaterApiKey =
   | 'waterBill'
   | 'outage'
   | 'outageMap'
+  | 'affectedUsersGis'
   | 'accountProfile'
   | 'departments'
   | 'departmentSuggest'
@@ -144,6 +145,19 @@ export const DEFAULT_WATER_PLATFORMS: WaterPlatformConfig[] = [
     password: '',
     tokenUrl: '',
     remark: ''
+  },
+  {
+    code: 'GIS',
+    name: '威派格GIS',
+    enabled: true,
+    baseUrl: 'http://198.40.1.2:8877',
+    timeoutMs: 15000,
+    authType: 'PASSWORD_LOGIN',
+    authSecret: 'd2ViZ2lzOmNpdHkxMjM0',
+    username: 'xnzhkf',
+    password: '',
+    tokenUrl: '/main/auth/oauth/token',
+    remark: '{"publicKeyPath":"/main/auth/token/issuePublicKey","hashRoute":"/queryAffectedUsers"}'
   }
 ];
 
@@ -337,7 +351,15 @@ export const DEFAULT_WATER_ENDPOINTS: WaterEndpointConfig[] = [
   { key: 'pay', name: '缴费记录', enabled: true, path: '/pay', direction: '平台→客户', platformCode: 'P1' },
   { key: 'waterBill', name: '用水信息', enabled: true, path: '/waterBill', direction: '平台→客户', platformCode: 'P1' },
   { key: 'outage', name: '停水信息', enabled: true, path: '/outage', direction: '平台→客户', platformCode: '' },
-  { key: 'outageMap', name: '计划停水地图', enabled: true, path: '', direction: '二级天地图入口', platformCode: '' },
+  { key: 'outageMap', name: '计划停水地图', enabled: true, path: '', direction: '二级天地图入口（兜底）', platformCode: '' },
+  {
+    key: 'affectedUsersGis',
+    name: '受影响用户GIS',
+    enabled: true,
+    path: '/webgis/iframe.html',
+    direction: '威派格圈选回填户号',
+    platformCode: 'GIS'
+  },
   { key: 'departments', name: '转办部门树', enabled: true, path: '/departments', direction: '平台→客户', platformCode: '' },
   { key: 'departmentSuggest', name: '转办部门建议', enabled: true, path: '/departments/suggest', direction: '平台→客户', platformCode: '' },
   { key: 'ticketPush', name: '二级工单推送', enabled: true, path: '/tickets/push', direction: '平台→客户', platformCode: '' },

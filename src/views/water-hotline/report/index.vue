@@ -7,44 +7,52 @@
         </div>
         <div>
           <h2>报表中心</h2>
+          <p>客服业务与运营分析分栏展示</p>
         </div>
       </div>
       <el-button type="primary" @click="goScreen">打开数据大屏</el-button>
     </section>
 
-    <section class="portal-grid">
-      <article
-        v-for="item in reportCatalog"
-        :key="item.id"
-        class="portal-card"
-        :style="{ '--accent': item.color }"
-        @click="goDetail(item.id)"
-      >
-        <div class="portal-card__top">
-          <span class="portal-card__index">{{ item.icon }}</span>
-          <el-tag size="small" effect="plain" round>{{ item.category }}</el-tag>
-        </div>
-        <h3>{{ item.name }}</h3>
-        <div class="portal-card__foot">
-          <em>进入</em>
-        </div>
-      </article>
+    <section v-for="group in reportGroups" :key="group.id" class="portal-group">
+      <header class="portal-group__head">
+        <h3>{{ group.name }}</h3>
+        <span>{{ group.desc }}</span>
+      </header>
+      <div class="portal-grid">
+        <article
+          v-for="item in group.items"
+          :key="item.id"
+          class="portal-card"
+          :style="{ '--accent': item.color }"
+          @click="goDetail(item.id)"
+        >
+          <div class="portal-card__top">
+            <span class="portal-card__index">{{ item.icon }}</span>
+            <el-tag size="small" effect="plain" round>{{ item.category }}</el-tag>
+          </div>
+          <h3>{{ item.name }}</h3>
+          <p v-if="item.note" class="portal-card__note">{{ item.note }}</p>
+          <div class="portal-card__foot">
+            <em>进入</em>
+          </div>
+        </article>
+      </div>
     </section>
   </div>
 </template>
 
 <script setup name="ReportPortal">
 import { DataAnalysis } from '@element-plus/icons-vue'
-import { reportCatalog } from './catalog.js'
+import { reportGroups, reportPath } from './catalog.js'
 
 const router = useRouter()
 
 function goDetail(id) {
-  router.push(`/water-hotline/report/${id}`)
+  router.push(reportPath(id))
 }
 
 function goScreen() {
-  router.push('/water-hotline/screen')
+  router.push('/water-report/screen')
 }
 </script>
 
@@ -79,60 +87,89 @@ function goScreen() {
   h2 {
     margin: 0;
     font-size: 18px;
-    font-weight: 600;
-    line-height: 1.3;
+    font-weight: 650;
   }
 
   p {
     margin: 4px 0 0;
-    color: var(--el-text-color-secondary);
     font-size: 12px;
-    line-height: 1.5;
+    color: var(--el-text-color-secondary);
   }
 }
 
 .portal-head__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--el-color-primary) 12%, #fff);
-  color: var(--el-color-primary);
+  color: #fff;
+  background: linear-gradient(135deg, #2563eb, #0ea5e9);
   font-size: 20px;
-  flex-shrink: 0;
+}
+
+.portal-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.portal-group__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 2px;
+
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  span {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
 }
 
 .portal-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 12px;
 }
 
 .portal-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 188px;
-  padding: 16px;
+  gap: 8px;
+  min-height: 132px;
+  padding: 14px 14px 12px;
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--el-bg-color);
-  box-shadow: inset 3px 0 0 var(--accent);
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    border-radius: 10px 0 0 10px;
+    background: var(--accent, #2563eb);
+  }
+
   &:hover {
-    border-color: color-mix(in srgb, var(--accent) 35%, var(--el-border-color-lighter));
-    box-shadow: inset 3px 0 0 var(--accent), 0 8px 20px rgba(15, 23, 42, 0.06);
+    border-color: color-mix(in srgb, var(--accent) 45%, #fff);
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
     transform: translateY(-1px);
   }
 
   h3 {
-    margin: 12px 0 6px;
+    margin: 0;
     font-size: 15px;
-    font-weight: 600;
-    line-height: 1.4;
+    font-weight: 650;
   }
 }
 
@@ -140,90 +177,30 @@ function goScreen() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
 }
 
 .portal-card__index {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 12%, #fff);
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.portal-card__dims {
-  margin: 0 0 12px;
-  color: var(--el-text-color-secondary);
   font-size: 12px;
-  line-height: 1.5;
+  font-weight: 700;
+  color: var(--accent);
 }
 
-.portal-card__metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-
-  span {
-    padding: 2px 8px;
-    border-radius: 4px;
-    background: var(--el-fill-color-light);
-    color: var(--el-text-color-regular);
-    font-size: 12px;
-  }
-
-  .is-more {
-    color: var(--el-text-color-secondary);
-  }
+.portal-card__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--el-text-color-secondary);
 }
 
 .portal-card__foot {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
   margin-top: auto;
-  padding-top: 14px;
-
-  span {
-    min-width: 0;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-    line-height: 1.45;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
+  display: flex;
+  justify-content: flex-end;
 
   em {
-    flex-shrink: 0;
     font-style: normal;
+    font-size: 12px;
     color: var(--accent);
-    font-size: 13px;
-    font-weight: 600;
-  }
-}
-
-@media (max-width: 1200px) {
-  .portal-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .portal-head {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .portal-grid {
-    grid-template-columns: 1fr;
   }
 }
 </style>

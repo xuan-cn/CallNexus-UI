@@ -92,6 +92,20 @@
           <el-button @click="resetQuery">重置</el-button>
         </el-form-item>
       </el-form>
+      <div v-if="drillFilterTags.length" class="drill-filter-bar">
+        <span class="drill-filter-bar__label">报表下钻</span>
+        <el-tag
+          v-for="tag in drillFilterTags"
+          :key="tag.key"
+          size="small"
+          effect="plain"
+          closable
+          @close="clearDrillFilter(tag.key)"
+        >
+          {{ tag.label }}
+        </el-tag>
+        <el-button link type="primary" size="small" @click="clearAllDrillFilters">清除</el-button>
+      </div>
     </el-card>
 
     <template v-if="showTicketList">
@@ -321,6 +335,10 @@ const listCacheKey = () =>
     query.dispatchStatus || '',
     query.createTimeBegin || '',
     query.createTimeEnd || '',
+    query.bizCategory || '',
+    query.bizTopic || '',
+    query.district || '',
+    query.assignDeptName || '',
     query.templateId || '',
     JSON.stringify(query.dynamicFilters || [])
   ].join('|');
@@ -416,10 +434,60 @@ const resetQuery = () => {
   query.createTimeBegin = undefined;
   query.createTimeEnd = undefined;
   createTimeRange.value = undefined;
+  query.bizCategory = undefined;
+  query.bizTopic = undefined;
+  query.district = undefined;
+  query.assignDeptName = undefined;
   query.ticketKind = activeTab.value === 'aiDrafts' || activeTab.value === 'ALL' ? 'ALL' : activeTab.value;
   query.dynamicFilters = [];
   dynamicQueryValues.value = {};
   load();
+};
+
+const applyReportDrillQuery = () => {
+  const q = route.query || {};
+  if (q.beginDate && q.endDate) {
+    createTimeRange.value = [String(q.beginDate), String(q.endDate)];
+    syncCreateTimeRange();
+  }
+  if (q.ticketKind) {
+    const kind = String(q.ticketKind);
+    if (['formal', 'simple', 'ALL'].includes(kind)) {
+      activeTab.value = kind;
+      query.ticketKind = kind;
+    }
+  }
+  if (q.bizCategory) query.bizCategory = String(q.bizCategory);
+  if (q.bizTopic) query.bizTopic = String(q.bizTopic);
+  if (q.district) query.district = String(q.district);
+  if (q.assignDeptName) query.assignDeptName = String(q.assignDeptName);
+};
+
+const drillFilterTags = computed(() => {
+  const tags: Array<{ key: string; label: string }> = [];
+  if (query.bizCategory) tags.push({ key: 'bizCategory', label: `类别：${query.bizCategory}` });
+  if (query.bizTopic) tags.push({ key: 'bizTopic', label: `主题：${query.bizTopic}` });
+  if (query.district) tags.push({ key: 'district', label: `片区：${query.district}` });
+  if (query.assignDeptName) tags.push({ key: 'assignDeptName', label: `部门：${query.assignDeptName}` });
+  return tags;
+});
+
+const clearDrillFilter = (key: string) => {
+  if (key === 'bizCategory') query.bizCategory = undefined;
+  if (key === 'bizTopic') query.bizTopic = undefined;
+  if (key === 'district') query.district = undefined;
+  if (key === 'assignDeptName') query.assignDeptName = undefined;
+  query.pageNum = 1;
+  void load();
+};
+
+const clearAllDrillFilters = () => {
+  query.bizCategory = undefined;
+  query.bizTopic = undefined;
+  query.district = undefined;
+  query.assignDeptName = undefined;
+  query.pageNum = 1;
+  void load();
 };
 const urgencyTagStyle = (ticket: TicketVO) => {
   const color = ticket.urgencyColor || '#909399';
@@ -497,6 +565,7 @@ const openCreatedTicket = (id: string | number) => {
   openProcessPage(id);
 };
 onMounted(async () => {
+  applyReportDrillQuery();
   const [templates] = await Promise.all([listFormTemplates('TICKET'), loadUrgencyLevels(), load()]);
   ticketTemplates.value = (templates.data || []).filter((template) => template.enabled);
   // 单模板：不展示下拉、不把 templateId 带进列表查询（避免滤掉旧单），只预载动态筛选项
@@ -520,6 +589,23 @@ watch(
   (id) => {
     if (!id) return;
     openProcessPage(String(id));
+  }
+);
+watch(
+  () => [
+    route.query.beginDate,
+    route.query.endDate,
+    route.query.ticketKind,
+    route.query.bizCategory,
+    route.query.bizTopic,
+    route.query.district,
+    route.query.assignDeptName
+  ],
+  () => {
+    if (!route.query.fromReport && !route.query.beginDate) return;
+    applyReportDrillQuery();
+    query.pageNum = 1;
+    void load();
   }
 );
 </script>
@@ -709,6 +795,24 @@ watch(
   color: var(--el-color-primary);
   border-color: var(--el-color-primary-light-5);
   background: var(--el-color-primary-light-9);
+}
+
+.drill-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #f5f9ff;
+  border: 1px solid #e4eefc;
+}
+
+.drill-filter-bar__label {
+  font-size: 12px;
+  font-weight: 650;
+  color: #409eff;
 }
 
 .ticket-query-form {

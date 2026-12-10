@@ -24,6 +24,8 @@ export interface WaterHotlineReportVO {
   beginDate?: string;
   endDate?: string;
   source?: 'live' | 'mock';
+  /** true=仅 KPI/趋势，明细表需再拉全量 */
+  lite?: boolean;
   kpis?: Array<Record<string, any>>;
   sheet?: {
     title?: string;
@@ -47,12 +49,14 @@ export const getWaterHotlineDashboard = (day?: string): AxiosPromise<WaterHotlin
 
 export const getWaterHotlineReport = (
   reportId: string,
-  params?: { beginDate?: string; endDate?: string }
+  params?: { beginDate?: string; endDate?: string; lite?: boolean },
+  signal?: AbortSignal
 ): AxiosPromise<WaterHotlineReportVO> =>
   request({
     url: `/api/v1/water/hotline-stats/reports/${reportId}`,
     method: 'get',
-    params
+    params,
+    signal
   });
 
 export const exportWaterHotlineReport = (
@@ -64,4 +68,39 @@ export const exportWaterHotlineReport = (
     method: 'get',
     params,
     responseType: 'blob'
+  });
+
+export interface WaterHotlineDrillQuery {
+  beginDate?: string;
+  endDate?: string;
+  metric?: string;
+  dim?: string;
+  dimValue?: string;
+  pageNum?: number;
+  pageSize?: number;
+}
+
+export interface WaterHotlineDrillVO {
+  reportId?: string;
+  beginDate?: string;
+  endDate?: string;
+  metric?: string;
+  dim?: string;
+  dimValue?: string;
+  total?: number;
+  pageNum?: number;
+  pageSize?: number;
+  rows?: Array<Record<string, any>>;
+  drillable?: boolean;
+}
+
+/** 汇总下钻至工单清单 */
+export const drillWaterHotlineReport = (
+  reportId: string,
+  params?: WaterHotlineDrillQuery
+): AxiosPromise<WaterHotlineDrillVO> =>
+  request({
+    url: `/api/v1/water/hotline-stats/reports/${reportId}/drill`,
+    method: 'get',
+    params
   });
