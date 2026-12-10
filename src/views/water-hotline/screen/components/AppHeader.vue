@@ -1,7 +1,17 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import LiveClock from './LiveClock.vue'
 import logoUrl from '@/assets/images/water/xining-water-header.jpg'
+
+const router = useRouter()
+
+function goHome() {
+  if (document.fullscreenElement) {
+    document.exitFullscreen?.()
+  }
+  router.push('/index')
+}
 
 onMounted(() => {
   document.title = '西宁供水（集团）有限责任公司 · 客服热线数据大屏'
@@ -81,6 +91,7 @@ function toggleFullscreen() {
             <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />
           </svg>
         </button>
+        <button type="button" class="home-btn" @click="goHome">返回首页</button>
       </div>
     </div>
     <div class="header-line" aria-hidden="true" />
@@ -293,6 +304,25 @@ function toggleFullscreen() {
 
 .icon-btn:hover {
   border-color: var(--accent);
+  box-shadow: var(--glow);
+}
+
+.home-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(16, 52, 84, 0.75), rgba(4, 16, 32, 0.85));
+  color: #dcecff;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.home-btn:hover {
+  border-color: var(--accent);
+  color: #fff;
   box-shadow: var(--glow);
 }
 
