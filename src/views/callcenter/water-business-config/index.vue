@@ -690,13 +690,18 @@ onMounted(() => {
 }
 
 .biz-shell__header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 12px;
-  padding-bottom: 12px;
+  margin: -16px -18px 12px;
+  padding: 14px 18px 12px;
   border-bottom: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
 }
 
 .page-heading {
