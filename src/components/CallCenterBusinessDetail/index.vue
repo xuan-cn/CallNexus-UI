@@ -165,6 +165,7 @@
             <small>{{ customerDetail.primaryPhone || '暂无主号码' }}</small>
           </div>
           <el-tag v-if="customerDetail.customerType" effect="plain" round>{{ customerDetail.customerType }}</el-tag>
+          <RecentCallerTags :phone="customerDetail.primaryPhone" show-summary />
         </div>
         <!-- 系统元数据 + 模板自定义字段同一张表，避免上下两截 -->
         <el-descriptions v-if="detail" class="detail-summary detail-unified" :column="2" border>
@@ -749,6 +750,7 @@ import TicketCallbackDrawer from '@/views/callcenter/ticket/TicketCallbackDrawer
 import { suggestVisitMode } from '@/utils/callcenter/water-collect-schema';
 import DynamicFormSelect from '@/components/callcenter/DynamicFormSelect.vue';
 import { listCallRecords } from '@/api/callcenter/call-record';
+import RecentCallerTags from '@/components/IncomingCallScreenPop/RecentCallerTags.vue';
 import { hangupCauseLabel } from '@/api/callcenter/call-record/display';
 import { CallDirection, CallRecordVO } from '@/api/callcenter/call-record/types';
 import { useAgentDialBus } from '@/composables/useAgentDial';
@@ -1357,7 +1359,9 @@ const loadFollowUps = async () => {
   if (props.businessType !== 'CUSTOMER' || !props.businessId) return;
   followUps.value = (await listCustomerFollowUps(props.businessId)).data;
 };
+let callRecordRequest = 0;
 const loadCallRecords = async () => {
+  const request = ++callRecordRequest;
   if (!props.businessId) {
     callRecords.value = [];
     return;
@@ -1366,19 +1370,22 @@ const loadCallRecords = async () => {
     props.businessType === 'CUSTOMER'
       ? { pageNum: 1, pageSize: 100, customerId: props.businessId }
       : { pageNum: 1, pageSize: 100, ticketId: props.businessId };
-  callRecords.value = (await listCallRecords(explicitQuery)).rows;
-  if (callRecords.value.length) return;
+  const explicitRecords = (await listCallRecords(explicitQuery)).rows || [];
+  if (request !== callRecordRequest) return;
+  callRecords.value = explicitRecords;
+  if (props.businessType !== 'CUSTOMER' && explicitRecords.length) return;
   const participantNumbers =
     props.businessType === 'CUSTOMER'
-      ? (customerDetail.value?.phones || []).map((phone) => phone.normalizedPhone || phone.phoneNumber)
+      ? [customerDetail.value?.primaryPhone, ...(customerDetail.value?.phones || []).map((phone) => phone.normalizedPhone || phone.phoneNumber)]
       : [ticketDetail.value?.callerNumber];
   const numbers = [...new Set(participantNumbers.filter(Boolean))] as string[];
-  if (!numbers.length && customerDetail.value?.primaryPhone) numbers.push(customerDetail.value.primaryPhone);
   if (!numbers.length) return;
-  const fallbackRecords = await Promise.all(numbers.map((participantNumber) => listCallRecords({ pageNum: 1, pageSize: 100, participantNumber })));
-  callRecords.value = [...new Map(fallbackRecords.flatMap((response) => response.rows).map((record) => [String(record.id), record])).values()].sort(
-    (left, right) => String(right.startedAt || '').localeCompare(String(left.startedAt || ''))
-  );
+  const matched = await Promise.allSettled(numbers.map((participantNumber) => listCallRecords({ pageNum: 1, pageSize: 100, participantNumber })));
+  if (request !== callRecordRequest) return;
+  const numberRecords = matched.flatMap((result) => (result.status === 'fulfilled' ? result.value.rows || [] : []));
+  callRecords.value = [...new Map([...numberRecords, ...explicitRecords].map((record) => [String(record.id), record])).values()]
+    .sort((left, right) => String(right.startedAt || '').localeCompare(String(left.startedAt || '')))
+    .slice(0, 100);
 };
 const directionLabel = (direction: CallDirection) =>
   ({ INBOUND: '呼入', OUTBOUND: '呼出', INTERNAL: '内部通话', UNKNOWN: '未知' })[direction] || direction;

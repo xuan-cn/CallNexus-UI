@@ -27,6 +27,7 @@
               />
               <el-tag size="small" :type="assignmentTone" effect="plain">{{ assignmentLabel }}</el-tag>
               <span class="bar-phone">{{ phone || (props.callId ? '未知号码' : '待输入号码') }}</span>
+              <RecentCallerTags :phone="phone" />
               <span v-if="numberLocationText" class="bar-meta">{{ numberLocationText }}</span>
               <span v-if="durationText" class="bar-meta">{{ durationText }}</span>
               <span v-if="intake.callSource && intake.callSource !== 'USER'" class="bar-meta">{{ formatCallSource(intake.callSource) }}</span>
@@ -508,6 +509,7 @@ import {
   updateCustomer
 } from '@/api/callcenter/customer';
 import { listCallRecords } from '@/api/callcenter/call-record';
+import RecentCallerTags from './RecentCallerTags.vue';
 import type { CallRecordVO } from '@/api/callcenter/call-record/types';
 import { listFormTemplates } from '@/api/callcenter/form-template';
 import type { FormTemplate } from '@/api/callcenter/form-template/types';
