@@ -145,7 +145,7 @@
 
     <el-drawer
       v-model="dialog.visible"
-      size="420px"
+      size="560px"
       append-to-body
       destroy-on-close
       class="arrears-drawer"
