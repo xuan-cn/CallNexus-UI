@@ -7,7 +7,17 @@ export type WaterOutageVisibility = 'INTERNAL' | 'EXTERNAL';
 export interface WaterOutageAccountItem {
   accountNo: string;
   accountName?: string;
+  /** 水表编号 */
+  meterNo?: string;
   address?: string;
+  /** 联系电话 */
+  phone?: string;
+  /** 欠费月数 */
+  arrearsMonths?: number;
+  /** 欠费周期，如 202606-202608 */
+  arrearsPeriod?: string;
+  /** 欠费合计 */
+  arrearsAmount?: number | string;
   remark?: string;
 }
 

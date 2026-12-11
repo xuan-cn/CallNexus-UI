@@ -387,7 +387,7 @@
             <div class="import-panel__toolbar">
               <div>
                 <strong>Excel 导入</strong>
-                <p>已导入 {{ form.accounts.length }} 户，保存时写入名单</p>
+                <p>已导入 {{ form.accounts.length }} 户，保存时写入户号子表（可直接用营收欠费导出表）</p>
               </div>
               <div class="import-actions">
                 <el-upload
@@ -403,13 +403,19 @@
                 <el-button plain icon="Download" @click="downloadTemplate">下载模板</el-button>
               </div>
             </div>
-            <el-table v-if="form.accounts.length" :data="form.accounts.slice(0, 50)" size="small" max-height="260">
-              <el-table-column prop="accountNo" label="户号" min-width="120" />
-              <el-table-column prop="accountName" label="户名" min-width="100" />
-              <el-table-column prop="address" label="地址" min-width="160" show-overflow-tooltip />
+            <el-table v-if="form.accounts.length" :data="form.accounts.slice(0, 50)" size="small" max-height="280">
+              <el-table-column type="index" label="序号" width="56" />
+              <el-table-column prop="accountNo" label="户号" min-width="110" />
+              <el-table-column prop="accountName" label="用户姓名" min-width="90" />
+              <el-table-column prop="meterNo" label="水表编号" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="arrearsMonths" label="欠费月数" width="88" align="right" />
+              <el-table-column prop="arrearsPeriod" label="欠费周期" min-width="120" />
+              <el-table-column prop="arrearsAmount" label="欠费合计" width="96" align="right" />
+              <el-table-column prop="address" label="用户地址" min-width="160" show-overflow-tooltip />
+              <el-table-column prop="phone" label="联系电话" min-width="118" />
             </el-table>
-            <div v-else class="import-empty">上传 Excel 后在此预览户号</div>
-            <div v-if="form.accounts.length > 50" class="map-hint">仅预览前 50 条</div>
+            <div v-else class="import-empty">上传 Excel 后在此预览户号（模板列对齐营收欠费名单）</div>
+            <div v-if="form.accounts.length > 50" class="map-hint">仅预览前 50 条，保存后全量写入户号子表</div>
           </div>
         </section>
       </el-form>
