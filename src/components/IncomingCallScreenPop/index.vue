@@ -60,15 +60,8 @@
               <el-button v-if="!props.customerView" size="small" plain @click="handleClosed">返回</el-button>
             </div>
           </div>
-          <div
-            v-if="showHandoffCard || outageHint"
-            class="bar-handoff"
-            :class="{ critical: handoff?.forceHuman }"
-          >
-            <strong v-if="showHandoffCard">{{ handoff?.fromAiTransfer ? '转人工' : '来电要点' }}</strong>
-            <span v-if="handoff?.summary || handoff?.transferReason">{{ handoff?.summary || handoff?.transferReason }}</span>
-            <span v-else-if="outageHint" class="warn">{{ outageHint }}</span>
-            <span v-if="handoff?.hasAiConversation" class="muted">智能体 {{ handoff?.conversationTurns || 0 }} 句</span>
+          <div v-if="outageHint" class="bar-handoff">
+            <span class="warn">{{ outageHint }}</span>
           </div>
         </section>
 
@@ -682,18 +675,6 @@ const syncCollectNodeKeys = () => {
   });
 };
 const displayAccountNo = computed(() => linkedAccountNo.value || handoff.value?.accountNo || '');
-const showHandoffCard = computed(
-  () =>
-    !props.customerView &&
-    Boolean(
-      handoff.value &&
-        (handoff.value.forceHuman ||
-          handoff.value.fromAiTransfer ||
-          handoff.value.summary ||
-          handoff.value.hasAiConversation ||
-          handoff.value.callSource !== 'USER')
-    )
-);
 const specialRuleText = computed(() =>
   specialRuleTip({
     category: intake.bizCategory,
