@@ -4,9 +4,10 @@
       <div class="outage-shell__header">
         <div class="page-heading">
           <h3>停水管理</h3>
-          <p>计划 / 临时 / 欠费三类模板 · GIS 圈选受影响户号</p>
+          <p>计划 / 临时停水通知 · 欠费停水请用独立名单</p>
         </div>
         <div class="page-actions">
+          <el-button @click="openArrearsOutagePage">欠费停水名单</el-button>
           <el-button @click="openAffectedUsersPage">受影响用户查询</el-button>
           <el-button @click="reload">刷新</el-button>
           <el-button type="primary" icon="Plus" @click="openCreate">新增停水通知</el-button>
@@ -138,13 +139,13 @@
     <el-drawer
       v-model="dialog.visible"
       :title="dialog.title"
-      size="960px"
+      size="560px"
       destroy-on-close
       append-to-body
       class="outage-drawer"
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" :disabled="dialog.readonly" class="outage-form">
-        <section class="form-section">
+        <section class="form-section form-section--type">
           <div class="section-label">停水类型</div>
           <el-form-item prop="templateCode" required class="mb-0">
             <div class="template-cards">
@@ -169,39 +170,27 @@
 
         <section class="form-section">
           <div class="section-label">基本信息</div>
-          <el-row :gutter="16">
-            <el-col :span="24">
-              <el-form-item label="标题" prop="title" required>
-                <el-input v-model="form.title" maxlength="100" show-word-limit placeholder="请填写标题" />
-              </el-form-item>
-            </el-col>
-          </el-row>
+          <el-form-item label="标题" prop="title" required>
+            <el-input v-model="form.title" maxlength="100" show-word-limit placeholder="请填写标题" />
+          </el-form-item>
 
           <template v-if="form.templateCode === 'PLANNED'">
-            <el-row :gutter="16">
-              <el-col :span="24">
-                <el-form-item label="停水事由" prop="reason" required>
-                  <el-input v-model="form.reason" type="textarea" :rows="2" maxlength="500" show-word-limit placeholder="请填写停水事由" />
-                </el-form-item>
-              </el-col>
-              <el-col :xs="24" :md="14">
-                <el-form-item label="起止时间" prop="startTime" required>
-                  <el-date-picker
-                    v-model="timeRange"
-                    type="datetimerange"
-                    value-format="YYYY-MM-DD HH:mm:ss"
-                    start-placeholder="开始"
-                    end-placeholder="预计恢复"
-                    style="width: 100%"
-                  />
-                </el-form-item>
-              </el-col>
-              <el-col :xs="24" :md="10">
-                <el-form-item label="发布单位" prop="sourceUnit" required>
-                  <el-input v-model="form.sourceUnit" placeholder="如：城北分公司" />
-                </el-form-item>
-              </el-col>
-            </el-row>
+            <el-form-item label="停水事由" prop="reason" required>
+              <el-input v-model="form.reason" type="textarea" :rows="2" maxlength="500" show-word-limit placeholder="请填写停水事由" />
+            </el-form-item>
+            <el-form-item label="起止时间" prop="startTime" required>
+              <el-date-picker
+                v-model="timeRange"
+                type="datetimerange"
+                value-format="YYYY-MM-DD HH:mm:ss"
+                start-placeholder="开始"
+                end-placeholder="预计恢复"
+                style="width: 100%"
+              />
+            </el-form-item>
+            <el-form-item label="发布单位" prop="sourceUnit" required>
+              <el-input v-model="form.sourceUnit" placeholder="如：城北分公司" />
+            </el-form-item>
           </template>
 
           <template v-else-if="form.templateCode === 'TEMPORARY'">
@@ -212,18 +201,16 @@
                 }}</el-radio-button>
               </el-radio-group>
             </el-form-item>
-            <el-row :gutter="16">
-              <el-col :span="24">
-                <el-form-item label="停水事由" prop="reason" required>
-                  <el-input v-model="form.reason" type="textarea" :rows="2" placeholder="请填写停水事由" />
-                </el-form-item>
-              </el-col>
-              <el-col :xs="24" :md="8">
+            <el-form-item label="停水事由" prop="reason" required>
+              <el-input v-model="form.reason" type="textarea" :rows="2" placeholder="请填写停水事由" />
+            </el-form-item>
+            <el-row :gutter="10">
+              <el-col :span="8">
                 <el-form-item label="预计小时">
                   <el-input-number v-model="form.expectedHours" :min="0" :max="720" :step="0.5" style="width: 100%" />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :md="16">
+              <el-col :span="16">
                 <el-form-item label="起止时间" prop="startTime" required>
                   <el-date-picker
                     v-model="timeRange"
@@ -235,22 +222,22 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col v-if="form.subTemplate === 'REPAIR_VALVE'" :xs="24" :md="12">
+              <el-col v-if="form.subTemplate === 'REPAIR_VALVE'" :span="12">
                 <el-form-item label="关阀位置">
                   <el-input v-model="form.extra.valveLocation" placeholder="如：某某路某某号阀门" />
                 </el-form-item>
               </el-col>
-              <el-col v-if="form.subTemplate === 'REPAIR_VALVE'" :xs="24" :md="12">
+              <el-col v-if="form.subTemplate === 'REPAIR_VALVE'" :span="12">
                 <el-form-item label="影响片区">
                   <el-input v-model="form.impactScope" placeholder="文字描述影响片区" />
                 </el-form-item>
               </el-col>
-              <el-col v-if="form.subTemplate === 'BOOSTER_CLEAN'" :xs="24" :md="12">
+              <el-col v-if="form.subTemplate === 'BOOSTER_CLEAN'" :span="12">
                 <el-form-item label="加压站名称">
                   <el-input v-model="form.extra.boosterName" />
                 </el-form-item>
               </el-col>
-              <el-col v-if="form.subTemplate === 'BOOSTER_CLEAN'" :xs="24" :md="12">
+              <el-col v-if="form.subTemplate === 'BOOSTER_CLEAN'" :span="12">
                 <el-form-item label="影响范围">
                   <el-input v-model="form.impactScope" />
                 </el-form-item>
@@ -259,25 +246,10 @@
           </template>
 
           <template v-else-if="form.templateCode === 'ARREARS'">
-            <el-row :gutter="16">
-              <el-col :span="24">
-                <el-form-item label="批次备注" prop="reason" required>
-                  <el-input v-model="form.reason" type="textarea" :rows="2" placeholder="请填写欠费停水批次说明" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="24">
-                <el-form-item label="起止时间" prop="startTime" required>
-                  <el-date-picker
-                    v-model="timeRange"
-                    type="datetimerange"
-                    value-format="YYYY-MM-DD HH:mm:ss"
-                    start-placeholder="停水开始"
-                    end-placeholder="预计恢复（可空）"
-                    style="width: 100%"
-                  />
-                </el-form-item>
-              </el-col>
-            </el-row>
+            <div class="arrears-migrate-tip">
+              <p>欠费停水已改为独立户号台账，请到「欠费停水名单」维护。</p>
+              <el-button type="primary" plain @click="openArrearsOutagePage">打开欠费停水名单</el-button>
+            </div>
           </template>
         </section>
 
@@ -290,7 +262,7 @@
                 <p>{{ mapHint }}</p>
               </div>
               <el-button type="primary" plain size="small" :disabled="mapLoading || dialog.readonly || !mapUrl" @click="reloadMap">
-                {{ mapLoading ? '加载中…' : mapVisible ? '重新加载地图' : '加载地图' }}
+                {{ mapLoading ? '加载中…' : mapVisible ? '重新加载' : '加载地图' }}
               </el-button>
             </div>
             <iframe
@@ -301,7 +273,7 @@
               title="outage-map"
             />
             <div v-else class="map-placeholder">
-              <el-icon :size="28"><Location /></el-icon>
+              <el-icon :size="18"><Location /></el-icon>
               <span>{{ mapPlaceholder }}</span>
             </div>
             <el-form-item label="影响区域摘要" class="map-fields mb-0">
@@ -323,7 +295,7 @@
               filterable
               allow-create
               default-first-option
-              placeholder="输入后回车添加，如：城北营业厅、某某加压站"
+              placeholder="输入后回车添加"
               style="width: 100%"
             />
           </el-form-item>
@@ -332,10 +304,10 @@
               <strong>圈选回传户号</strong>
               <span>共 {{ form.accounts.length }} 户{{ form.accounts.length > 50 ? '（预览前 50）' : '' }}</span>
             </div>
-            <el-table :data="form.accounts.slice(0, 50)" size="small" max-height="200">
-              <el-table-column prop="accountNo" label="户号" min-width="120" />
-              <el-table-column prop="accountName" label="户名" min-width="100" />
-              <el-table-column prop="address" label="地址" min-width="160" show-overflow-tooltip />
+            <el-table :data="form.accounts.slice(0, 50)" size="small" max-height="160">
+              <el-table-column prop="accountNo" label="户号" min-width="100" />
+              <el-table-column prop="accountName" label="户名" min-width="80" />
+              <el-table-column prop="address" label="地址" min-width="120" show-overflow-tooltip />
             </el-table>
           </div>
         </section>
@@ -350,7 +322,7 @@
                 <p>{{ mapHint }}</p>
               </div>
               <el-button type="primary" plain size="small" :disabled="mapLoading || dialog.readonly || !mapUrl" @click="reloadMap">
-                {{ mapLoading ? '加载中…' : mapVisible ? '重新加载地图' : '加载地图' }}
+                {{ mapLoading ? '加载中…' : mapVisible ? '重新加载' : '加载地图' }}
               </el-button>
             </div>
             <iframe
@@ -361,7 +333,7 @@
               title="outage-map-temp"
             />
             <div v-else class="map-placeholder">
-              <el-icon :size="28"><Location /></el-icon>
+              <el-icon :size="18"><Location /></el-icon>
               <span>{{ mapPlaceholder }}</span>
             </div>
             <div v-if="form.geomJson || form.accounts.length" class="map-meta">
@@ -373,129 +345,14 @@
               <strong>地图回传户号</strong>
               <span>共 {{ form.accounts.length }} 户</span>
             </div>
-            <el-table :data="form.accounts.slice(0, 50)" size="small" max-height="200">
-              <el-table-column prop="accountNo" label="户号" min-width="120" />
-              <el-table-column prop="accountName" label="户名" min-width="100" />
-              <el-table-column prop="address" label="地址" min-width="160" show-overflow-tooltip />
+            <el-table :data="form.accounts.slice(0, 50)" size="small" max-height="160">
+              <el-table-column prop="accountNo" label="户号" min-width="100" />
+              <el-table-column prop="accountName" label="户名" min-width="80" />
+              <el-table-column prop="address" label="地址" min-width="120" show-overflow-tooltip />
             </el-table>
           </div>
         </section>
 
-        <section v-if="form.templateCode === 'ARREARS'" class="form-section arrears-section">
-          <div class="section-label-row">
-            <div class="section-label mb-0">户号名单</div>
-            <span class="section-chip" :class="{ ready: form.accounts.length > 0 }">
-              {{ form.accounts.length > 0 ? `已就绪 ${form.accounts.length} 户` : '待导入' }}
-            </span>
-          </div>
-          <p class="section-hint">支持营收欠费导出表直接导入</p>
-
-          <div class="import-panel arrears-import">
-            <div class="import-panel__toolbar">
-              <div class="import-panel__title">
-                <span class="import-panel__icon" aria-hidden="true">
-                  <el-icon :size="16"><Document /></el-icon>
-                </span>
-                <div>
-                  <strong>Excel 导入</strong>
-                  <p>.xlsx / .xls</p>
-                </div>
-              </div>
-              <div class="import-actions">
-                <el-button plain icon="Download" @click="downloadTemplate">下载模板</el-button>
-                <el-upload
-                  :key="`replace-${importUploadKey}`"
-                  ref="importUploadRef"
-                  :auto-upload="false"
-                  :limit="1"
-                  accept=".xlsx,.xls"
-                  :on-change="(f) => onImportFile(f, 'replace')"
-                  :on-exceed="(files) => onImportExceed(files, 'replace')"
-                  :show-file-list="false"
-                  :disabled="dialog.readonly || importing"
-                >
-                  <el-button type="primary" plain icon="Upload" :loading="importing" :disabled="dialog.readonly">
-                    {{ form.accounts.length ? '重新导入' : '选择 Excel' }}
-                  </el-button>
-                </el-upload>
-                <el-upload
-                  v-if="form.accounts.length"
-                  :key="`append-${importUploadKey}`"
-                  ref="appendUploadRef"
-                  :auto-upload="false"
-                  :limit="1"
-                  accept=".xlsx,.xls"
-                  :on-change="(f) => onImportFile(f, 'append')"
-                  :on-exceed="(files) => onImportExceed(files, 'append')"
-                  :show-file-list="false"
-                  :disabled="dialog.readonly || importing"
-                >
-                  <el-button plain icon="Plus" :loading="importing" :disabled="dialog.readonly">追加导入</el-button>
-                </el-upload>
-                <el-button
-                  v-if="form.accounts.length && !dialog.readonly"
-                  text
-                  type="danger"
-                  @click="clearAccounts"
-                >
-                  清空
-                </el-button>
-              </div>
-            </div>
-
-            <div v-if="form.accounts.length" class="arrears-stats">
-              <div class="arrears-stat">
-                <span>有效户数</span>
-                <strong>{{ form.accounts.length }}</strong>
-              </div>
-              <div class="arrears-stat">
-                <span>欠费合计</span>
-                <strong>¥ {{ arrearsAmountTotal }}</strong>
-              </div>
-              <div class="arrears-stat">
-                <span>预览</span>
-                <strong>{{ Math.min(form.accounts.length, 50) }} 条</strong>
-              </div>
-            </div>
-
-            <template v-if="form.accounts.length">
-              <div class="arrears-table-wrap">
-                <el-table
-                  class="arrears-table"
-                  :data="form.accounts.slice(0, 50)"
-                  size="small"
-                  max-height="320"
-                  stripe
-                  table-layout="auto"
-                >
-                  <el-table-column type="index" label="#" width="48" />
-                  <el-table-column prop="accountNo" label="户号" min-width="100" />
-                  <el-table-column prop="accountName" label="用户姓名" min-width="88" />
-                  <el-table-column prop="meterNo" label="水表编号" min-width="120" show-overflow-tooltip />
-                  <el-table-column prop="arrearsMonths" label="欠费月数" width="88" align="right" />
-                  <el-table-column prop="arrearsPeriod" label="欠费周期" min-width="128" />
-                  <el-table-column prop="arrearsAmount" label="欠费合计" width="96" align="right" />
-                  <el-table-column prop="address" label="用户地址" min-width="160" show-overflow-tooltip />
-                  <el-table-column prop="phone" label="联系电话" min-width="120" />
-                  <el-table-column v-if="!dialog.readonly" label="操作" width="72" fixed="right" align="center">
-                    <template #default="{ $index }">
-                      <el-button text type="danger" @click="removeAccountAt($index)">删除</el-button>
-                    </template>
-                  </el-table-column>
-                </el-table>
-              </div>
-              <div v-if="form.accounts.length > 50" class="arrears-foot">仅预览前 50 条</div>
-            </template>
-
-            <div v-else class="import-dropzone" :class="{ busy: importing }">
-              <div class="import-dropzone__visual">
-                <el-icon :size="28"><UploadFilled /></el-icon>
-              </div>
-              <strong>{{ importing ? '正在解析…' : '上传营收欠费 Excel' }}</strong>
-              <p>缺必填列的行将跳过</p>
-            </div>
-          </div>
-        </section>
       </el-form>
 
       <template #footer>
@@ -527,6 +384,7 @@ import { Document, Location, Search, UploadFilled } from '@element-plus/icons-vu
 import {
   OUTAGE_STATUS_OPTIONS,
   OUTAGE_TEMPLATE_OPTIONS,
+  OUTAGE_TYPE_FILTER_OPTIONS,
   TEMPORARY_SUB_OPTIONS,
   activateWaterOutageNotice,
   createWaterOutageNotice,
@@ -587,7 +445,7 @@ const mapPlaceholder = computed(() => {
   return '请在「供水对接」配置威派格 GIS（平台 GIS）或计划停水地图 URL';
 });
 
-const typeFilterOptions = [{ value: '', label: '全部' }, ...OUTAGE_TEMPLATE_OPTIONS];
+const typeFilterOptions = [{ value: '', label: '全部' }, ...OUTAGE_TYPE_FILTER_OPTIONS];
 
 const query = reactive({
   templateCode: '',
@@ -689,12 +547,16 @@ const rules: FormRules = {
   ]
 };
 
-const templateLabel = (code?: string) => OUTAGE_TEMPLATE_OPTIONS.find((i) => i.value === code)?.label || code || '-';
+const templateLabel = (code?: string) =>
+  OUTAGE_TYPE_FILTER_OPTIONS.find((i) => i.value === code)?.label
+  || OUTAGE_TEMPLATE_OPTIONS.find((i) => i.value === code)?.label
+  || code
+  || '-';
 const statusLabel = (code?: string) => OUTAGE_STATUS_OPTIONS.find((i) => i.value === code)?.label || code || '-';
 const templateHint = (code: string) => {
   if (code === 'PLANNED') return '天地图画范围';
   if (code === 'TEMPORARY') return '维修 / 加压站';
-  return 'Excel 导入户号';
+  return '已迁至欠费停水名单';
 };
 const shortTime = (value?: string) => {
   if (!value) return '';
@@ -710,7 +572,15 @@ const openAffectedUsersPage = () => {
   router.push('/callcenter/water-affected-users');
 };
 
+const openArrearsOutagePage = () => {
+  router.push('/callcenter/water-arrears-outage');
+};
+
 const switchType = (value: string) => {
+  if (value === 'ARREARS') {
+    openArrearsOutagePage();
+    return;
+  }
   query.templateCode = value;
   query.pageNum = 1;
   reload();
@@ -1368,52 +1238,67 @@ onUnmounted(() => {
 }
 
 .outage-form {
-  padding-right: 2px;
+  padding-right: 0;
 }
 
 .outage-form :deep(.el-form-item) {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .outage-form :deep(.el-form-item__label) {
-  margin-bottom: 4px !important;
-  color: #606266;
+  margin-bottom: 3px !important;
+  color: #5b6573;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
 }
 
+.outage-form :deep(.el-input__wrapper),
+.outage-form :deep(.el-textarea__inner) {
+  box-shadow: 0 0 0 1px #e2e8f0 inset;
+}
+
+.outage-form :deep(.el-input__wrapper:hover),
+.outage-form :deep(.el-textarea__inner:hover) {
+  box-shadow: 0 0 0 1px #c9d4e3 inset;
+}
+
 .form-section {
-  margin-bottom: 10px;
-  padding: 10px 12px;
+  margin-bottom: 8px;
+  padding: 8px 10px 6px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fafbfc;
+  background: linear-gradient(180deg, #fcfdff 0%, #f7f9fc 100%);
+}
+
+.form-section--type {
+  padding-bottom: 8px;
 }
 
 .section-label {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   color: var(--ink);
   font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .section-hint {
-  margin: -4px 0 10px;
+  margin: -2px 0 8px;
   color: var(--muted);
   font-size: 11px;
-  line-height: 1.45;
+  line-height: 1.4;
 }
 
 .map-meta {
-  margin: 0 10px 10px;
+  margin: 0 8px 8px;
   color: #2563eb;
   font-size: 11px;
 }
 
 .template-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   width: 100%;
 }
@@ -1421,16 +1306,16 @@ onUnmounted(() => {
 .template-card {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   align-items: flex-start;
   min-height: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  padding: 7px 9px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
   background: #fff;
   text-align: left;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .template-card strong {
@@ -1468,7 +1353,7 @@ onUnmounted(() => {
 .map-panel,
 .import-panel {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 8px;
   background: #fff;
   overflow: hidden;
 }
@@ -1479,9 +1364,9 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 8px;
   align-items: center;
-  padding: 8px 10px;
+  padding: 7px 9px;
   border-bottom: 1px solid var(--line);
-  background: #f8fbff;
+  background: #f5f8fc;
 }
 
 .map-panel__toolbar strong,
@@ -1493,36 +1378,41 @@ onUnmounted(() => {
 
 .map-panel__toolbar p,
 .import-panel__toolbar p {
-  margin: 2px 0 0;
+  margin: 1px 0 0;
   color: var(--muted);
   font-size: 11px;
+  line-height: 1.35;
+  max-width: 320px;
 }
 
 .map-frame {
   width: 100%;
-  height: 220px;
+  height: 180px;
   border: 0;
   background: #eef2f7;
 }
 
 .map-placeholder {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 96px;
+  height: 56px;
+  padding: 0 12px;
   color: var(--muted);
-  background: #f3f6fa;
+  background:
+    linear-gradient(180deg, #f7fafc 0%, #eef3f8 100%);
   font-size: 12px;
+  text-align: center;
 }
 
 .map-fields {
-  margin: 8px 10px 0;
+  margin: 6px 8px 0;
 }
 
 .map-fields.mb-0 {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .account-preview {
@@ -1765,7 +1655,7 @@ onUnmounted(() => {
 }
 
 .mt-3 {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 @media (max-width: 900px) {
@@ -1789,21 +1679,42 @@ onUnmounted(() => {
 </style>
 
 <style>
+.outage-drawer.el-drawer {
+  --el-drawer-padding-primary: 0;
+}
+
 .outage-drawer .el-drawer__header {
-  margin-bottom: 12px;
-  padding: 12px 16px 0;
+  margin-bottom: 0;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid #e8edf3;
+}
+
+.outage-drawer .el-drawer__title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1f2a37;
 }
 
 .outage-drawer .el-drawer__body {
-  padding: 0 16px 12px;
+  padding: 10px 12px 8px;
+  background: #f4f7fb;
 }
 
 .outage-drawer .el-drawer__footer {
-  padding: 10px 16px;
+  padding: 8px 12px;
+  border-top: 1px solid #e8edf3;
+  background: #fff;
 }
 
-.outage-drawer .arrears-table-wrap {
-  width: 100%;
-  overflow-x: auto;
+.arrears-migrate-tip {
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: #f8fbff;
+}
+.arrears-migrate-tip p {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
 }
 </style>

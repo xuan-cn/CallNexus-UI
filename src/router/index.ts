@@ -416,6 +416,18 @@ export const constantRoutes: RouteRecordRaw[] = [
     ]
   },
   {
+    path: '/callcenter/water-arrears-outage',
+    component: Layout,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/callcenter/water-arrears-outage/index.vue'),
+        name: 'WaterArrearsOutage',
+        meta: { title: '欠费停水名单', icon: 'list' }
+      }
+    ]
+  },
+  {
     path: '/callcenter/water-affected-users',
     component: Layout,
     children: [
@@ -426,6 +438,11 @@ export const constantRoutes: RouteRecordRaw[] = [
         meta: { title: '受影响用户查询', icon: 'guide' }
       }
     ]
+  },
+  {
+    path: '/water-arrears-outage',
+    redirect: '/callcenter/water-arrears-outage',
+    hidden: true
   },
   // 兼容旧路径
   {

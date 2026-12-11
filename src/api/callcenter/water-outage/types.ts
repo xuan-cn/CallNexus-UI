@@ -96,10 +96,16 @@ export interface WaterOutageMapUrl {
   message?: string;
 }
 
+/** 停水通知可新建类型（欠费停水已独立名单台账） */
 export const OUTAGE_TEMPLATE_OPTIONS = [
   { value: 'PLANNED', label: '计划停水' },
+  { value: 'TEMPORARY', label: '临时停水' }
+] as const;
+
+export const OUTAGE_TYPE_FILTER_OPTIONS = [
+  { value: 'PLANNED', label: '计划停水' },
   { value: 'TEMPORARY', label: '临时停水' },
-  { value: 'ARREARS', label: '欠费停水' }
+  { value: 'ARREARS', label: '欠费停水(历史)' }
 ] as const;
 
 export const OUTAGE_STATUS_OPTIONS = [
