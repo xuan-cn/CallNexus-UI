@@ -5,6 +5,30 @@ export const ticketStatusLabel = (status?: string) =>
   status ||
   '-';
 
+/** 工单节点/流程状态展示（英文码转中文；已是中文则原样返回） */
+export const ticketNodeLabel = (node?: string) => {
+  const raw = String(node || '').trim();
+  if (!raw) return '-';
+  const key = raw.toUpperCase().replace(/[\s-]+/g, '_');
+  return (
+    ({
+      DRAFT: '草稿',
+      OPEN: '待处理',
+      PROCESSING: '处理中',
+      RESOLVED: '已解决',
+      CLOSED: '已关闭',
+      PENDING: '待处理',
+      SUBMITTED: '已提交',
+      RUNNING: '进行中',
+      COMPLETED: '已完成',
+      CANCELLED: '已取消',
+      CANCELED: '已取消',
+      REJECTED: '已驳回',
+      TERMINATED: '已终止'
+    })[key] || raw
+  );
+};
+
 export const ticketKindLabel = (kind?: string) => {
   const key = String(kind || '').toLowerCase();
   if (key === 'simple') return '简易工单';
@@ -107,6 +131,8 @@ export const formatProcessEventContent = (content?: string) => {
   }
 
   text = text
+    // 坐席侧不展示通话 UUID
+    .replace(/[，,；;]?\s*(?:业务)?通话\s*ID\s*[=：:]\s*[A-Za-z0-9_-]+/gi, '')
     .replace(/回访方式\s*[=：:]\s*NONE\b/gi, '回访方式：暂不回访')
     .replace(/回访方式\s*[=：:]\s*AI\b/gi, '回访方式：智能体回访')
     .replace(/回访方式\s*[=：:]\s*MANUAL\b/gi, '回访方式：人工回访')
@@ -129,7 +155,10 @@ export const formatProcessEventContent = (content?: string) => {
     .replace(/审核状态\s*[=：:]\s*NONE\b/gi, '审核状态：无需审核')
     .replace(/\bMANUAL\b/gi, '人工回访')
     .replace(/\bAUTO\b/gi, '自动')
-    .replace(/\bOFF\b/gi, '关闭');
+    .replace(/\bOFF\b/gi, '关闭')
+    .replace(/[，,；;]\s*$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 
   return text;
 };

@@ -215,13 +215,16 @@ const formatCallbackRemark = (remark?: string) => {
   const text = String(remark || '').trim();
   if (!text) return '-';
   return text
+    .replace(/[，,；;]?\s*(?:业务)?通话\s*ID\s*[=：:]\s*[A-Za-z0-9_-]+/gi, '')
     .replace(/\bTICKET_SATISFIED\b/g, '已解决、满意')
     .replace(/\bTICKET_DISSATISFIED\b/g, '已解决、不满意')
     .replace(/\bTICKET_UNRESOLVED\b/g, '未解决')
     .replace(/\bNO_ANSWER\b/g, '未接通')
     .replace(/\bFAILED\b/g, '呼叫失败')
     .replace(/\bPENDING\b/g, '待拨')
-    .replace(/\bCOMPLETED\b/g, '已结束');
+    .replace(/\bCOMPLETED\b/g, '已结束')
+    .replace(/[，,；;]\s*$/g, '')
+    .trim() || '-';
 };
 
 const formatCallbackTime = (value?: string) => {
