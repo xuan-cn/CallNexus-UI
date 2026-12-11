@@ -388,7 +388,7 @@
               {{ form.accounts.length > 0 ? `已就绪 ${form.accounts.length} 户` : '待导入' }}
             </span>
           </div>
-          <p class="section-hint">直接使用营收欠费导出表，保存后写入户号子表，供热线查询。</p>
+          <p class="section-hint">支持营收欠费导出表直接导入</p>
 
           <div class="import-panel arrears-import">
             <div class="import-panel__toolbar">
@@ -398,7 +398,7 @@
                 </span>
                 <div>
                   <strong>Excel 导入</strong>
-                  <p>支持 .xlsx / .xls · 列对齐营收名单</p>
+                  <p>.xlsx / .xls</p>
                 </div>
               </div>
               <div class="import-actions">
@@ -484,26 +484,15 @@
                   </el-table-column>
                 </el-table>
               </div>
-              <div class="arrears-foot">
-                {{
-                  form.accounts.length > 50
-                    ? '仅预览前 50 条，保存后全量写入子表'
-                    : '保存草稿 / 生效后写入户号子表'
-                }}
-              </div>
+              <div v-if="form.accounts.length > 50" class="arrears-foot">仅预览前 50 条</div>
             </template>
 
             <div v-else class="import-dropzone" :class="{ busy: importing }">
               <div class="import-dropzone__visual">
                 <el-icon :size="28"><UploadFilled /></el-icon>
               </div>
-              <strong>{{ importing ? '正在解析名单…' : '上传营收欠费 Excel' }}</strong>
-              <p>必填：户号、用户姓名、水表编号、欠费月份、欠费周期、欠费金额、用户地址、联系电话（缺项行跳过；备注可选）</p>
-              <ol class="import-steps">
-                <li>下载模板或直接用营收导出</li>
-                <li>选择 Excel 预览校验</li>
-                <li>保存草稿 / 生效写入子表</li>
-              </ol>
+              <strong>{{ importing ? '正在解析…' : '上传营收欠费 Excel' }}</strong>
+              <p>缺必填列的行将跳过</p>
             </div>
           </div>
         </section>

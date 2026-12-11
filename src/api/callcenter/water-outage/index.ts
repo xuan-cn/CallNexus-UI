@@ -85,7 +85,13 @@ export async function applyWaterOutageMapCallback(
 }
 
 export async function getWaterOutageMapUrl() {
-  const res = await request({ url: `${BASE}/map-url`, method: 'get' });
+  // GIS 内网常不可达，后端会卡住数秒；静默失败，避免页面连弹「系统接口请求超时」
+  const res = await request({
+    url: `${BASE}/map-url`,
+    method: 'get',
+    timeout: 12000,
+    skipErrorNotify: true
+  } as any);
   return unwrap<WaterOutageMapUrl>(res);
 }
 
