@@ -87,7 +87,6 @@
           <div v-else class="dual-empty">
             <div class="dual-empty-mark" aria-hidden="true" />
             <strong>通话对话 · 坐席辅助</strong>
-            <p>接通或预览通话后，对话与建议话术会显示在这里</p>
           </div>
         </section>
 
@@ -96,7 +95,6 @@
           <div class="section-head">
             <div class="section-title">
               <strong>业务受理</strong>
-              <span class="section-sub">来电登记与办结</span>
             </div>
             <div class="ticket-section-actions">
               <el-button
@@ -280,7 +278,6 @@
               {{ suggestedDeptName ? `提交 · ${suggestedDeptName}` : '保存' }}
             </el-button>
             <el-button type="success" :loading="savingTicket" @click="submitWorkOrder('simple')">简易办结</el-button>
-            <span v-if="simpleAutoCallbackEnabled" class="simple-callback-hint">简易办结后按等待/有效期自动回访</span>
           </div>
         </section>
 
@@ -288,7 +285,6 @@
           <button type="button" class="history-head-btn" @click="historyOpen = !historyOpen">
             <div class="history-head-inline">
               <strong>查阅记录</strong>
-              <span>用户 {{ userSearchRows.length }} · 工单 {{ ticketTotal }} · 通话 {{ callTotal }} · 跟进 {{ followUpTotal }} · 缴费/停水</span>
             </div>
             <span class="history-caret">{{ historyOpen ? '收起' : '展开' }}</span>
           </button>
@@ -311,7 +307,6 @@
                   <template v-if="!userSearchRows.length && !userSearchLoading">
                     <div class="history-empty">
                       <strong>暂无用户信息</strong>
-                      <p>可按电话 / 户名 / 户号 / 地址查询</p>
                     </div>
                   </template>
                   <el-table v-else :data="userSearchRows" class="compact-history-table" size="small" @row-click="onUserSearchRowClick">
@@ -339,7 +334,6 @@
                 <template v-if="!tickets.length && !ticketHistoryLoading">
                   <div class="history-empty">
                     <strong>暂无历史工单</strong>
-                    <p>上方办结后会出现在这里</p>
                   </div>
                 </template>
                 <template v-else>
@@ -374,7 +368,6 @@
                 <template v-if="!callRecords.length && !callHistoryLoading">
                   <div class="history-empty">
                     <strong>暂无通话记录</strong>
-                    <p>接通或外呼后会出现在这里</p>
                   </div>
                 </template>
                 <template v-else>
@@ -2475,8 +2468,8 @@ const handleClosed = () => emit('closed');
 }
 .work-bottom.history-block.is-open {
   /* 固定矮面板，只在查阅框内滚动；业务受理仍占剩余高度 */
-  flex: 0 0 172px;
-  height: 172px;
+  flex: 0 0 260px;
+  height: 260px;
   overflow: hidden;
   border-color: color-mix(in srgb, var(--accent) 24%, var(--line));
 }
