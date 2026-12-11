@@ -153,8 +153,10 @@ export const DEFAULT_WATER_PLATFORMS: WaterPlatformConfig[] = [
     baseUrl: 'http://198.40.1.2:8877',
     timeoutMs: 15000,
     authType: 'PASSWORD_LOGIN',
+    /** OAuth Basic appKey（Base64 of webgis:city1234） */
     authSecret: 'd2ViZ2lzOmNpdHkxMjM0',
     username: 'xnzhkf',
+    /** 对接密码仅后端/配置落库使用；前端默认留空，避免写进源码仓库明文时可在供水对接页填写 */
     password: '',
     tokenUrl: '/main/auth/oauth/token',
     remark: '{"publicKeyPath":"/main/auth/token/issuePublicKey","hashRoute":"/queryAffectedUsers"}'

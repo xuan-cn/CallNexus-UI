@@ -171,9 +171,21 @@ const fetchToken = async () => {
   }
 };
 
+const resolveAllowedOrigin = () => {
+  try {
+    return new URL((iframeBase.value || DEFAULT_IFRAME_BASE).trim()).origin;
+  } catch {
+    return 'http://198.40.1.2:8877';
+  }
+};
+
 const onMessage = (event: MessageEvent) => {
   const frame = frameRef.value;
   if (frame?.contentWindow && event.source && event.source !== frame.contentWindow) return;
+  const allowedOrigin = resolveAllowedOrigin();
+  if (event.origin && event.origin !== allowedOrigin && event.origin !== window.location.origin) {
+    return;
+  }
   const data = event?.data;
   if (!data || data.type !== 'AFFECTED_USERS_RESULT') return;
 
@@ -188,6 +200,28 @@ const onMessage = (event: MessageEvent) => {
   latestResult.value = payload;
 };
 
+/** 文档：#/queryAffectedUsers?geometry=…&burstPoint=x,y */
+const buildEchoUrl = (payload: Record<string, any>) => {
+  const url = new URL((iframeBase.value || DEFAULT_IFRAME_BASE).trim());
+  const t = token.value.trim();
+  if (t) url.searchParams.set('token', t);
+  const routeQuery = new URLSearchParams();
+  if (payload?.geometry) {
+    routeQuery.set(
+      'geometry',
+      typeof payload.geometry === 'string' ? payload.geometry : JSON.stringify(payload.geometry)
+    );
+  }
+  if (Array.isArray(payload?.burstPoint) && payload.burstPoint.length >= 2) {
+    routeQuery.set('burstPoint', `${payload.burstPoint[0]},${payload.burstPoint[1]}`);
+  } else if (typeof payload?.burstPoint === 'string' && payload.burstPoint) {
+    routeQuery.set('burstPoint', payload.burstPoint);
+  }
+  const qs = routeQuery.toString();
+  url.hash = `${HASH_ROUTE}${qs ? `?${qs}` : ''}`;
+  return url.toString();
+};
+
 const replay = () => {
   if (!latestResult.value?.geometry) {
     statusText.value = '尚未收到可回显的结果';
@@ -195,16 +229,14 @@ const replay = () => {
     return;
   }
   try {
-    const url = new URL((iframeBase.value || DEFAULT_IFRAME_BASE).trim());
-    const t = token.value.trim();
-    if (t) url.searchParams.set('token', t);
-    const routeQuery = new URLSearchParams();
-    routeQuery.set('geometry', JSON.stringify(latestResult.value.geometry));
-    if (Array.isArray(latestResult.value.burstPoint)) {
-      routeQuery.set('burstPoint', latestResult.value.burstPoint.join(','));
-    }
-    url.hash = `/page/query_affected_users?${routeQuery.toString()}`;
-    window.open(url.toString(), '_blank');
+    const echoUrl = buildEchoUrl(latestResult.value);
+    // 当前页 iframe 直接回显，同时保留新开页便于对照
+    frameUrl.value = '';
+    requestAnimationFrame(() => {
+      frameUrl.value = echoUrl;
+    });
+    statusText.value = '已按结果回显范围';
+    statusOk.value = true;
   } catch (e: any) {
     ElMessage.error(e?.message || '回显打开失败');
   }

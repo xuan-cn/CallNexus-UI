@@ -115,7 +115,7 @@ const badgeClass = computed(() => ({
 }));
 const exitFullscreenText = '\u9000\u51fa\u5168\u5c4f';
 const fullscreenText = '\u5168\u5c4f';
-const backText = '\u8fd4\u56de\u7cfb\u7edf';
+const backText = '\u8fd4\u56de\u9996\u9875';
 const footerRefreshText = '\u6570\u636e\u5237\u65b0\u65f6\u95f4';
 
 let clockTimer: number | undefined;

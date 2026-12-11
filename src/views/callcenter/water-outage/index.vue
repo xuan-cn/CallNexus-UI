@@ -596,14 +596,65 @@ const reload = async () => {
   }
 };
 
+/** 文档第6点：编辑回显时把 geometry / burstPoint 拼进 hash */
+const appendGisEchoParams = (
+  rawUrl: string,
+  opts: { geometry?: string | object | null; burstPoint?: unknown } = {}
+) => {
+  if (!rawUrl) return rawUrl;
+  try {
+    const hashIndex = rawUrl.indexOf('#');
+    const beforeHash = hashIndex >= 0 ? rawUrl.slice(0, hashIndex) : rawUrl;
+    let hash = hashIndex >= 0 ? rawUrl.slice(hashIndex + 1) : '/queryAffectedUsers';
+    if (!hash.startsWith('/')) hash = `/${hash}`;
+    const qIdx = hash.indexOf('?');
+    const path = qIdx >= 0 ? hash.slice(0, qIdx) : hash;
+    const params = new URLSearchParams(qIdx >= 0 ? hash.slice(qIdx + 1) : '');
+
+    const geom = opts.geometry;
+    if (geom != null && geom !== '') {
+      const geomStr = typeof geom === 'string' ? geom.trim() : JSON.stringify(geom);
+      if (geomStr) params.set('geometry', geomStr);
+    }
+    const bp = opts.burstPoint;
+    if (bp != null && bp !== '') {
+      if (Array.isArray(bp)) {
+        if (bp.length >= 2) params.set('burstPoint', `${bp[0]},${bp[1]}`);
+      } else {
+        params.set('burstPoint', String(bp));
+      }
+    }
+    const qs = params.toString();
+    return `${beforeHash}#${path}${qs ? `?${qs}` : ''}`;
+  } catch {
+    return rawUrl;
+  }
+};
+
+const resolveMapAllowedOrigin = () => {
+  try {
+    if (mapUrl.value) return new URL(mapUrl.value).origin;
+  } catch {
+    /* ignore */
+  }
+  return 'http://198.40.1.2:8877';
+};
+
 const loadMapUrl = async (opts: { silent?: boolean } = {}) => {
   mapLoading.value = true;
   try {
     const data = await getWaterOutageMapUrl();
-    mapUrl.value = data?.mapUrl || '';
+    let url = data?.mapUrl || '';
     mapSource.value = data?.source || '';
     mapConfigured.value = Boolean(data?.configured);
     mapMessage.value = data?.message || '';
+    if (url && mapSource.value === 'GIS') {
+      url = appendGisEchoParams(url, {
+        geometry: form.geomJson,
+        burstPoint: form.extra?.burstPoint
+      });
+    }
+    mapUrl.value = url;
     if (!mapUrl.value && !opts.silent) {
       if (mapConfigured.value && mapSource.value === 'GIS') {
         ElMessage.warning(mapMessage.value || 'GIS 已配置，但内网地址当前不可达，可先手填范围');
@@ -751,6 +802,10 @@ const applyGisAffectedUsersResult = (payload: any) => {
 const onMapMessage = (event: MessageEvent) => {
   const frame = mapFrameRef.value;
   if (frame?.contentWindow && event.source && event.source !== frame.contentWindow) return;
+  const allowedOrigin = resolveMapAllowedOrigin();
+  if (event.origin && event.origin !== allowedOrigin && event.origin !== window.location.origin) {
+    return;
+  }
 
   const data = event?.data;
   if (!data || typeof data !== 'object') return;
