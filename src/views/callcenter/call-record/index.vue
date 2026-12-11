@@ -1324,6 +1324,21 @@ onMounted(() => {
   if (q.beginDate && q.endDate) {
     startedAtRange.value = [`${q.beginDate} 00:00:00`, `${q.endDate} 23:59:59`];
   }
+  if (q.direction) {
+    const direction = String(q.direction).toUpperCase();
+    if (['INBOUND', 'OUTBOUND', 'INTERNAL', 'UNKNOWN'].includes(direction)) {
+      queryParams.direction = direction as CallDirection;
+    }
+  }
+  if (q.answerResult) {
+    queryParams.answerResult = String(q.answerResult).toUpperCase() as any;
+  }
+  if (q.callStatus) {
+    const callStatus = String(q.callStatus).toUpperCase();
+    if (['CREATED', 'RINGING', 'ANSWERED', 'BRIDGED', 'ENDED'].includes(callStatus)) {
+      queryParams.callStatus = callStatus as CallStatus;
+    }
+  }
   getList();
 });
 onBeforeUnmount(() => {

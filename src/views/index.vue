@@ -6,7 +6,7 @@
       <div class="page-head-copy">
         <div class="eyebrow"><span class="live-dot"></span>{{ periodKicker }}</div>
         <h1>智能客服业务看板</h1>
-        <p>盯住待办、客户沉淀与话务结果；现场实时请看数据大屏。</p>
+        <p>待办 / 未分配看当前存量；时段切换只影响新增与话务发生量。</p>
       </div>
       <div class="page-head-aside">
         <div class="page-head-meta">
@@ -16,6 +16,7 @@
           </el-button>
         </div>
         <div class="period-filter">
+          <span class="period-hint">发生量时段</span>
           <el-radio-group v-model="periodMode" size="small" @change="handlePeriodModeChange">
             <el-radio-button value="day">本日</el-radio-button>
             <el-radio-button value="week">本周</el-radio-button>
@@ -64,8 +65,12 @@
         <div class="panel-header">
           <div class="panel-title">
             <h2>工单概况</h2>
+            <span class="panel-scope">当前状态 · 不受时段影响</span>
           </div>
-          <el-button text type="primary" @click="openTicket">查看工单</el-button>
+          <div class="panel-header-aside">
+            <span class="panel-meta">{{ periodPrefix }}新建 {{ overview?.ticketPeriodNew || 0 }}</span>
+            <el-button text type="primary" @click="openTicket">查看工单</el-button>
+          </div>
         </div>
         <div class="overview-body">
           <div ref="ticketChartRef" class="overview-chart" />
@@ -75,7 +80,7 @@
               :key="item.label"
               type="button"
               class="legend-row"
-              @click="openTicket"
+              @click="openTicketByStatus(item.status)"
             >
               <span class="legend-label">
                 <i class="stat-dot" :style="{ background: item.color }" />
@@ -91,40 +96,41 @@
         <div class="panel-header">
           <div class="panel-title">
             <h2>客户概况</h2>
+            <span class="panel-scope">总量/分配为当前 · 新增跟时段</span>
           </div>
           <el-button text type="primary" @click="openCustomer">查看客户</el-button>
         </div>
         <div class="overview-body">
           <div ref="customerChartRef" class="overview-chart" />
           <div class="overview-legend">
-            <div class="legend-row is-static">
+            <button type="button" class="legend-row" @click="openCustomer">
               <span class="legend-label">
                 <i class="stat-dot" style="background: #94a3b8" />
-                客户总量
+                当前总量
               </span>
               <strong>{{ overview?.customerTotal || 0 }}</strong>
-            </div>
-            <div class="legend-row is-static">
+            </button>
+            <button type="button" class="legend-row" @click="openPeriodNewCustomer">
               <span class="legend-label">
                 <i class="stat-dot" style="background: #2563eb" />
                 {{ periodPrefix }}新增
               </span>
               <strong>{{ overview?.customerPeriodNew || 0 }}</strong>
-            </div>
+            </button>
             <button type="button" class="legend-row is-warn" @click="openUnassignedCustomer">
               <span class="legend-label">
                 <i class="stat-dot" style="background: #6366f1" />
-                未分配
+                当前未分配
               </span>
               <strong>{{ overview?.customerUnassigned || 0 }}</strong>
             </button>
-            <div class="legend-row is-static">
+            <button type="button" class="legend-row" @click="openAssignedCustomer">
               <span class="legend-label">
                 <i class="stat-dot" style="background: #0ea5e9" />
-                已分配
+                当前已分配
               </span>
               <strong>{{ customerAssigned }}</strong>
-            </div>
+            </button>
           </div>
         </div>
       </article>
@@ -134,16 +140,17 @@
       <div class="panel-header">
         <div class="panel-title">
           <h2>话务与任务</h2>
+          <span class="panel-scope">{{ periodPrefix }}发生量 · 留言为当前待办</span>
         </div>
-        <el-button text type="primary" @click="openCallRecord">通话记录</el-button>
+        <el-button text type="primary" @click="openCallRecord()">通话记录</el-button>
       </div>
       <div class="traffic-strip">
         <div
           v-for="item in trafficStats"
           :key="item.label"
           class="traffic-item"
-          :class="{ 'is-click': item.clickable, 'is-warn': item.warn }"
-          @click="item.clickable && openVoicemail()"
+          :class="{ 'is-click': !!item.onClick, 'is-warn': item.warn }"
+          @click="item.onClick && item.onClick()"
         >
           <div class="traffic-top">
             <span>{{ item.label }}</span>
@@ -285,10 +292,10 @@ const periodPrefix = computed(() => {
 });
 
 const periodKicker = computed(() => {
-  if (periodMode.value === 'month') return '本月业务';
-  if (periodMode.value === 'week') return '本周业务';
-  if (isSingleToday.value) return '今日业务';
-  return '区间业务';
+  if (periodMode.value === 'month') return '本月发生量';
+  if (periodMode.value === 'week') return '本周发生量';
+  if (isSingleToday.value) return '今日发生量';
+  return '区间发生量';
 });
 
 const applyPeriodPreset = (mode: PeriodMode) => {
@@ -327,11 +334,24 @@ const navigateDashboard = (key: DashboardLinkKey, query?: Record<string, string>
   void router.push(query ? { path, query } : path);
 };
 
+const periodQuery = () => {
+  const { beginDate, endDate } = periodRange.value;
+  return { beginDate, endDate };
+};
+
 const openCustomer = () => navigateDashboard('customer');
 const openTicket = () => navigateDashboard('ticket');
-const openCallRecord = () => navigateDashboard('callRecord');
-const openOutboundTask = () => navigateDashboard('outboundTask');
+// 工单概况/待办是「当前状态存量」，不按创建日切；话务类才带时段
+const openTicketByStatus = (ticketStatus: string) =>
+  navigateDashboard('ticket', { ticketKind: 'ALL', ticketStatus });
+const openTicketTodo = () =>
+  navigateDashboard('ticket', { ticketKind: 'ALL', todo: '1' });
+const openCallRecord = (extra?: Record<string, string>) =>
+  navigateDashboard('callRecord', { ...periodQuery(), ...extra });
+const openOutboundTask = () => navigateDashboard('outboundTask', periodQuery());
 const openUnassignedCustomer = () => navigateDashboard('customer', { assignmentState: 'UNASSIGNED' });
+const openAssignedCustomer = () => navigateDashboard('customer', { assignmentState: 'ASSIGNED' });
+const openPeriodNewCustomer = () => navigateDashboard('customer', { periodNew: '1', ...periodQuery() });
 const openVoicemail = () => navigateDashboard('voicemail', { status: 'UNHANDLED' });
 
 const customerAssigned = computed(() =>
@@ -340,21 +360,21 @@ const customerAssigned = computed(() =>
 
 const metrics = computed(() => [
   {
-    label: '待办工单',
+    label: '当前待办工单',
     value: ticketPending.value,
     suffix: '',
-    change: `总量 ${overview.value?.ticketTotal || 0}`,
+    change: `当前工单总量 ${overview.value?.ticketTotal || 0}`,
     positive: ticketPending.value === 0,
     alert: ticketPending.value > 0,
     tone: 'blue',
     icon: Tickets,
-    onClick: openTicket
+    onClick: openTicketTodo
   },
   {
-    label: '未分配客户',
+    label: '当前未分配客户',
     value: overview.value?.customerUnassigned || 0,
     suffix: '',
-    change: `总量 ${overview.value?.customerTotal || 0}`,
+    change: `当前客户总量 ${overview.value?.customerTotal || 0}`,
     positive: (overview.value?.customerUnassigned || 0) === 0,
     alert: (overview.value?.customerUnassigned || 0) > 0,
     tone: 'blue',
@@ -365,31 +385,31 @@ const metrics = computed(() => [
     label: `${periodPrefix.value}新增客户`,
     value: overview.value?.customerPeriodNew || 0,
     suffix: '',
-    change: `客户池 ${overview.value?.customerTotal || 0}`,
+    change: `跟时段 · 客户池 ${overview.value?.customerTotal || 0}`,
     positive: (overview.value?.customerPeriodNew || 0) > 0,
     alert: false,
     tone: 'blue',
     icon: User,
-    onClick: openCustomer
+    onClick: openPeriodNewCustomer
   },
   {
     label: `${periodPrefix.value}接通率`,
     value: overview.value?.answerRate || 0,
     suffix: '%',
-    change: `呼入 ${overview.value?.inboundCount || 0} · 呼出 ${overview.value?.outboundCount || 0}`,
+    change: `跟时段 · 呼入 ${overview.value?.inboundCount || 0} · 呼出 ${overview.value?.outboundCount || 0}`,
     positive: (overview.value?.answerRate || 0) >= 80,
     alert: false,
     tone: 'green',
     icon: Phone,
-    onClick: openCallRecord
+    onClick: () => openCallRecord()
   }
 ]);
 
 const ticketBars = computed(() => [
-  { label: '待处理', value: Number(overview.value?.ticketOpen || 0), color: '#818cf8' },
-  { label: '处理中', value: Number(overview.value?.ticketProcessing || 0), color: '#2563eb' },
-  { label: '已解决', value: Number(overview.value?.ticketResolved || 0), color: '#0ea5e9' },
-  { label: '已关闭', value: Number(overview.value?.ticketClosed || 0), color: '#94a3b8' }
+  { label: '待处理', value: Number(overview.value?.ticketOpen || 0), color: '#818cf8', status: 'OPEN' },
+  { label: '处理中', value: Number(overview.value?.ticketProcessing || 0), color: '#2563eb', status: 'PROCESSING' },
+  { label: '已解决', value: Number(overview.value?.ticketResolved || 0), color: '#0ea5e9', status: 'RESOLVED' },
+  { label: '已关闭', value: Number(overview.value?.ticketClosed || 0), color: '#94a3b8', status: 'CLOSED' }
 ]);
 
 const ticketChartRef = ref<HTMLDivElement>();
@@ -447,7 +467,7 @@ const renderTicketChart = () => {
   ticketChart.setOption(
     doughnutOption(
       ticketBars.value.map((item) => ({ name: item.label, value: item.value, color: item.color })),
-      '工单'
+      '当前工单'
     ),
     true
   );
@@ -485,48 +505,48 @@ const trafficStats = computed(() => [
     value: overview.value?.inboundCount || 0,
     suffix: '',
     warn: false,
-    clickable: false,
-    icon: PhoneFilled
+    icon: PhoneFilled,
+    onClick: () => openCallRecord({ direction: 'INBOUND' })
   },
   {
     label: `${periodPrefix.value}呼出`,
     value: overview.value?.outboundCount || 0,
     suffix: '',
     warn: false,
-    clickable: false,
-    icon: Phone
+    icon: Phone,
+    onClick: () => openCallRecord({ direction: 'OUTBOUND' })
   },
   {
     label: `${periodPrefix.value}接通`,
     value: overview.value?.answeredCount || 0,
     suffix: '',
     warn: false,
-    clickable: false,
-    icon: CircleCheck
+    icon: CircleCheck,
+    onClick: () => openCallRecord({ answerResult: 'ANSWERED' })
   },
   {
-    label: '接通率',
+    label: `${periodPrefix.value}接通率`,
     value: overview.value?.answerRate || 0,
     suffix: '%',
     warn: false,
-    clickable: false,
-    icon: DataAnalysis
+    icon: DataAnalysis,
+    onClick: () => openCallRecord()
   },
   {
     label: '外呼完成率',
     value: overview.value?.outboundCompletionRate || 0,
     suffix: '%',
     warn: false,
-    clickable: false,
-    icon: Document
+    icon: Document,
+    onClick: () => openOutboundTask()
   },
   {
-    label: '未处理留言',
+    label: '当前未处理留言',
     value: overview.value?.voicemailPending || 0,
     suffix: '',
     warn: Number(overview.value?.voicemailPending || 0) > 0,
-    clickable: true,
-    icon: Bell
+    icon: Bell,
+    onClick: () => openVoicemail()
   }
 ]);
 
@@ -544,8 +564,8 @@ type TodoItem = {
 
 const todos = computed<TodoItem[]>(() => [
   {
-    title: '待办工单',
-    description: ticketPending.value > 0 ? '有工单等待处理或跟进' : '暂无待办工单',
+    title: '当前待办工单',
+    description: ticketPending.value > 0 ? '当前待处理/处理中工单' : '暂无待办工单',
     count: `${ticketPending.value} 单`,
     tone: 'blue',
     tagType: 'info',
@@ -554,7 +574,7 @@ const todos = computed<TodoItem[]>(() => [
     action: 'TICKET'
   },
   {
-    title: '未分配客户',
+    title: '当前未分配客户',
     description: (overview.value?.customerUnassigned || 0) > 0 ? '客户资料待分配跟进' : '客户均已分配',
     count: `${overview.value?.customerUnassigned || 0} 位`,
     tone: 'blue',
@@ -564,7 +584,7 @@ const todos = computed<TodoItem[]>(() => [
     action: 'CUSTOMER'
   },
   {
-    title: '未处理留言',
+    title: '当前未处理留言',
     description: (overview.value?.voicemailPending || 0) > 0 ? '客户留言需要回访' : '暂无待处理留言',
     count: `${overview.value?.voicemailPending || 0} 条`,
     tone: 'blue',
@@ -575,7 +595,7 @@ const todos = computed<TodoItem[]>(() => [
   },
   {
     title: `${periodPrefix.value}呼入 / 呼出`,
-    description: `接通率 ${overview.value?.answerRate || 0}%`,
+    description: `时段发生量 · 接通率 ${overview.value?.answerRate || 0}%`,
     count: `${overview.value?.inboundCount || 0} / ${overview.value?.outboundCount || 0}`,
     tone: 'blue',
     tagType: 'info',
@@ -751,7 +771,7 @@ const refreshDashboard = async () => {
 };
 
 const handleTodo = (todo: TodoItem) => {
-  if (todo.action === 'TICKET') openTicket();
+  if (todo.action === 'TICKET') openTicketTodo();
   if (todo.action === 'CUSTOMER') openUnassignedCustomer();
   if (todo.action === 'CALL') openCallRecord();
   if (todo.action === 'VOICEMAIL') openVoicemail();
@@ -973,6 +993,13 @@ onBeforeUnmount(() => {
 @keyframes live-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(134, 239, 172, 0.45); }
   70% { box-shadow: 0 0 0 7px rgba(134, 239, 172, 0); }
+}
+
+.period-hint {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .period-filter {
@@ -1229,8 +1256,23 @@ onBeforeUnmount(() => {
   background: var(--soft);
 }
 
+.panel-header-aside {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.panel-scope {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
 .panel-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 

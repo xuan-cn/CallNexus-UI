@@ -457,6 +457,21 @@ const applyReportDrillQuery = () => {
       query.ticketKind = kind;
     }
   }
+  // 首页看板：待办 / 状态钻取默认看「全部工单」+ 对应状态
+  const fromDashboardTodo = q.todo === '1' || q.todo === 'true';
+  const fromDashboardStatus = !!q.ticketStatus;
+  if ((fromDashboardTodo || fromDashboardStatus) && !q.ticketKind) {
+    activeTab.value = 'ALL';
+    query.ticketKind = 'ALL';
+  }
+  if (fromDashboardTodo) {
+    query.ticketStatus = 'OPEN';
+  } else if (fromDashboardStatus) {
+    const status = String(q.ticketStatus).toUpperCase();
+    if (['OPEN', 'PROCESSING', 'RESOLVED', 'CLOSED'].includes(status)) {
+      query.ticketStatus = status as TicketQuery['ticketStatus'];
+    }
+  }
   if (q.bizCategory) query.bizCategory = String(q.bizCategory);
   if (q.bizTopic) query.bizTopic = String(q.bizTopic);
   if (q.district) query.district = String(q.district);
@@ -596,13 +611,22 @@ watch(
     route.query.beginDate,
     route.query.endDate,
     route.query.ticketKind,
+    route.query.ticketStatus,
+    route.query.todo,
     route.query.bizCategory,
     route.query.bizTopic,
     route.query.district,
     route.query.assignDeptName
   ],
   () => {
-    if (!route.query.fromReport && !route.query.beginDate) return;
+    if (
+      !route.query.fromReport
+      && !route.query.beginDate
+      && !route.query.ticketStatus
+      && !route.query.todo
+    ) {
+      return;
+    }
     applyReportDrillQuery();
     query.pageNum = 1;
     void load();

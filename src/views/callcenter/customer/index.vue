@@ -1056,9 +1056,10 @@ const isImportFinished = (status?: CustomerImportBatchStatus) => status === 'SUC
 
 onMounted(() => {
   const assignmentState = String(route.query.assignmentState || '');
-  if (assignmentState) {
+  if (assignmentState === 'ASSIGNED' || assignmentState === 'UNASSIGNED') {
     query.assignmentState = assignmentState;
   }
+  // periodNew：首页「时段新增」暂无创建时间筛选项，先进客户列表便于继续筛
   load();
   loadSkillGroups();
   loadCustomerFormTemplates();
