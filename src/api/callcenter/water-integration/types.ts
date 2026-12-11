@@ -349,7 +349,7 @@ export interface WaterProbeResult {
 export const DEFAULT_WATER_ENDPOINTS: WaterEndpointConfig[] = [
   { key: 'accountByPhone', name: '手机号查户号', enabled: true, path: '/account-by-phone', direction: '平台→客户', platformCode: '' },
   { key: 'accountProfile', name: '用户基础信息', enabled: true, path: '/userInfo', direction: '平台→客户', platformCode: 'P1' },
-  { key: 'billing', name: '欠费信息', enabled: true, path: '/bill', direction: '平台→客户', platformCode: 'P1' },
+  { key: 'billing', name: '余额查询', enabled: true, path: '/bill', direction: '平台→客户', platformCode: 'P1' },
   { key: 'pay', name: '缴费记录', enabled: true, path: '/pay', direction: '平台→客户', platformCode: 'P1' },
   { key: 'waterBill', name: '用水信息', enabled: true, path: '/waterBill', direction: '平台→客户', platformCode: 'P1' },
   { key: 'outage', name: '停水信息', enabled: true, path: '/outage', direction: '平台→客户', platformCode: '' },

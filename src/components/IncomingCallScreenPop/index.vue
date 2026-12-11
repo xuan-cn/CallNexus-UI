@@ -85,8 +85,9 @@
             @apply-account="onApplyAccountFromDialogue"
           />
           <div v-else class="dual-empty">
+            <div class="dual-empty-mark" aria-hidden="true" />
             <strong>通话对话 · 坐席辅助</strong>
-            <p>智能体与客户对话、转人工后的人工对话会按时间显示在这里；客户说话后会出现建议话术</p>
+            <p>接通或预览通话后，对话与建议话术会显示在这里</p>
           </div>
         </section>
 
@@ -95,6 +96,7 @@
           <div class="section-head">
             <div class="section-title">
               <strong>业务受理</strong>
+              <span class="section-sub">来电登记与办结</span>
             </div>
             <div class="ticket-section-actions">
               <el-button
@@ -1837,20 +1839,24 @@ const handleClosed = () => emit('closed');
 .incoming-call-workspace.operator-flow {
   --accent: var(--el-color-primary);
   --accent-deep: var(--el-color-primary);
-  --muted: #909399;
-  --line: #ebeef5;
+  --muted: #64748b;
+  --line: #e2e8f0;
   --panel: #ffffff;
-  --ink: #303133;
-  --soft: #fafafa;
+  --ink: #0f172a;
+  --soft: #f8fafc;
+  --soft-2: #f1f5f9;
+  --ok: #059669;
   display: flex;
   flex-direction: column;
   /* 铺满 app-main 内容区，禁止整页外层滚动 */
   height: 100%;
   max-height: 100%;
   min-height: 0;
-  padding: 10px 14px 10px;
+  padding: 12px 16px;
   overflow: hidden;
-  background: #ffffff;
+  background:
+    radial-gradient(1200px 420px at 8% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 55%),
+    linear-gradient(180deg, #f8fafc 0%, #ffffff 42%, #f8fafc 100%);
   color: var(--ink);
   box-sizing: border-box;
 }
@@ -1871,20 +1877,21 @@ const handleClosed = () => emit('closed');
 .pop-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
   flex-shrink: 0;
+  letter-spacing: 0.02em;
 }
-.pop-badge.incoming { background: #fef2f2; color: #dc2626; }
-.pop-badge.active { background: #ecf5ff; color: var(--accent-deep); }
-.pop-badge.idle { background: #fafafa; color: #606266; }
+.pop-badge.incoming { background: #fef2f2; color: #dc2626; box-shadow: inset 0 0 0 1px #fecaca; }
+.pop-badge.active { background: color-mix(in srgb, var(--accent) 12%, #fff); color: var(--accent-deep); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, #fff); }
+.pop-badge.idle { background: var(--soft-2); color: #475569; box-shadow: inset 0 0 0 1px var(--line); }
 
 .pop-main {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   height: 100%;
   min-width: 0;
   min-height: 0;
@@ -1893,12 +1900,24 @@ const handleClosed = () => emit('closed');
 
 /* —— 紧凑客户条：两行分组 —— */
 .customer-bar {
+  position: relative;
   flex-shrink: 0;
   min-width: 0;
-  padding: 8px 12px;
+  padding: 10px 14px 10px 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+}
+.customer-bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #38bdf8));
 }
 .bar-row {
   display: flex;
@@ -1925,6 +1944,9 @@ const handleClosed = () => emit('closed');
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--soft);
 }
 .bar-meta {
   color: var(--muted);
@@ -1933,9 +1955,11 @@ const handleClosed = () => emit('closed');
 .bar-stats {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
+  gap: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--soft);
+  border: 1px solid transparent;
 }
 .bar-handoff .muted { color: var(--muted); font-weight: 500; }
 .bar-actions {
@@ -1951,6 +1975,10 @@ const handleClosed = () => emit('closed');
   margin: 0;
   padding: 0 10px;
   line-height: 26px;
+  border-radius: 7px;
+}
+.bar-actions :deep(.el-button--primary) {
+  font-weight: 650;
 }
 .bar-handoff {
   display: flex;
@@ -1984,36 +2012,47 @@ const handleClosed = () => emit('closed');
   padding: 0;
   cursor: pointer;
 }
-.hero-name-display strong { font-size: 15px; font-weight: 800; }
-.hero-name-display strong.placeholder { color: #909399; }
+.hero-name-display strong { font-size: 15px; font-weight: 800; letter-spacing: 0.01em; }
+.hero-name-display strong.placeholder { color: #94a3b8; }
+.hero-name-display .el-icon { color: #94a3b8; font-size: 13px; }
+.hero-name-display:hover strong { color: var(--accent); }
+.hero-name-display:hover .el-icon { color: var(--accent); }
 .name-input { width: 120px; }
 .meta-jump {
   border: 0;
-  padding: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--accent);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 650;
   cursor: pointer;
 }
+.meta-jump:hover { background: color-mix(in srgb, var(--accent) 10%, #fff); }
 .soft-toggle {
-  border: 0;
-  padding: 0;
-  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, #fff);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 8%, #fff);
   color: var(--accent);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 650;
   cursor: pointer;
   white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
-.soft-toggle.on { color: #334155; }
+.soft-toggle:hover {
+  background: color-mix(in srgb, var(--accent) 14%, #fff);
+  border-color: color-mix(in srgb, var(--accent) 36%, #fff);
+}
+.soft-toggle.on { color: #334155; background: var(--soft-2); border-color: var(--line); }
 
 /* —— 左坐席辅助 | 右：业务受理 + 查阅记录（同列对齐） —— */
 .work-dual {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: 10px;
+  gap: 12px;
   align-items: stretch;
   flex: 1 1 0;
   min-height: 0;
@@ -2026,7 +2065,7 @@ const handleClosed = () => emit('closed');
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   box-sizing: border-box;
   /* 右侧整列不滚，避免双边滚动条 */
   overflow: hidden;
@@ -2036,30 +2075,33 @@ const handleClosed = () => emit('closed');
   min-height: 0;
   align-self: stretch;
   overflow: hidden;
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--panel);
   display: flex;
   flex-direction: column;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.03);
 }
 .pane-ticket {
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
-  padding: 14px 14px 0;
+  padding: 14px 16px 0;
 }
 .pane-dialogue {
-  padding: 12px;
+  padding: 14px;
+  background:
+    linear-gradient(165deg, color-mix(in srgb, var(--accent) 5%, #fff) 0%, #fff 38%),
+    var(--panel);
 }
 .ticket-account {
   flex-shrink: 0;
-  margin-bottom: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--soft);
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line));
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f8fbff 0%, var(--soft) 100%);
 }
 .create-switch-row {
   display: flex;
@@ -2127,22 +2169,52 @@ const handleClosed = () => emit('closed');
 .dual-empty {
   display: grid;
   place-content: center;
-  gap: 8px;
+  justify-items: center;
+  gap: 10px;
   width: 100%;
   flex: 1;
   min-height: 0;
   text-align: center;
   color: var(--muted);
   font-size: 13px;
-  padding: 20px 16px;
+  padding: 28px 20px;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 22%, var(--line));
+  background:
+    radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 58%),
+    var(--soft);
+}
+.dual-empty-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--accent) 18%, #fff), #fff),
+    var(--soft-2);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  position: relative;
+}
+.dual-empty-mark::after {
+  content: '';
+  position: absolute;
+  inset: 12px 10px 12px 10px;
   border-radius: 8px;
-  background: var(--soft);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, #94a3b8);
+  border-bottom-width: 5px;
+  opacity: 0.7;
 }
 .dual-empty strong {
   color: var(--ink);
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 750;
 }
-.dual-empty p { margin: 0; line-height: 1.5; }
+.dual-empty p {
+  margin: 0;
+  max-width: 260px;
+  line-height: 1.55;
+  color: #64748b;
+}
 
 .section-head {
   display: flex;
@@ -2151,15 +2223,37 @@ const handleClosed = () => emit('closed');
   gap: 8px;
   flex-shrink: 0;
   margin-bottom: 12px;
-  padding-bottom: 10px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
 .section-title {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
+  min-width: 0;
 }
-.section-title strong { font-size: 15px; font-weight: 800; }
+.section-title strong {
+  position: relative;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  padding-left: 10px;
+}
+.section-title strong::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.2em;
+  bottom: 0.15em;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.section-sub {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
 .create-ticket-check {
   height: 32px;
   flex-shrink: 0;
@@ -2178,12 +2272,17 @@ const handleClosed = () => emit('closed');
   align-items: center;
 }
 .intake-template-label {
-  max-width: 168px;
+  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--el-text-color-secondary);
+  color: #475569;
   font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--soft-2);
+  border: 1px solid var(--line);
 }
 
 .intake-section { margin-bottom: 12px; }
@@ -2220,13 +2319,32 @@ const handleClosed = () => emit('closed');
 .dense-form :deep(.el-form-item__label) {
   color: #475569;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 650;
   height: 32px;
   line-height: 32px;
   padding: 0 8px 0 0;
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
+}
+.dense-form :deep(.el-input__wrapper),
+.dense-form :deep(.el-select__wrapper),
+.dense-form :deep(.el-textarea__inner) {
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #e2e8f0 inset;
+  background: #fff;
+  transition: box-shadow 0.15s ease, background 0.15s ease;
+}
+.dense-form :deep(.el-input__wrapper:hover),
+.dense-form :deep(.el-select__wrapper:hover),
+.dense-form :deep(.el-textarea__inner:hover) {
+  box-shadow: 0 0 0 1px #cbd5e1 inset;
+}
+.dense-form :deep(.el-input__wrapper.is-focus),
+.dense-form :deep(.el-select__wrapper.is-focused),
+.dense-form :deep(.el-textarea__inner:focus) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, #94a3b8) inset !important;
+  background: #fff;
 }
 .dense-form :deep(.el-form-item__content) {
   min-width: 0;
@@ -2307,45 +2425,64 @@ const handleClosed = () => emit('closed');
 .simple-callback-hint {
   margin-left: 4px;
   font-size: 12px;
-  color: var(--muted, #909399);
+  color: #64748b;
   white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #ecfdf5;
 }
 .ticket-footer {
   flex-shrink: 0;
-  margin: 0 -14px 0;
-  padding: 10px 14px 12px;
+  margin: 0 -16px 0;
+  padding: 12px 16px 14px;
   border-top: 1px solid var(--line);
-  background: var(--panel);
+  background: linear-gradient(180deg, #fbfdff 0%, #ffffff 100%);
 }
 .ticket-footer :deep(.el-button) {
-  height: 32px;
+  height: 34px;
   margin: 0 !important;
-  padding: 0 12px;
-  line-height: 30px;
+  padding: 0 14px;
+  line-height: 32px;
   white-space: nowrap;
+  border-radius: 8px;
+  font-weight: 650;
+}
+.ticket-footer :deep(.el-button--success) {
+  background: linear-gradient(180deg, #10b981 0%, var(--ok) 100%);
+  border-color: var(--ok);
+  box-shadow: 0 1px 2px rgba(5, 150, 105, 0.25);
+}
+.ticket-footer :deep(.el-button--success:hover) {
+  filter: brightness(1.03);
 }
 
 .work-bottom.history-block {
-  flex: 0 0 40px;
-  height: 40px;
+  flex: 0 0 42px;
+  height: 42px;
   overflow: hidden;
   padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.work-bottom.history-block:hover {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
 }
 .work-bottom.history-block.is-open {
   /* 固定矮面板，只在查阅框内滚动；业务受理仍占剩余高度 */
-  flex: 0 0 168px;
-  height: 168px;
+  flex: 0 0 172px;
+  height: 172px;
   overflow: hidden;
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--line));
 }
 .history-head-btn {
-  flex: 0 0 40px;
-  height: 40px;
+  flex: 0 0 42px;
+  height: 42px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2367,6 +2504,7 @@ const handleClosed = () => emit('closed');
 .history-head-inline strong {
   color: var(--ink);
   font-size: 14px;
+  font-weight: 750;
 }
 .history-head-inline span {
   color: var(--muted);
@@ -2380,6 +2518,11 @@ const handleClosed = () => emit('closed');
   flex-shrink: 0;
   color: var(--accent);
   font-size: 12px;
+  font-weight: 650;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, #fff);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, #fff);
 }
 .history-body {
   flex: 1 1 0;
