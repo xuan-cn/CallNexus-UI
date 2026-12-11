@@ -102,10 +102,11 @@ export const OUTAGE_TEMPLATE_OPTIONS = [
   { value: 'TEMPORARY', label: '临时停水' }
 ] as const;
 
+/** 停水管理原因筛选：欠费走台账面板，计划/临时走通知列表 */
 export const OUTAGE_TYPE_FILTER_OPTIONS = [
+  { value: 'ARREARS', label: '欠费停水' },
   { value: 'PLANNED', label: '计划停水' },
-  { value: 'TEMPORARY', label: '临时停水' },
-  { value: 'ARREARS', label: '欠费停水(历史)' }
+  { value: 'TEMPORARY', label: '临时停水' }
 ] as const;
 
 export const OUTAGE_STATUS_OPTIONS = [

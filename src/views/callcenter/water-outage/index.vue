@@ -4,13 +4,13 @@
       <div class="outage-shell__header">
         <div class="page-heading">
           <h3>停水管理</h3>
-          <p>计划 / 临时停水通知 · 欠费停水请用独立名单</p>
+          <p>统一维护停水：欠费按户 · 计划/临时按通知</p>
         </div>
         <div class="page-actions">
-          <el-button @click="openArrearsOutagePage">欠费停水名单</el-button>
           <el-button @click="openAffectedUsersPage">受影响用户查询</el-button>
-          <el-button @click="reload">刷新</el-button>
-          <el-button type="primary" icon="Plus" @click="openCreate">新增停水通知</el-button>
+          <el-button @click="onRefresh">刷新</el-button>
+          <el-button v-if="isArrearsTab" type="primary" icon="Plus" @click="openArrearsCreate">新增欠费户</el-button>
+          <el-button v-else type="primary" icon="Plus" @click="openCreate">新增停水通知</el-button>
         </div>
       </div>
 
@@ -28,7 +28,7 @@
             {{ item.label }}
           </button>
         </div>
-        <div class="filter-right">
+        <div v-if="!isArrearsTab" class="filter-right">
           <el-select v-model="query.status" clearable placeholder="状态" class="filter-status" @change="reload">
             <el-option v-for="item in OUTAGE_STATUS_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
@@ -47,7 +47,9 @@
         </div>
       </div>
 
-      <div class="table-panel">
+      <ArrearsOutagePanel v-if="isArrearsTab" ref="arrearsPanelRef" embedded />
+
+      <div v-else class="table-panel">
         <el-table
           v-loading="loading"
           :data="rows"
@@ -247,8 +249,8 @@
 
           <template v-else-if="form.templateCode === 'ARREARS'">
             <div class="arrears-migrate-tip">
-              <p>欠费停水已改为独立户号台账，请到「欠费停水名单」维护。</p>
-              <el-button type="primary" plain @click="openArrearsOutagePage">打开欠费停水名单</el-button>
+              <p>欠费停水请在上方「欠费停水」页签按户维护，缴费后点通水即可。</p>
+              <el-button type="primary" plain @click="dialog.visible = false; openArrearsOutagePage()">打开欠费停水</el-button>
             </div>
           </template>
         </section>
@@ -370,7 +372,8 @@
 
 <script setup lang="ts" name="WaterOutage">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import ArrearsOutagePanel from '@/views/callcenter/water-arrears-outage/ArrearsOutagePanel.vue';
 import {
   ElMessage,
   ElMessageBox,
@@ -403,6 +406,8 @@ import {
 } from '@/api/callcenter/water-outage';
 
 const router = useRouter();
+const route = useRoute();
+const arrearsPanelRef = ref<{ openCreate: () => void; reload: () => void } | null>(null);
 const loading = ref(false);
 const saving = ref(false);
 const importing = ref(false);
@@ -454,6 +459,8 @@ const query = reactive({
   pageNum: 1,
   pageSize: 20
 });
+
+const isArrearsTab = computed(() => query.templateCode === 'ARREARS');
 
 const dialog = reactive({
   visible: false,
@@ -573,16 +580,29 @@ const openAffectedUsersPage = () => {
 };
 
 const openArrearsOutagePage = () => {
-  router.push('/callcenter/water-arrears-outage');
+  switchType('ARREARS');
+};
+
+const openArrearsCreate = () => {
+  arrearsPanelRef.value?.openCreate();
+};
+
+const onRefresh = () => {
+  if (isArrearsTab.value) {
+    arrearsPanelRef.value?.reload();
+  } else {
+    reload();
+  }
 };
 
 const switchType = (value: string) => {
-  if (value === 'ARREARS') {
-    openArrearsOutagePage();
-    return;
-  }
   query.templateCode = value;
   query.pageNum = 1;
+  if (value === 'ARREARS') {
+    router.replace({ path: '/callcenter/water-outage', query: { type: 'ARREARS' } });
+    return;
+  }
+  router.replace({ path: '/callcenter/water-outage', query: value ? { type: value } : {} });
   reload();
 };
 
@@ -998,7 +1018,13 @@ const doRemove = async (row: WaterOutageNotice) => {
 
 onMounted(() => {
   window.addEventListener('message', onMapMessage);
-  reload();
+  const type = String(route.query.type || '');
+  if (type === 'ARREARS' || type === 'PLANNED' || type === 'TEMPORARY') {
+    query.templateCode = type;
+  }
+  if (!isArrearsTab.value) {
+    reload();
+  }
   // 不在进页时预拉 GIS（内网常超时）；打开计划/临时地图时再请求
 });
 
