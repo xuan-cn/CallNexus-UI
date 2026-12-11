@@ -138,7 +138,7 @@
     <el-drawer
       v-model="dialog.visible"
       :title="dialog.title"
-      size="560px"
+      size="960px"
       destroy-on-close
       append-to-body
       class="outage-drawer"
@@ -171,8 +171,8 @@
           <div class="section-label">基本信息</div>
           <el-row :gutter="16">
             <el-col :span="24">
-              <el-form-item label="标题" prop="title">
-                <el-input v-model="form.title" maxlength="100" show-word-limit placeholder="可留空，按类型自动生成" />
+              <el-form-item label="标题" prop="title" required>
+                <el-input v-model="form.title" maxlength="100" show-word-limit placeholder="请填写标题" />
               </el-form-item>
             </el-col>
           </el-row>
@@ -180,12 +180,12 @@
           <template v-if="form.templateCode === 'PLANNED'">
             <el-row :gutter="16">
               <el-col :span="24">
-                <el-form-item label="停水事由">
-                  <el-input v-model="form.reason" type="textarea" :rows="2" maxlength="500" show-word-limit />
+                <el-form-item label="停水事由" prop="reason" required>
+                  <el-input v-model="form.reason" type="textarea" :rows="2" maxlength="500" show-word-limit placeholder="请填写停水事由" />
                 </el-form-item>
               </el-col>
               <el-col :xs="24" :md="14">
-                <el-form-item label="起止时间">
+                <el-form-item label="起止时间" prop="startTime" required>
                   <el-date-picker
                     v-model="timeRange"
                     type="datetimerange"
@@ -197,7 +197,7 @@
                 </el-form-item>
               </el-col>
               <el-col :xs="24" :md="10">
-                <el-form-item label="发布单位">
+                <el-form-item label="发布单位" prop="sourceUnit" required>
                   <el-input v-model="form.sourceUnit" placeholder="如：城北分公司" />
                 </el-form-item>
               </el-col>
@@ -214,8 +214,8 @@
             </el-form-item>
             <el-row :gutter="16">
               <el-col :span="24">
-                <el-form-item label="停水事由">
-                  <el-input v-model="form.reason" type="textarea" :rows="2" />
+                <el-form-item label="停水事由" prop="reason" required>
+                  <el-input v-model="form.reason" type="textarea" :rows="2" placeholder="请填写停水事由" />
                 </el-form-item>
               </el-col>
               <el-col :xs="24" :md="8">
@@ -224,7 +224,7 @@
                 </el-form-item>
               </el-col>
               <el-col :xs="24" :md="16">
-                <el-form-item label="起止时间">
+                <el-form-item label="起止时间" prop="startTime" required>
                   <el-date-picker
                     v-model="timeRange"
                     type="datetimerange"
@@ -261,12 +261,12 @@
           <template v-else-if="form.templateCode === 'ARREARS'">
             <el-row :gutter="16">
               <el-col :span="24">
-                <el-form-item label="批次备注">
-                  <el-input v-model="form.reason" type="textarea" :rows="2" placeholder="欠费停水批次说明" />
+                <el-form-item label="批次备注" prop="reason" required>
+                  <el-input v-model="form.reason" type="textarea" :rows="2" placeholder="请填写欠费停水批次说明" />
                 </el-form-item>
               </el-col>
               <el-col :span="24">
-                <el-form-item label="起止时间">
+                <el-form-item label="起止时间" prop="startTime" required>
                   <el-date-picker
                     v-model="timeRange"
                     type="datetimerange"
@@ -381,41 +381,130 @@
           </div>
         </section>
 
-        <section v-if="form.templateCode === 'ARREARS'" class="form-section">
-          <div class="section-label">户号名单</div>
-          <div class="import-panel">
+        <section v-if="form.templateCode === 'ARREARS'" class="form-section arrears-section">
+          <div class="section-label-row">
+            <div class="section-label mb-0">户号名单</div>
+            <span class="section-chip" :class="{ ready: form.accounts.length > 0 }">
+              {{ form.accounts.length > 0 ? `已就绪 ${form.accounts.length} 户` : '待导入' }}
+            </span>
+          </div>
+          <p class="section-hint">直接使用营收欠费导出表，保存后写入户号子表，供热线查询。</p>
+
+          <div class="import-panel arrears-import">
             <div class="import-panel__toolbar">
-              <div>
-                <strong>Excel 导入</strong>
-                <p>已导入 {{ form.accounts.length }} 户，保存时写入户号子表（可直接用营收欠费导出表）</p>
+              <div class="import-panel__title">
+                <span class="import-panel__icon" aria-hidden="true">
+                  <el-icon :size="16"><Document /></el-icon>
+                </span>
+                <div>
+                  <strong>Excel 导入</strong>
+                  <p>支持 .xlsx / .xls · 列对齐营收名单</p>
+                </div>
               </div>
               <div class="import-actions">
+                <el-button plain icon="Download" @click="downloadTemplate">下载模板</el-button>
                 <el-upload
+                  :key="`replace-${importUploadKey}`"
+                  ref="importUploadRef"
                   :auto-upload="false"
                   :limit="1"
                   accept=".xlsx,.xls"
-                  :on-change="onImportFile"
+                  :on-change="(f) => onImportFile(f, 'replace')"
+                  :on-exceed="(files) => onImportExceed(files, 'replace')"
                   :show-file-list="false"
-                  :disabled="dialog.readonly"
+                  :disabled="dialog.readonly || importing"
                 >
-                  <el-button plain icon="Upload" :disabled="dialog.readonly">选择 Excel</el-button>
+                  <el-button type="primary" plain icon="Upload" :loading="importing" :disabled="dialog.readonly">
+                    {{ form.accounts.length ? '重新导入' : '选择 Excel' }}
+                  </el-button>
                 </el-upload>
-                <el-button plain icon="Download" @click="downloadTemplate">下载模板</el-button>
+                <el-upload
+                  v-if="form.accounts.length"
+                  :key="`append-${importUploadKey}`"
+                  ref="appendUploadRef"
+                  :auto-upload="false"
+                  :limit="1"
+                  accept=".xlsx,.xls"
+                  :on-change="(f) => onImportFile(f, 'append')"
+                  :on-exceed="(files) => onImportExceed(files, 'append')"
+                  :show-file-list="false"
+                  :disabled="dialog.readonly || importing"
+                >
+                  <el-button plain icon="Plus" :loading="importing" :disabled="dialog.readonly">追加导入</el-button>
+                </el-upload>
+                <el-button
+                  v-if="form.accounts.length && !dialog.readonly"
+                  text
+                  type="danger"
+                  @click="clearAccounts"
+                >
+                  清空
+                </el-button>
               </div>
             </div>
-            <el-table v-if="form.accounts.length" :data="form.accounts.slice(0, 50)" size="small" max-height="280">
-              <el-table-column type="index" label="序号" width="56" />
-              <el-table-column prop="accountNo" label="户号" min-width="110" />
-              <el-table-column prop="accountName" label="用户姓名" min-width="90" />
-              <el-table-column prop="meterNo" label="水表编号" min-width="120" show-overflow-tooltip />
-              <el-table-column prop="arrearsMonths" label="欠费月数" width="88" align="right" />
-              <el-table-column prop="arrearsPeriod" label="欠费周期" min-width="120" />
-              <el-table-column prop="arrearsAmount" label="欠费合计" width="96" align="right" />
-              <el-table-column prop="address" label="用户地址" min-width="160" show-overflow-tooltip />
-              <el-table-column prop="phone" label="联系电话" min-width="118" />
-            </el-table>
-            <div v-else class="import-empty">上传 Excel 后在此预览户号（模板列对齐营收欠费名单）</div>
-            <div v-if="form.accounts.length > 50" class="map-hint">仅预览前 50 条，保存后全量写入户号子表</div>
+
+            <div v-if="form.accounts.length" class="arrears-stats">
+              <div class="arrears-stat">
+                <span>有效户数</span>
+                <strong>{{ form.accounts.length }}</strong>
+              </div>
+              <div class="arrears-stat">
+                <span>欠费合计</span>
+                <strong>¥ {{ arrearsAmountTotal }}</strong>
+              </div>
+              <div class="arrears-stat">
+                <span>预览</span>
+                <strong>{{ Math.min(form.accounts.length, 50) }} 条</strong>
+              </div>
+            </div>
+
+            <template v-if="form.accounts.length">
+              <div class="arrears-table-wrap">
+                <el-table
+                  class="arrears-table"
+                  :data="form.accounts.slice(0, 50)"
+                  size="small"
+                  max-height="320"
+                  stripe
+                  table-layout="auto"
+                >
+                  <el-table-column type="index" label="#" width="48" />
+                  <el-table-column prop="accountNo" label="户号" min-width="100" />
+                  <el-table-column prop="accountName" label="用户姓名" min-width="88" />
+                  <el-table-column prop="meterNo" label="水表编号" min-width="120" show-overflow-tooltip />
+                  <el-table-column prop="arrearsMonths" label="欠费月数" width="88" align="right" />
+                  <el-table-column prop="arrearsPeriod" label="欠费周期" min-width="128" />
+                  <el-table-column prop="arrearsAmount" label="欠费合计" width="96" align="right" />
+                  <el-table-column prop="address" label="用户地址" min-width="160" show-overflow-tooltip />
+                  <el-table-column prop="phone" label="联系电话" min-width="120" />
+                  <el-table-column v-if="!dialog.readonly" label="操作" width="72" fixed="right" align="center">
+                    <template #default="{ $index }">
+                      <el-button text type="danger" @click="removeAccountAt($index)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+              <div class="arrears-foot">
+                {{
+                  form.accounts.length > 50
+                    ? '仅预览前 50 条，保存后全量写入子表'
+                    : '保存草稿 / 生效后写入户号子表'
+                }}
+              </div>
+            </template>
+
+            <div v-else class="import-dropzone" :class="{ busy: importing }">
+              <div class="import-dropzone__visual">
+                <el-icon :size="28"><UploadFilled /></el-icon>
+              </div>
+              <strong>{{ importing ? '正在解析名单…' : '上传营收欠费 Excel' }}</strong>
+              <p>必填：户号、用户姓名、水表编号、欠费月份、欠费周期、欠费金额、用户地址、联系电话（缺项行跳过；备注可选）</p>
+              <ol class="import-steps">
+                <li>下载模板或直接用营收导出</li>
+                <li>选择 Excel 预览校验</li>
+                <li>保存草稿 / 生效写入子表</li>
+              </ol>
+            </div>
           </div>
         </section>
       </el-form>
@@ -436,8 +525,16 @@
 <script setup lang="ts" name="WaterOutage">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadFile } from 'element-plus';
-import { Location, Search } from '@element-plus/icons-vue';
+import {
+  ElMessage,
+  ElMessageBox,
+  type FormInstance,
+  type FormRules,
+  type UploadFile,
+  type UploadInstance,
+  type UploadRawFile
+} from 'element-plus';
+import { Document, Location, Search, UploadFilled } from '@element-plus/icons-vue';
 import {
   OUTAGE_STATUS_OPTIONS,
   OUTAGE_TEMPLATE_OPTIONS,
@@ -461,6 +558,10 @@ import {
 const router = useRouter();
 const loading = ref(false);
 const saving = ref(false);
+const importing = ref(false);
+const importUploadRef = ref<UploadInstance>();
+const appendUploadRef = ref<UploadInstance>();
+const importUploadKey = ref(0);
 const rows = ref<WaterOutageNotice[]>([]);
 const total = ref(0);
 const formRef = ref<FormInstance>();
@@ -545,6 +646,17 @@ const timeRange = computed({
   }
 });
 
+const arrearsAmountTotal = computed(() => {
+  const sum = (form.accounts || []).reduce((acc, row) => {
+    const n = Number(row.arrearsAmount);
+    return acc + (Number.isFinite(n) ? n : 0);
+  }, 0);
+  return sum.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+});
+
+/** 三类停水共用：类型/标题/事由/开始时间必填；计划另需发布单位；临时另需子模板；欠费生效另需户号 */
+const pendingSubmitStatus = ref<'DRAFT' | 'ACTIVE'>('DRAFT');
+
 const rules: FormRules = {
   templateCode: [{ required: true, message: '请选择停水类型', trigger: 'change' }],
   subTemplate: [
@@ -554,6 +666,36 @@ const rules: FormRules = {
         else cb();
       },
       trigger: 'change'
+    }
+  ],
+  title: [{ required: true, message: '请填写标题', trigger: 'blur' }],
+  reason: [
+    {
+      validator: (_r, _v, cb) => {
+        if (!String(form.reason || '').trim()) {
+          cb(new Error(form.templateCode === 'ARREARS' ? '请填写批次备注' : '请填写停水事由'));
+        } else cb();
+      },
+      trigger: 'blur'
+    }
+  ],
+  startTime: [
+    {
+      validator: (_r, _v, cb) => {
+        if (!form.startTime) cb(new Error('请选择停水开始时间'));
+        else cb();
+      },
+      trigger: 'change'
+    }
+  ],
+  sourceUnit: [
+    {
+      validator: (_r, _v, cb) => {
+        if (form.templateCode === 'PLANNED' && !String(form.sourceUnit || '').trim()) {
+          cb(new Error('请填写发布单位'));
+        } else cb();
+      },
+      trigger: 'blur'
     }
   ]
 };
@@ -646,41 +788,54 @@ const resolveMapAllowedOrigin = () => {
   return 'http://198.40.1.2:8877';
 };
 
+let mapUrlInflight: Promise<boolean> | null = null;
+
 const loadMapUrl = async (opts: { silent?: boolean } = {}) => {
-  mapLoading.value = true;
-  try {
-    const data = await getWaterOutageMapUrl();
-    let url = data?.mapUrl || '';
-    mapSource.value = data?.source || '';
-    mapConfigured.value = Boolean(data?.configured);
-    mapMessage.value = data?.message || '';
-    if (url && mapSource.value === 'GIS') {
-      url = appendGisEchoParams(url, {
-        geometry: form.geomJson,
-        burstPoint: form.extra?.burstPoint
-      });
-    }
-    mapUrl.value = url;
-    if (!mapUrl.value && !opts.silent) {
-      if (mapConfigured.value && mapSource.value === 'GIS') {
-        ElMessage.warning(mapMessage.value || 'GIS 已配置，但内网地址当前不可达，可先手填范围');
-      } else {
-        ElMessage.warning('未配置地图入口：请检查供水对接「受影响用户GIS」或「计划停水地图」');
-      }
-    }
-    return Boolean(mapUrl.value);
-  } catch (e: any) {
-    mapUrl.value = '';
-    mapSource.value = '';
-    mapConfigured.value = false;
-    mapMessage.value = e?.message || '';
-    if (!opts.silent) {
-      ElMessage.error(e?.message || '地图入口加载失败');
-    }
+  // 欠费停水不依赖地图，避免打开抽屉时反复打 GIS 超时
+  if (form.templateCode === 'ARREARS') {
     return false;
-  } finally {
-    mapLoading.value = false;
   }
+  if (mapUrlInflight) {
+    return mapUrlInflight;
+  }
+  mapLoading.value = true;
+  mapUrlInflight = (async () => {
+    try {
+      const data = await getWaterOutageMapUrl();
+      let url = data?.mapUrl || '';
+      mapSource.value = data?.source || '';
+      mapConfigured.value = Boolean(data?.configured);
+      mapMessage.value = data?.message || '';
+      if (url && mapSource.value === 'GIS') {
+        url = appendGisEchoParams(url, {
+          geometry: form.geomJson,
+          burstPoint: form.extra?.burstPoint
+        });
+      }
+      mapUrl.value = url;
+      if (!mapUrl.value && !opts.silent) {
+        if (mapConfigured.value && mapSource.value === 'GIS') {
+          ElMessage.warning(mapMessage.value || 'GIS 已配置，但内网地址当前不可达，可先手填范围');
+        } else {
+          ElMessage.warning('未配置地图入口：请检查供水对接「受影响用户GIS」或「计划停水地图」');
+        }
+      }
+      return Boolean(mapUrl.value);
+    } catch (e: any) {
+      mapUrl.value = '';
+      mapSource.value = '';
+      mapConfigured.value = false;
+      mapMessage.value = e?.message || '';
+      if (!opts.silent) {
+        ElMessage.error(e?.message || '地图入口加载失败');
+      }
+      return false;
+    } finally {
+      mapLoading.value = false;
+      mapUrlInflight = null;
+    }
+  })();
+  return mapUrlInflight;
 };
 
 const resetForm = () => {
@@ -695,7 +850,10 @@ const openCreate = async () => {
   dialog.title = '新增停水通知';
   dialog.visible = true;
   mapVisible.value = false;
-  await loadMapUrl({ silent: true });
+  // 默认计划停水才预拉地图；欠费不请求 GIS
+  if (form.templateCode !== 'ARREARS') {
+    void loadMapUrl({ silent: true });
+  }
 };
 
 const fillForm = (detail: WaterOutageNotice) => {
@@ -724,7 +882,9 @@ const openEdit = async (row: WaterOutageNotice) => {
   dialog.title = '编辑停水通知';
   dialog.visible = true;
   mapVisible.value = false;
-  await loadMapUrl({ silent: true });
+  if (form.templateCode !== 'ARREARS') {
+    void loadMapUrl({ silent: true });
+  }
 };
 
 const openView = async (row: WaterOutageNotice) => {
@@ -736,7 +896,9 @@ const openView = async (row: WaterOutageNotice) => {
   dialog.title = '查看停水通知';
   dialog.visible = true;
   mapVisible.value = false;
-  await loadMapUrl({ silent: true });
+  if (form.templateCode !== 'ARREARS') {
+    void loadMapUrl({ silent: true });
+  }
 };
 
 const onTemplateChange = () => {
@@ -747,6 +909,9 @@ const onTemplateChange = () => {
   else if (!form.subTemplate) form.subTemplate = 'REPAIR_VALVE';
   if (form.templateCode !== 'PLANNED') {
     form.emergencyPoints = [];
+  }
+  if (form.templateCode === 'PLANNED' || form.templateCode === 'TEMPORARY') {
+    void loadMapUrl({ silent: true });
   }
 };
 
@@ -828,15 +993,70 @@ const onMapMessage = (event: MessageEvent) => {
   }
 };
 
-const onImportFile = async (file: UploadFile) => {
-  if (!file.raw) return;
+const resetImportUpload = () => {
+  importUploadRef.value?.clearFiles();
+  appendUploadRef.value?.clearFiles();
+  importUploadKey.value += 1;
+};
+
+const mergeAccounts = (incoming: WaterOutageAccountItem[]) => {
+  const seen = new Set(form.accounts.map((a) => a.accountNo));
+  let added = 0;
+  let dup = 0;
+  for (const row of incoming) {
+    const no = String(row.accountNo || '').trim();
+    if (!no) continue;
+    if (seen.has(no)) {
+      dup += 1;
+      continue;
+    }
+    seen.add(no);
+    form.accounts.push(row);
+    added += 1;
+  }
+  return { added, dup };
+};
+
+const onImportFile = async (file: UploadFile, mode: 'replace' | 'append' = 'replace') => {
+  if (!file.raw || importing.value) return;
+  importing.value = true;
   try {
     const result = await previewWaterOutageImport(file.raw);
-    form.accounts = result.accounts || [];
-    ElMessage.success(`有效 ${result.validCount} 户，跳过 ${result.skippedCount}`);
+    const rows = result.accounts || [];
+    if (mode === 'append') {
+      const { added, dup } = mergeAccounts(rows);
+      ElMessage.success(
+        `追加 ${added} 户，重复跳过 ${dup}，文件内无效 ${result.skippedCount}；当前共 ${form.accounts.length} 户`
+      );
+    } else {
+      form.accounts = rows;
+      ElMessage.success(`有效 ${result.validCount} 户，跳过 ${result.skippedCount}`);
+    }
   } catch (e: any) {
     ElMessage.error(e?.message || '导入失败');
+  } finally {
+    importing.value = false;
+    resetImportUpload();
   }
+};
+
+/** limit=1 时再次选择会走 exceed */
+const onImportExceed = (files: File[], mode: 'replace' | 'append') => {
+  if (dialog.readonly || importing.value || !files?.length) return;
+  if (mode === 'append') appendUploadRef.value?.clearFiles();
+  else importUploadRef.value?.clearFiles();
+  const raw = files[0] as UploadRawFile;
+  onImportFile({ name: raw.name, raw, status: 'ready', uid: Date.now() } as UploadFile, mode);
+};
+
+const clearAccounts = () => {
+  form.accounts = [];
+  resetImportUpload();
+};
+
+const removeAccountAt = (index: number) => {
+  if (dialog.readonly || index < 0 || index >= form.accounts.length) return;
+  form.accounts.splice(index, 1);
 };
 
 const downloadTemplate = async () => {
@@ -867,6 +1087,11 @@ const buildPayload = (status: 'DRAFT' | 'ACTIVE'): WaterOutageSaveRequest => ({
 });
 
 const submit = async (status: 'DRAFT' | 'ACTIVE') => {
+  pendingSubmitStatus.value = status;
+  if (status === 'ACTIVE' && form.templateCode === 'ARREARS' && !form.accounts.length) {
+    ElMessage.warning('生效前请先导入户号名单');
+    return;
+  }
   await formRef.value?.validate().catch(() => Promise.reject());
   saving.value = true;
   try {
@@ -915,8 +1140,7 @@ const doRemove = async (row: WaterOutageNotice) => {
 onMounted(() => {
   window.addEventListener('message', onMapMessage);
   reload();
-  // Intranet GIS often unreachable; probe quietly and show status in the map panel.
-  loadMapUrl({ silent: true });
+  // 不在进页时预拉 GIS（内网常超时）；打开计划/临时地图时再请求
 });
 
 onUnmounted(() => {
@@ -1339,6 +1563,7 @@ onUnmounted(() => {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
 }
 
 .import-empty {
@@ -1347,6 +1572,197 @@ onUnmounted(() => {
   color: var(--muted);
   font-size: 12px;
   background: var(--soft);
+}
+
+.section-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.section-label-row .section-label.mb-0 {
+  margin-bottom: 0;
+}
+
+.section-chip {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.section-chip.ready {
+  border-color: color-mix(in srgb, var(--brand) 35%, #fff);
+  background: var(--el-color-primary-light-9);
+  color: var(--brand);
+}
+
+.import-panel__title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.import-panel__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: linear-gradient(160deg, #eef5ff 0%, #e4edf8 100%);
+  color: var(--brand);
+  flex-shrink: 0;
+}
+
+.arrears-import .import-panel__toolbar {
+  background: linear-gradient(180deg, #f7fbff 0%, #f3f7fc 100%);
+}
+
+.arrears-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  border-bottom: 1px solid var(--line);
+  background: var(--line);
+}
+
+.arrears-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  background: #fff;
+}
+
+.arrears-stat span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.arrears-stat strong {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.arrears-table {
+  --el-table-header-bg-color: #f7f9fc;
+}
+
+.arrears-table :deep(.el-table__header th) {
+  color: #5b6b7c;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.arrears-foot {
+  padding: 6px 12px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  background: #fafcfe;
+  border-top: 1px solid var(--line);
+}
+
+.import-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 10px;
+  padding: 22px 16px 18px;
+  border: 1.5px dashed #c9d6e5;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 20% 0%, rgba(37, 99, 235, 0.06), transparent 42%),
+    radial-gradient(circle at 80% 100%, rgba(14, 165, 233, 0.05), transparent 40%),
+    #f8fbff;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.import-dropzone.busy {
+  border-color: color-mix(in srgb, var(--brand) 45%, #c9d6e5);
+  opacity: 0.85;
+}
+
+.import-dropzone__visual {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 2px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid #dbe5f0;
+  color: var(--brand);
+  box-shadow: 0 6px 16px rgba(31, 42, 55, 0.05);
+}
+
+.import-dropzone strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.import-dropzone > p {
+  margin: 0;
+  max-width: 420px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.import-steps {
+  counter-reset: step;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-steps li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--line);
+  color: #5b6b7c;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.import-steps li::before {
+  content: counter(step);
+  counter-increment: step;
+  display: inline-block;
+  min-width: 12px;
+  margin-right: 4px;
+  color: var(--brand);
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .arrears-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .import-steps {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .drawer-footer {
@@ -1395,5 +1811,10 @@ onUnmounted(() => {
 
 .outage-drawer .el-drawer__footer {
   padding: 10px 16px;
+}
+
+.outage-drawer .arrears-table-wrap {
+  width: 100%;
+  overflow-x: auto;
 }
 </style>
