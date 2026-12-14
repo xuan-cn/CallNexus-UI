@@ -57,7 +57,7 @@
             </div>
           </el-form-item>
           <div class="filter-actions">
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
           </div>
         </div>
@@ -1349,15 +1349,15 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .call-record-page {
-  --cr-ink: #0f172a;
-  --cr-muted: #64748b;
-  --cr-line: #e8eef4;
+  --cr-ink: #303133;
+  --cr-muted: #909399;
+  --cr-line: #ebeef5;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   box-sizing: border-box;
   height: 100%;
-  padding: 16px 20px 18px;
+  padding: 10px 14px 12px;
   overflow: hidden;
   background: #ffffff;
 }
@@ -1366,7 +1366,7 @@ onBeforeUnmount(() => {
 .table-card {
   margin-bottom: 0;
   border: 1px solid var(--cr-line);
-  border-radius: 14px;
+  border-radius: 6px;
   background: #ffffff;
   box-shadow: none;
 }
@@ -1375,7 +1375,7 @@ onBeforeUnmount(() => {
   flex: none;
 
   :deep(.el-card__body) {
-    padding: 10px 16px 8px;
+    padding: 8px 14px 6px;
   }
 }
 
@@ -1383,6 +1383,7 @@ onBeforeUnmount(() => {
   :deep(.el-form-item) {
     margin: 0;
     width: 100%;
+    min-width: 0;
   }
 
   :deep(.el-form-item__content) {
@@ -1392,7 +1393,7 @@ onBeforeUnmount(() => {
 
   :deep(.el-form-item__label) {
     height: 30px;
-    color: #64748b;
+    color: #606266;
     font-size: 12px;
     font-weight: 600;
     line-height: 30px;
@@ -1404,42 +1405,30 @@ onBeforeUnmount(() => {
     width: 100%;
   }
 
+  /* 不写死圆角/边框/字号，跟工单列表一样走 Element 默认 */
   :deep(.el-input__wrapper),
   :deep(.el-select__wrapper),
   :deep(.el-date-editor.el-input__wrapper),
   :deep(.el-input-number .el-input__wrapper) {
     min-height: 30px;
-    border-radius: 8px;
-    background: #ffffff;
-    box-shadow: 0 0 0 1px #e2e8f0 inset;
-  }
-
-  :deep(.el-input__wrapper:hover),
-  :deep(.el-select__wrapper:hover),
-  :deep(.el-date-editor.el-input__wrapper:hover),
-  :deep(.el-input-number .el-input__wrapper:hover) {
-    box-shadow: 0 0 0 1px #94a3b8 inset;
-  }
-
-  :deep(.el-input__wrapper.is-focus),
-  :deep(.el-select__wrapper.is-focused),
-  :deep(.el-date-editor.el-input__wrapper.is-focus),
-  :deep(.el-input-number .el-input__wrapper.is-focus) {
-    box-shadow: 0 0 0 1px var(--el-color-primary) inset;
   }
 
   :deep(.el-button) {
     height: 30px;
     padding: 0 12px;
-    border-radius: 8px;
   }
 }
 
 .filter-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px 12px;
+  column-gap: 12px;
+  row-gap: 6px;
   align-items: center;
+}
+
+.filter-form.is-missed-only .filter-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .filter-item--time,
@@ -1470,7 +1459,7 @@ onBeforeUnmount(() => {
   width: 100%;
   gap: 4px;
   white-space: nowrap;
-  color: #94a3b8;
+  color: var(--cr-muted);
   font-size: 12px;
 
   :deep(.el-input-number) {
