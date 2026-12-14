@@ -659,11 +659,12 @@ const consumeVisitAction = async () => {
     await openVisitRecords();
   } else if (action === 'continue') {
     if (isManualVisit.value) await openSatisfaction(true);
-    else continueAiVisit();
+    else await continueAiVisit();
   } else if (action === 'register') {
     await openSatisfaction(true);
-  } else if (action === 'open' && isManualVisit.value) {
-    await openSatisfaction(true);
+  } else if (action === 'open') {
+    if (isManualVisit.value) await openSatisfaction(true);
+    else if (currentVisitMode.value === 'AI') await continueAiVisit();
   }
   const nextQuery = { ...route.query };
   delete nextQuery.visitAction;

@@ -60,15 +60,8 @@
               <el-button v-if="!props.customerView" size="small" plain @click="handleClosed">返回</el-button>
             </div>
           </div>
-          <div
-            v-if="showHandoffCard || outageHint"
-            class="bar-handoff"
-            :class="{ critical: handoff?.forceHuman }"
-          >
-            <strong v-if="showHandoffCard">{{ handoff?.fromAiTransfer ? '转人工' : '来电要点' }}</strong>
-            <span v-if="handoff?.summary || handoff?.transferReason">{{ handoff?.summary || handoff?.transferReason }}</span>
-            <span v-else-if="outageHint" class="warn">{{ outageHint }}</span>
-            <span v-if="handoff?.hasAiConversation" class="muted">智能体 {{ handoff?.conversationTurns || 0 }} 句</span>
+          <div v-if="outageHint" class="bar-handoff">
+            <span class="warn">{{ outageHint }}</span>
           </div>
         </section>
 
@@ -339,9 +332,13 @@
                 <template v-else>
                   <el-table :data="tickets" class="compact-history-table" size="small">
                     <el-table-column prop="ticketNo" label="工单编号" min-width="150" show-overflow-tooltip />
-                    <el-table-column prop="ticketStatus" label="状态" width="100" />
+                    <el-table-column label="状态" width="100">
+                      <template #default="{ row }">{{ ticketStatusLabel(row.ticketStatus) }}</template>
+                    </el-table-column>
                     <el-table-column label="节点" min-width="140" show-overflow-tooltip>
-                      <template #default="{ row }">{{ row.currentNodeName || row.processStatus || '-' }}</template>
+                      <template #default="{ row }">
+                        {{ ticketNodeLabel(row.currentNodeName || row.processStatus || row.dispatchStatus) }}
+                      </template>
                     </el-table-column>
                     <el-table-column prop="createTime" label="创建时间" width="160" show-overflow-tooltip />
                   </el-table>
@@ -539,7 +536,11 @@ import {
   specialRuleTip
 } from '@/utils/callcenter/water-taxonomy';
 import { getCollectSchema, missingCollectFields } from '@/utils/callcenter/water-collect-schema';
-import { callSourceLabel as formatCallSource } from '@/utils/callcenter/ticketLabels';
+import {
+  callSourceLabel as formatCallSource,
+  ticketNodeLabel,
+  ticketStatusLabel
+} from '@/utils/callcenter/ticketLabels';
 import { useDict } from '@/utils/dict';
 
 type TicketKindAction = 'formal' | 'simple';
@@ -682,18 +683,6 @@ const syncCollectNodeKeys = () => {
   });
 };
 const displayAccountNo = computed(() => linkedAccountNo.value || handoff.value?.accountNo || '');
-const showHandoffCard = computed(
-  () =>
-    !props.customerView &&
-    Boolean(
-      handoff.value &&
-        (handoff.value.forceHuman ||
-          handoff.value.fromAiTransfer ||
-          handoff.value.summary ||
-          handoff.value.hasAiConversation ||
-          handoff.value.callSource !== 'USER')
-    )
-);
 const specialRuleText = computed(() =>
   specialRuleTip({
     category: intake.bizCategory,

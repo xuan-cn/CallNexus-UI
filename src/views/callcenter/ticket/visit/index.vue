@@ -1,44 +1,46 @@
 <template>
   <div class="app-container visit-page">
     <el-card shadow="never" class="visit-panel visit-panel--filter">
-      <el-form :model="query" :inline="true" label-width="80px" class="visit-query-form" @submit.prevent>
-        <el-form-item label="工单编号" prop="ticketNo">
-          <el-input v-model="query.ticketNo" clearable placeholder="请输入工单编号" style="width: 180px" @keyup.enter="handleSearch" />
-        </el-form-item>
-        <el-form-item label="来电号码" prop="callerNumber">
-          <el-input v-model="query.callerNumber" clearable placeholder="请输入来电号码" style="width: 160px" @keyup.enter="handleSearch" />
-        </el-form-item>
-        <el-form-item label="回访方式" prop="visitMode">
-          <el-select v-model="query.visitMode" clearable placeholder="全部" style="width: 140px">
-            <el-option label="人工回访" value="MANUAL" />
-            <el-option label="智能体回访" value="AI" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="回访状态" prop="visitStatus">
-          <el-select v-model="query.visitStatus" clearable placeholder="全部" style="width: 140px">
-            <el-option label="待回访" value="PENDING" />
-            <el-option label="回访中" value="IN_PROGRESS" />
-            <el-option label="已回访" value="DONE" />
-            <el-option label="回访失败" value="FAILED" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="创建时间">
-          <el-date-picker
-            v-model="createTimeRange"
-            type="daterange"
-            unlink-panels
-            clearable
-            range-separator="-"
-            start-placeholder="开始"
-            end-placeholder="结束"
-            value-format="YYYY-MM-DD"
-            style="width: 240px"
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" icon="Search" @click="handleSearch">查询</el-button>
-          <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
+      <el-form :model="query" label-width="72px" class="visit-query-form" @submit.prevent>
+        <div class="visit-filter-grid">
+          <el-form-item label="工单编号" prop="ticketNo">
+            <el-input v-model="query.ticketNo" clearable placeholder="工单编号" @keyup.enter="handleSearch" />
+          </el-form-item>
+          <el-form-item label="来电号码" prop="callerNumber">
+            <el-input v-model="query.callerNumber" clearable placeholder="来电号码" @keyup.enter="handleSearch" />
+          </el-form-item>
+          <el-form-item label="回访方式" prop="visitMode">
+            <el-select v-model="query.visitMode" clearable placeholder="全部" class="w-full">
+              <el-option label="人工回访" value="MANUAL" />
+              <el-option label="智能体回访" value="AI" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="回访状态" prop="visitStatus">
+            <el-select v-model="query.visitStatus" clearable placeholder="全部" class="w-full">
+              <el-option label="待回访" value="PENDING" />
+              <el-option label="回访中" value="IN_PROGRESS" />
+              <el-option label="已回访" value="DONE" />
+              <el-option label="回访失败" value="FAILED" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="创建时间" class="visit-filter-item--time">
+            <el-date-picker
+              v-model="createTimeRange"
+              type="daterange"
+              unlink-panels
+              clearable
+              range-separator="至"
+              start-placeholder="开始"
+              end-placeholder="结束"
+              value-format="YYYY-MM-DD"
+              class="w-full"
+            />
+          </el-form-item>
+          <div class="visit-filter-actions">
+            <el-button type="primary" icon="Search" @click="handleSearch">查询</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          </div>
+        </div>
       </el-form>
       <div v-if="drillFilterTags.length" class="drill-filter-bar">
         <span class="drill-filter-bar__label">报表下钻</span>
@@ -284,20 +286,24 @@ watch(
 
 <style scoped>
 .visit-page {
+  --visit-ink: #303133;
+  --visit-muted: #909399;
+  --visit-line: #ebeef5;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   height: calc(100vh - 84px);
-  padding: 16px 18px 18px;
+  padding: 10px 14px 12px;
   overflow: hidden;
   background: #fff;
 }
 
 .visit-panel {
   margin-bottom: 0;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--visit-line);
   border-radius: 6px;
+  background: #fff;
   box-shadow: none;
 }
 
@@ -306,11 +312,91 @@ watch(
 }
 
 .visit-panel--filter :deep(.el-card__body) {
-  padding: 12px 16px 4px;
+  padding: 8px 14px 6px;
 }
 
 .visit-query-form {
   margin-bottom: 0;
+}
+
+.visit-query-form :deep(.el-form-item) {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+}
+
+.visit-query-form :deep(.el-form-item__content) {
+  flex: 1;
+  min-width: 0;
+}
+
+.visit-query-form :deep(.el-form-item__label) {
+  height: 30px;
+  color: #606266;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 30px;
+}
+
+.visit-query-form :deep(.el-input),
+.visit-query-form :deep(.el-select),
+.visit-query-form :deep(.el-date-editor) {
+  width: 100%;
+}
+
+/* 不写死圆角/边框，跟工单列表一样走 Element 默认 */
+.visit-query-form :deep(.el-input__wrapper),
+.visit-query-form :deep(.el-select__wrapper),
+.visit-query-form :deep(.el-date-editor.el-input__wrapper) {
+  min-height: 30px;
+}
+
+.visit-query-form :deep(.el-button) {
+  height: 30px;
+  padding: 0 12px;
+}
+
+.visit-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 6px;
+  align-items: center;
+}
+
+.visit-filter-item--time {
+  min-width: 0;
+}
+
+.visit-filter-item--time :deep(.el-date-editor) {
+  width: 100%;
+  min-width: 0;
+}
+
+.visit-filter-actions {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 30px;
+  white-space: nowrap;
+}
+
+.w-full {
+  width: 100%;
+}
+
+@media (max-width: 1200px) {
+  .visit-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .visit-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .drill-filter-bar {
@@ -318,7 +404,7 @@ watch(
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 0 0 8px;
+  margin: 8px 0 0;
   padding: 8px 10px;
   border-radius: 6px;
   background: #f5f9ff;
@@ -345,7 +431,7 @@ watch(
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
-  padding: 12px 16px 8px;
+  padding: 10px 14px 8px;
   overflow: hidden;
 }
 
@@ -355,7 +441,7 @@ watch(
 }
 
 .page-title {
-  color: #303133;
+  color: var(--visit-ink);
   font-size: 14px;
   font-weight: 700;
 }

@@ -187,6 +187,7 @@ import { getFormTemplate } from '@/api/callcenter/form-template';
 import type { FormTemplate } from '@/api/callcenter/form-template/types';
 import DynamicFormSelect from '@/components/callcenter/DynamicFormSelect.vue';
 import { approveAiTicketDraft, batchApproveAiTicketDrafts, batchRejectAiTicketDrafts, getAiTicketDraft, listAiTicketDrafts, regenerateAiTicketDraft, rejectAiTicketDraft, updateAiTicketDraft, type AiTicketDraftBatchItem, type AiTicketDraftBatchResult, type AiTicketDraftQuery, type AiTicketDraftVO } from '@/api/callcenter/ai-ticket-draft';
+import { armSimpleTicketCallback, armTicketAiCallback, getTicket } from '@/api/callcenter/ticket';
 import { globalHeaders } from '@/utils/request';
 import axios from 'axios';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -273,6 +274,43 @@ const loadRecording = async (ossId?: string | number) => {
 const changePlaybackRate = (rate: string | number | boolean) => {
   if (audioRef.value) audioRef.value.playbackRate = Number(rate);
 };
+
+/** 建单后对已具备智能体回访条件的工单自动入队；失败不阻断建单 */
+const armVisitIfEligible = async (ticketId?: string | number | null, notify = true) => {
+  if (ticketId == null || ticketId === '') return false;
+  try {
+    const { data: ticket } = await getTicket(ticketId);
+    if (!ticket) return false;
+    const kind = String(ticket.ticketKind || '').toLowerCase();
+    const mode = String(ticket.visitMode || '').toUpperCase();
+    const ticketStatus = String(ticket.ticketStatus || '').toUpperCase();
+    const visitStatus = String(ticket.visitStatus || '').toUpperCase();
+    const dispatch = String(ticket.dispatchStatus || '');
+    if (visitStatus === 'DONE' || mode === 'MANUAL') return false;
+
+    const isSimple = kind === 'simple' || kind === 'feedback';
+    const canVisitFormal =
+      dispatch.includes('上报') || dispatch === '办结' || dispatch === '已办结' || ticketStatus === 'RESOLVED' || ticketStatus === 'CLOSED';
+    // 简易单可直接登记/入队；正式单仅在已是 AI 且到达可回访节点时补入队
+    if (!isSimple && !(mode === 'AI' && canVisitFormal)) return false;
+
+    if (mode === 'AI') {
+      await armTicketAiCallback(ticketId);
+      if (notify) ElMessage.success('已自动取号并加入外呼队列');
+    } else {
+      await armSimpleTicketCallback(ticketId);
+      if (notify) ElMessage.success('已登记自动回访，将按等待/有效期入队');
+    }
+    return true;
+  } catch (error: any) {
+    const msg = String(error?.message || '');
+    if (!notify) return false;
+    if (msg.includes('已存在')) ElMessage.warning(msg);
+    else ElMessage.warning(msg || '自动入队失败，请确认工单有有效联系电话');
+    return false;
+  }
+};
+
 const executeBatch = async (action: 'approve' | 'reject', items: AiTicketDraftBatchItem[], reason: string) => {
   if (!items.length) return;
   batchLoading.value = true;
@@ -284,6 +322,16 @@ const executeBatch = async (action: 'approve' | 'reject', items: AiTicketDraftBa
     lastBatchAction.value = action;
     lastBatchReason.value = reason;
     lastBatchItems.value = items;
+    if (action === 'approve') {
+      const ticketIds = (response.data?.items || [])
+        .filter((item) => item.success && item.ticketId != null)
+        .map((item) => item.ticketId as string | number);
+      let armed = 0;
+      for (const id of ticketIds) {
+        if (await armVisitIfEligible(id, false)) armed += 1;
+      }
+      if (armed > 0) ElMessage.success(`已为 ${armed} 张工单登记/加入回访队列`);
+    }
     batchResultVisible.value = true;
     await load();
   } finally {
@@ -353,6 +401,7 @@ const approve = async () => {
   if (!current.value) return;
   const response = await approveAiTicketDraft(current.value.id, current.value.version);
   ElMessage.success('工单已创建');
+  await armVisitIfEligible(response.data, true);
   visible.value = false;
   await load();
   emit('openTicket', response.data);

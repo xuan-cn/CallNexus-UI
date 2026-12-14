@@ -1093,13 +1093,13 @@ onBeforeUnmount(stopImportPolling);
 .customer-panel {
   margin-bottom: 0;
   border: 1px solid var(--customer-line);
-  border-radius: 12px;
+  border-radius: 6px;
   background: #ffffff;
   box-shadow: none;
 }
 
 .customer-panel :deep(.el-card__body) {
-  padding: 16px 20px;
+  padding: 10px 14px;
 }
 
 .customer-panel--filter {
@@ -1108,7 +1108,7 @@ onBeforeUnmount(stopImportPolling);
 }
 
 .customer-panel--filter :deep(.el-card__body) {
-  padding: 16px 20px 10px;
+  padding: 8px 14px 6px;
 }
 
 .customer-panel--list {
@@ -1134,25 +1134,22 @@ onBeforeUnmount(stopImportPolling);
 }
 
 .customer-filter :deep(.el-form-item__label) {
-  color: #475569;
+  height: 30px;
+  color: #606266;
+  font-size: 12px;
   font-weight: 600;
+  line-height: 30px;
 }
 
+/* 不写死圆角/边框，跟工单列表 / 通话记录一样走 Element 默认 */
 .customer-filter :deep(.el-input__wrapper),
 .customer-filter :deep(.el-select__wrapper) {
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 0 0 1px #e2e8f0 inset;
+  min-height: 30px;
 }
 
-.customer-filter :deep(.el-input__wrapper:hover),
-.customer-filter :deep(.el-select__wrapper:hover) {
-  box-shadow: 0 0 0 1px #cbd5e1 inset;
-}
-
-.customer-filter :deep(.el-input__wrapper.is-focus),
-.customer-filter :deep(.el-select__wrapper.is-focused) {
-  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+.customer-filter :deep(.el-button) {
+  height: 30px;
+  padding: 0 12px;
 }
 
 .filter-input {
