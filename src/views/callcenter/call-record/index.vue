@@ -149,9 +149,15 @@
               <span v-else class="text-muted">-</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="188" align="center" fixed="right">
+          <el-table-column label="操作" width="236" align="center" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
+                <el-button
+                  v-if="canCallback(row)"
+                  link
+                  type="danger"
+                  @click="callbackMissed(row)"
+                >回拨</el-button>
                 <el-button v-hasPermi="['callcenter:call-record:query']" link type="primary" @click="handleDetail(row)">详情</el-button>
                 <el-button
                   v-if="row.ticketId || row.businessCallId"
@@ -205,6 +211,12 @@
             </div>
           </div>
           <div class="detail-shell__actions">
+            <el-button
+              v-if="detail && canCallback(detail)"
+              type="danger"
+              size="small"
+              @click="callbackMissed(detail)"
+            >回拨</el-button>
             <el-button
               v-if="relatedTickets.length === 1"
               v-hasPermi="['callcenter:ticket:query', 'callcenter:ticket:list', 'callcenter:ticket:create']"
@@ -691,6 +703,7 @@ import { mergeConsecutiveAiSegments } from '@/utils/callcenter/transcript';
 import { handleVoiceMailMessage } from '@/api/callcenter/voicemail';
 import { CallDirection, CallRecordQuery, CallRecordVO, CallStatus } from '@/api/callcenter/call-record/types';
 import { ticketKindLabel, ticketStatusLabel } from '@/utils/callcenter/ticketLabels';
+import { useAgentDialBus } from '@/composables/useAgentDial';
 import { checkPermi } from '@/utils/permission';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ArrowDown, ArrowRight, Connection, Bell, CircleCheck, SwitchButton, Download, Upload, Warning, CircleClose } from '@element-plus/icons-vue';
@@ -703,6 +716,7 @@ const canRunTranscribe = () => checkPermi(['callcenter:ai-speech:transcribe']);
 const props = withDefaults(defineProps<{ missedOnly?: boolean }>(), {
   missedOnly: false
 });
+const agentDialBus = useAgentDialBus();
 const loading = ref(false);
 const total = ref(0);
 const route = useRoute();
@@ -810,6 +824,34 @@ const startedAtRange = ref<[string, string]>();
 const directionLabel = (value: CallDirection) => directionOptions.find((item) => item.value === value)?.label || value;
 const statusLabel = (value: CallStatus) => statusOptions.find((item) => item.value === value)?.label || value;
 const isMissedCall = (record: Partial<CallRecordVO>) => record.direction === 'INBOUND' && record.callStatus === 'ENDED' && !record.answeredAt;
+/** 未接回拨号码：呼入取主叫 */
+const callbackNumber = (record: Partial<CallRecordVO>) => {
+  const inbound = String(record.direction || '').toUpperCase() === 'INBOUND';
+  return String((inbound ? record.callerNumber : record.calledNumber) || record.callerNumber || '').trim();
+};
+const canCallback = (record: Partial<CallRecordVO>) =>
+  Boolean(callbackNumber(record)) && (props.missedOnly || isMissedCall(record) || String(record.answerResult || '').toUpperCase() === 'MISSED');
+const callbackMissed = async (record: Partial<CallRecordVO>) => {
+  const destination = callbackNumber(record);
+  if (!destination) {
+    ElMessage.warning('没有可回拨的客户号码');
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(`确认回拨客户 ${destination}？`, '未接回拨', {
+      type: 'info',
+      confirmButtonText: '立即回拨',
+      cancelButtonText: '取消'
+    });
+  } catch {
+    return;
+  }
+  agentDialBus.emit({
+    destination,
+    customerId: (record as CallRecordVO).customerId,
+    source: props.missedOnly || isMissedCall(record) ? 'MISSED_CALL' : 'CALL_RECORD'
+  });
+};
 const formatNumberLocation = (record: Partial<CallRecordVO> | undefined, side: 'caller' | 'called') => {
   if (!record) return '-';
   const prefix = side === 'caller' ? 'caller' : 'called';
