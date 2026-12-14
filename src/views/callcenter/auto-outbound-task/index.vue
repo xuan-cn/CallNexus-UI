@@ -2,7 +2,7 @@
   <div class="app-container auto-outbound-page">
     <div class="page-heading">
       <div class="page-heading__copy">
-        <h2>自动外呼</h2>
+        <h2>自动回访</h2>
         <p>统一管理任务配置、外呼名单、运行状态和呼叫统计</p>
       </div>
       <el-button v-hasPermi="['callcenter:auto-outbound-task:create']" type="primary" @click="handleAdd">
