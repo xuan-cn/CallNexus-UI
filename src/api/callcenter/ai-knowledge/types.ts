@@ -220,6 +220,8 @@ export interface AiAgentVO {
   voiceTransportWsUrl?: string;
   guidedServiceEnabled?: boolean;
   guidedHandoffQueueCode?: string;
+  guidedFaultHandoffTimeoutSeconds?: number;
+  guidedHandoffMediaId?: Id;
   guidedHandoffPhrases?: string;
   guidedHandoffGuidance?: string;
   guidedBusinessPrompt?: string;

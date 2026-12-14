@@ -330,6 +330,16 @@
                         <el-option v-for="queue in guidedQueues" :key="queue.id" :label="queue.queueName" :value="queue.queueCode" />
                       </el-select>
                     </el-form-item>
+                    <el-form-item label="故障转人工超时（秒）" label-position="top">
+                      <el-input-number v-model="form.guidedFaultHandoffTimeoutSeconds" :min="1" :max="60" :precision="0" />
+                      <p class="guided-note">AI、语音合成、语音识别共用；明确报错立即转人工。用户沉默和坐席排队不计入此时限。</p>
+                    </el-form-item>
+                    <el-form-item label="转人工前提示音" label-position="top">
+                      <el-select v-model="form.guidedHandoffMediaId" clearable filterable placeholder="可选，选择已发布的提示音">
+                        <el-option v-for="media in guidedHandoffMediaOptions" :key="media.id" :label="media.assetName" :value="String(media.id)" />
+                      </el-select>
+                      <p class="guided-note">在媒体管理上传并发布，建议两三秒。未选择、媒体不可用或 8 秒内未播完会直接转人工。</p>
+                    </el-form-item>
                     <el-form-item label="补充转人工整句" label-position="top">
                       <el-input v-model="form.guidedHandoffPhrases" type="textarea" :rows="3" maxlength="2000"
                         placeholder="每行一句，例如：请帮我联系值班人员" />
@@ -719,8 +729,8 @@ import { listSkillGroups } from '@/api/callcenter/skill-group';
 import type { SkillGroupVO } from '@/api/callcenter/skill-group/types';
 import { listCallQueues } from '@/api/callcenter/call-queue';
 import type { CallQueueVO } from '@/api/callcenter/call-queue/types';
-import { deleteAiAgentWorkflowBinding, listAiAgentWorkflowBindings, listAiWorkflows, saveAiAgentWorkflowBinding } from '@/api/callcenter/ai-workflow';
-import type { AiAgentWorkflowBindingForm, AiWorkflowScene, AiWorkflowVO } from '@/api/callcenter/ai-workflow/types';
+import { deleteAiAgentWorkflowBinding, listAiAgentWorkflowBindings, listAiWorkflowMediaOptions, listAiWorkflows, saveAiAgentWorkflowBinding } from '@/api/callcenter/ai-workflow';
+import type { AiAgentWorkflowBindingForm, AiWorkflowMediaOptionVO, AiWorkflowScene, AiWorkflowVO } from '@/api/callcenter/ai-workflow/types';
 import AiAgentTestDialog from './AiAgentTestDialog.vue';
 import AiAgentBusinessCapability from './AiAgentBusinessCapability.vue';
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
@@ -732,6 +742,15 @@ const activeTab = ref('basic');
 const guidedTab = ref('capabilities');
 const guidedQueues = ref<CallQueueVO[]>([]);
 const guidedQueuesLoading = ref(false);
+const guidedHandoffMediaOptions = ref<AiWorkflowMediaOptionVO[]>([]);
+watch(activeTab, async (tab) => {
+  if (tab !== 'guided') return;
+  try {
+    guidedHandoffMediaOptions.value = (await listAiWorkflowMediaOptions()).data || [];
+  } catch {
+    guidedHandoffMediaOptions.value = [];
+  }
+});
 watch(activeTab, async (tab) => {
   if (tab !== 'guided' || guidedQueuesLoading.value) return;
   guidedQueuesLoading.value = true;
@@ -862,6 +881,7 @@ const defaults = (): AiAgentForm => ({
   guidedConsultationAutoCreate: false,
   guidedConsultationTemplateId: 0,
   guidedHandoffQueueCode: '',
+  guidedFaultHandoffTimeoutSeconds: 5,
   guidedHandoffPhrases: '',
   guidedHandoffGuidance: '',
   bargeInEnabled: false,
@@ -911,6 +931,8 @@ const edit = async (row?: AiAgentVO) => {
         scoreThreshold: numericValue(row.scoreThreshold, 0.5),
         faqScoreThreshold: numericValue(row.faqScoreThreshold, 0.8),
         temperature: numericValue(row.temperature, 0.2),
+        guidedFaultHandoffTimeoutSeconds: numericValue(row.guidedFaultHandoffTimeoutSeconds, 5),
+        guidedHandoffMediaId: row.guidedHandoffMediaId && String(row.guidedHandoffMediaId) !== '0' ? String(row.guidedHandoffMediaId) : undefined,
         bargeInEnabled: Boolean(row.bargeInEnabled),
         openingBargeInEnabled: Boolean(row.openingBargeInEnabled),
         bargeInMode: row.bargeInMode || 'STANDARD',
@@ -1056,6 +1078,8 @@ const save = async () => {
     scoreThreshold: numericValue(form.value.scoreThreshold, 0.5),
     faqScoreThreshold: numericValue(form.value.faqScoreThreshold, 0.8),
     temperature: numericValue(form.value.temperature, 0.2),
+    guidedFaultHandoffTimeoutSeconds: numericValue(form.value.guidedFaultHandoffTimeoutSeconds, 5),
+    guidedHandoffMediaId: form.value.guidedHandoffMediaId || 0,
     bargeInGraceMs: numericValue(form.value.bargeInGraceMs, 500),
     bargeInControlMaxCount: numericValue(form.value.bargeInControlMaxCount, 2),
     bargeInControlCooldownMs: numericValue(form.value.bargeInControlCooldownMs, 5000)

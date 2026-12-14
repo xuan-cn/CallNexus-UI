@@ -162,6 +162,12 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
       { key: 'timeoutSeconds', label: '等待时间（保留值）', type: 'NUMBER', defaultValue: 15, min: 3, max: 60 },
       { key: 'outputVariable', label: '保存到文本变量', type: 'CUSTOM_VARIABLE_SELECT' },
       {
+        key: 'collectionPrompt',
+        label: '开始采集话术',
+        type: 'TEXTAREA',
+        placeholder: '可整句自定义，{{digitCount}} 可插入采集位数。留空使用默认收号话术（最多 200 字）。'
+      },
+      {
         key: 'confirmationPrompt',
         label: '整串确认话术',
         type: 'TEXTAREA',
