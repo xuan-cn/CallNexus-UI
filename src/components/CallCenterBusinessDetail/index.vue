@@ -184,7 +184,15 @@
             <el-descriptions-item label="转办部门">{{ ticketDetail?.assignDeptName || ticketDetail?.suggestedDeptName || '-' }}</el-descriptions-item>
             <el-descriptions-item label="来电号码">{{ ticketDetail?.callerNumber || '-' }}</el-descriptions-item>
           </template>
-          <el-descriptions-item label="来源通话">{{ detail.sourceCallId || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="来源通话">
+            <el-button
+              v-if="detail.sourceCallId"
+              link
+              type="primary"
+              @click="activeTab = 'calls'"
+            >查看通话记录</el-button>
+            <span v-else>-</span>
+          </el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ detail.createTime }}</el-descriptions-item>
           <el-descriptions-item
             v-for="field in customFields"

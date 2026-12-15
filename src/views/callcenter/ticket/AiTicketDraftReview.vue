@@ -27,7 +27,9 @@
         <el-table-column label="客户号码" prop="callerNumber" width="145" />
         <el-table-column label="置信度" width="100"><template #default="{ row }">{{ confidence(row.confidence) }}</template></el-table-column>
         <el-table-column label="状态" width="115"><template #default="{ row }"><el-tag :type="statusType(row.status)">{{ statusText(row.status) }}</el-tag></template></el-table-column>
-        <el-table-column label="来源通话" prop="sourceCallId" min-width="210" show-overflow-tooltip />
+        <el-table-column label="来源通话" min-width="110" align="center">
+          <template #default="{ row }">{{ row.sourceCallId ? '已关联' : '-' }}</template>
+        </el-table-column>
         <el-table-column label="生成时间" prop="createTime" width="170" />
         <el-table-column label="操作" fixed="right" width="100"><template #default="{ row }"><el-button link type="primary" @click="open(row)">审核</el-button></template></el-table-column>
       </el-table>
