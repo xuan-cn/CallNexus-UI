@@ -64,6 +64,29 @@ export const visitStatusTagType = (status?: string): 'info' | 'warning' | 'prima
   return 'info';
 };
 
+/** 智能体/人工回访结果码（过程记录、回调历史共用） */
+export const visitResultLabel = (code?: string) =>
+  ({
+    TICKET_SATISFIED: '已解决、满意',
+    TICKET_ACCEPTABLE: '已解决、基本满意',
+    TICKET_DISSATISFIED: '已解决、不满意',
+    TICKET_UNRESOLVED: '未解决',
+    TICKET_UNCLEAR: '待确认',
+    TICKET_DECLINED: '拒绝评价',
+    NO_ANSWER: '未接通',
+    BUSY: '忙线',
+    DO_NOT_CALL: '拒绝联系',
+    CONNECTED: '已接通，未记录评价',
+    FAILED: '呼叫失败',
+    OTHER: '其他结果',
+    NO_INPUT: '无回答',
+    ASR_UNRECOGNIZED: '未识别',
+    PENDING_REVIEW: '待确认',
+    WORKFLOW_FAILED: '流程失败'
+  })[String(code || '').toUpperCase()] ||
+  code ||
+  '-';
+
 export const auditStatusLabel = (status?: string) =>
   ({
     NONE: '无需审核',
@@ -137,7 +160,7 @@ export const formatProcessEventContent = (content?: string) => {
     .replace(/回访方式\s*[=：:]\s*AI\b/gi, '回访方式：智能体回访')
     .replace(/回访方式\s*[=：:]\s*MANUAL\b/gi, '回访方式：人工回访')
     .replace(/满意度\s*[=]/g, '满意度：')
-    .replace(/意见\s*[=]/g, '意见：')
+    .replace(/意见\s*[=：]/g, '意见：')
     .replace(/修改字段\s*[:：]\s*/g, '修改字段：')
     .replace(/\bbizCategory\b/g, '业务类别')
     .replace(/\bbizTopic\b/g, '二级主题')
@@ -153,6 +176,23 @@ export const formatProcessEventContent = (content?: string) => {
     .replace(/回访方式\s*[=：:]\s*暂无/g, '回访方式：暂不回访')
     .replace(/回传状态\s*[=：:]\s*NONE\b/gi, '回传状态：未回传')
     .replace(/审核状态\s*[=：:]\s*NONE\b/gi, '审核状态：无需审核')
+    // 回访结果码（如「结果：CONNECTED」）
+    .replace(/\bTICKET_SATISFIED\b/gi, '已解决、满意')
+    .replace(/\bTICKET_ACCEPTABLE\b/gi, '已解决、基本满意')
+    .replace(/\bTICKET_DISSATISFIED\b/gi, '已解决、不满意')
+    .replace(/\bTICKET_UNRESOLVED\b/gi, '未解决')
+    .replace(/\bTICKET_UNCLEAR\b/gi, '待确认')
+    .replace(/\bTICKET_DECLINED\b/gi, '拒绝评价')
+    .replace(/\bNO_ANSWER\b/gi, '未接通')
+    .replace(/\bDO_NOT_CALL\b/gi, '拒绝联系')
+    .replace(/\bCONNECTED\b/gi, '已接通，未记录评价')
+    .replace(/\bWORKFLOW_FAILED\b/gi, '流程失败')
+    .replace(/\bASR_UNRECOGNIZED\b/gi, '未识别')
+    .replace(/\bPENDING_REVIEW\b/gi, '待确认')
+    .replace(/\bNO_INPUT\b/gi, '无回答')
+    .replace(/\bBUSY\b/gi, '忙线')
+    .replace(/\bFAILED\b/gi, '呼叫失败')
+    .replace(/\bOTHER\b/gi, '其他结果')
     .replace(/\bMANUAL\b/gi, '人工回访')
     .replace(/\bAUTO\b/gi, '自动')
     .replace(/\bOFF\b/gi, '关闭')

@@ -100,9 +100,9 @@
       <el-table-column label="回访结果" min-width="130">
         <template #default="{ row }">
           <el-tag v-if="['TICKET_DISSATISFIED', 'TICKET_UNRESOLVED'].includes(row.resultCode)" type="danger">
-            {{ resultLabels[row.resultCode] }}
+            {{ formatResultCode(row.resultCode) }}
           </el-tag>
-          <span v-else>{{ resultLabels[row.resultCode] || (row.resultCode ? '其他结果' : '未记录') }}</span>
+          <span v-else>{{ formatResultCode(row.resultCode) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="拨打次数" prop="attemptCount" width="85" />
@@ -121,6 +121,7 @@
 <script setup lang="ts">
 import request from '@/utils/request';
 import { checkPermi } from '@/utils/permission';
+import { formatProcessEventContent, visitResultLabel } from '@/utils/callcenter/ticketLabels';
 import { ElMessage } from 'element-plus';
 import type { TicketCallbackMode } from '@/api/callcenter/form-template/types';
 
@@ -192,35 +193,16 @@ const statusLabels: Record<string, string> = {
   CANCELLED: '已取消',
   SKIPPED: '未拨打'
 };
-const resultLabels: Record<string, string> = {
-  TICKET_SATISFIED: '已解决、满意',
-  TICKET_ACCEPTABLE: '已解决、基本满意',
-  TICKET_DISSATISFIED: '已解决、不满意',
-  TICKET_UNRESOLVED: '未解决',
-  TICKET_UNCLEAR: '待确认',
-  TICKET_DECLINED: '拒绝评价',
-  NO_ANSWER: '未接通',
-  BUSY: '忙线',
-  DO_NOT_CALL: '拒绝联系',
-  CONNECTED: '已接通，未记录评价',
-  FAILED: '呼叫失败',
-  OTHER: '其他结果',
-  NO_INPUT: '无回答',
-  ASR_UNRECOGNIZED: '未识别',
-  PENDING_REVIEW: '待确认',
-  WORKFLOW_FAILED: '流程失败'
+const formatResultCode = (code?: string) => {
+  if (!code) return '未记录';
+  const label = visitResultLabel(code);
+  return label === code ? '其他结果' : label;
 };
 
 const formatCallbackRemark = (remark?: string) => {
-  const text = String(remark || '').trim();
+  const text = formatProcessEventContent(remark);
   if (!text) return '-';
   return text
-    .replace(/[，,；;]?\s*(?:业务)?通话\s*ID\s*[=：:]\s*[A-Za-z0-9_-]+/gi, '')
-    .replace(/\bTICKET_SATISFIED\b/g, '已解决、满意')
-    .replace(/\bTICKET_DISSATISFIED\b/g, '已解决、不满意')
-    .replace(/\bTICKET_UNRESOLVED\b/g, '未解决')
-    .replace(/\bNO_ANSWER\b/g, '未接通')
-    .replace(/\bFAILED\b/g, '呼叫失败')
     .replace(/\bPENDING\b/g, '待拨')
     .replace(/\bCOMPLETED\b/g, '已结束')
     .replace(/[，,；;]\s*$/g, '')

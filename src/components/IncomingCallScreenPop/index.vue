@@ -129,7 +129,7 @@
                 </el-form-item>
               </el-col>
               <el-col :xs="24" :sm="12">
-                <el-form-item label="联系电话">
+                <el-form-item label="联系电话" required>
                   <el-input v-model="phone" clearable placeholder="联系电话" />
                 </el-form-item>
               </el-col>
@@ -1632,9 +1632,14 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
       ticketFormData['户号'] ||
       ''
   ).trim();
-  // 主表单必填：户号、工单来源、所属区域、工单类型、业务主题、问题描述
+  // 主表单必填：户号、联系电话、工单来源、所属区域、工单类型、业务主题、问题描述
   if (!accountNoForCreate) {
     ElMessage.warning('请填写户号');
+    ticketSectionExpanded.value = true;
+    return;
+  }
+  if (!String(phone.value || '').trim()) {
+    ElMessage.warning('请填写联系电话');
     ticketSectionExpanded.value = true;
     return;
   }
