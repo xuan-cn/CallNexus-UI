@@ -381,7 +381,14 @@ import {
 import CallCenterBusinessDetail from '@/components/CallCenterBusinessDetail/index.vue';
 import { pushWaterSecondaryTicket, secondaryPushFriendlyMessage, WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
 import { getWaterVisitPolicy } from '@/api/callcenter/water-visit-policy';
-import { callSourceLabel, ticketKindLabel, ticketStatusLabel, visitModeLabel, visitStatusLabel } from '@/utils/callcenter/ticketLabels';
+import {
+  callSourceLabel,
+  ticketKindLabel,
+  ticketStatusLabel,
+  visitModeLabel,
+  visitNeedsFollowUp,
+  visitStatusLabel
+} from '@/utils/callcenter/ticketLabels';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useTagsViewStore } from '@/store/modules/tagsView';
 import type { FormInstance } from 'element-plus';
@@ -585,7 +592,7 @@ const currentVisitStatus = computed(() => {
 const hasVisitPlan = computed(() => currentVisitMode.value === 'MANUAL' || currentVisitMode.value === 'AI');
 const isManualVisit = computed(() => currentVisitMode.value === 'MANUAL');
 const visitDone = computed(() => currentVisitStatus.value === 'DONE');
-const visitFailed = computed(() => currentVisitStatus.value === 'FAILED');
+const visitFailed = computed(() => visitNeedsFollowUp(currentVisitStatus.value));
 const visitInFlight = computed(() => {
   const status = currentVisitStatus.value;
   return status === 'PENDING' || status === 'IN_PROGRESS';
@@ -596,7 +603,8 @@ const visitPlanShort = computed(() => {
     PENDING: '待回访',
     IN_PROGRESS: '回访中',
     DONE: '已回访',
-    FAILED: '失败'
+    FAILED: '失败',
+    INCOMPLETE: '未完成'
   };
   return `${mode}·${statusMap[currentVisitStatus.value] || visitStatusLabel(currentVisitStatus.value)}`;
 });

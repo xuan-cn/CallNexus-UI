@@ -20,6 +20,7 @@
               <el-option label="待回访" value="PENDING" />
               <el-option label="回访中" value="IN_PROGRESS" />
               <el-option label="已回访" value="DONE" />
+              <el-option label="回访未完成" value="INCOMPLETE" />
               <el-option label="回访失败" value="FAILED" />
             </el-select>
           </el-form-item>
@@ -238,7 +239,7 @@ const resetQuery = () => {
 
 const visitActionLabel = (row: TicketVO) => {
   const status = String(row.visitStatus || '').toUpperCase();
-  if (status === 'DONE' || status === 'FAILED') return '查看';
+  if (status === 'DONE' || status === 'FAILED' || status === 'INCOMPLETE') return '查看';
   if (status === 'IN_PROGRESS') return '继续回访';
   return '去回访';
 };
@@ -248,7 +249,7 @@ const visitActionQuery = (row: TicketVO) => {
   const mode = String(row.visitMode || '').toUpperCase();
   const ticketStatus = String(row.ticketStatus || '').toUpperCase();
   const resolved = ticketStatus === 'RESOLVED' || ticketStatus === 'CLOSED';
-  if (status === 'DONE' || status === 'FAILED') return 'view';
+  if (status === 'DONE' || status === 'FAILED' || status === 'INCOMPLETE') return 'view';
   if (mode === 'MANUAL') return 'register';
   if (mode === 'AI' && (status === 'IN_PROGRESS' || resolved)) return 'continue';
   return 'open';

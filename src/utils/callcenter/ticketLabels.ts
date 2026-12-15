@@ -52,16 +52,23 @@ export const visitStatusLabel = (status?: string) =>
     PENDING: '待回访',
     IN_PROGRESS: '回访中',
     DONE: '已回访',
-    FAILED: '回访失败'
+    FAILED: '回访失败',
+    INCOMPLETE: '回访未完成'
   })[String(status || '').toUpperCase()] || status || '-';
 
 export const visitStatusTagType = (status?: string): 'info' | 'warning' | 'primary' | 'success' | 'danger' => {
   const key = String(status || '').toUpperCase();
   if (key === 'DONE') return 'success';
   if (key === 'IN_PROGRESS') return 'primary';
-  if (key === 'PENDING') return 'warning';
+  if (key === 'PENDING' || key === 'INCOMPLETE') return 'warning';
   if (key === 'FAILED') return 'danger';
   return 'info';
+};
+
+/** 失败或未完成：可继续回访/补登记 */
+export const visitNeedsFollowUp = (status?: string) => {
+  const key = String(status || '').toUpperCase();
+  return key === 'FAILED' || key === 'INCOMPLETE';
 };
 
 /** 智能体/人工回访结果码（过程记录、回调历史共用） */
@@ -202,5 +209,17 @@ export const formatProcessEventContent = (content?: string) => {
 
   return text;
 };
+
+/** 过程记录标题：历史「已接通却标失败」的文案纠正为未完成 */
+export const formatProcessEventTitle = (title?: string, content?: string) => {
+  const normalizedTitle = formatProcessEventContent(title);
+  if (!normalizedTitle) return '';
+  const normalizedContent = formatProcessEventContent(content);
+  if (/智能体回访失败/.test(normalizedTitle) && /已接通/.test(normalizedContent)) {
+    return '智能体回访未完成';
+  }
+  return normalizedTitle;
+};
+
 
 export const fieldCodeLabel = (code?: string) => FIELD_LABELS[String(code || '')] || code || '-';

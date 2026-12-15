@@ -768,6 +768,8 @@ import { mergeConsecutiveAiSegments } from '@/utils/callcenter/transcript';
 import {
   callSourceLabel,
   formatProcessEventContent,
+  formatProcessEventTitle,
+  visitNeedsFollowUp,
   processEventTypeLabel,
   ticketKindLabel,
   ticketStatusLabel,
@@ -1393,8 +1395,8 @@ const urgencyTagStyle = (ticket: TicketVO) => {
   const color = ticket.urgencyColor || '#909399';
   return { color, borderColor: color, backgroundColor: `${color}14` };
 };
-const chineseProcessEventTitle = (item?: { title?: string; eventType?: string }) => {
-  const title = formatProcessEventContent(item?.title || '');
+const chineseProcessEventTitle = (item?: { title?: string; content?: string; eventType?: string }) => {
+  const title = formatProcessEventTitle(item?.title || '', item?.content);
   if (title && !/^[A-Z_]+$/.test(title)) return title;
   return processEventTypeLabel(item?.eventType);
 };
@@ -1473,7 +1475,7 @@ const normalizedVisitStatus = currentVisitStatus;
 const hasVisitPlan = computed(() => currentVisitMode.value === 'MANUAL' || currentVisitMode.value === 'AI');
 const isManualVisit = computed(() => currentVisitMode.value === 'MANUAL');
 const visitDone = computed(() => currentVisitStatus.value === 'DONE');
-const visitFailed = computed(() => currentVisitStatus.value === 'FAILED');
+const visitFailed = computed(() => visitNeedsFollowUp(currentVisitStatus.value));
 /** 已入队/拨打中：不再展示「继续回访」，避免重复点 */
 const visitInFlight = computed(() => {
   const status = currentVisitStatus.value;
