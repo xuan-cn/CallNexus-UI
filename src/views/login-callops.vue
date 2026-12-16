@@ -16,11 +16,6 @@
           <p class="brand-sub">
             {{ proxy.$t('login.heroPart1') }} · {{ proxy.$t('login.heroPart2') }} · {{ proxy.$t('login.heroPart3') }}
           </p>
-          <ul class="tech-tags" aria-hidden="true">
-            <li>{{ proxy.$t('login.heroPart1') }}</li>
-            <li>{{ proxy.$t('login.heroPart2') }}</li>
-            <li>{{ proxy.$t('login.heroPart3') }}</li>
-          </ul>
         </div>
       </aside>
 
@@ -411,36 +406,37 @@ onUnmounted(() => {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(380px, 440px);
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 400px);
   align-items: stretch;
   height: 100%;
   width: 100%;
-  padding: 0 clamp(24px, 4vw, 56px);
+  padding: 0 clamp(24px, 4vw, 48px);
   box-sizing: border-box;
   background: transparent;
 }
 
 .login-hero {
   display: flex;
-  align-items: flex-end;
-  /* 再贴底一点，落在水纹空档，避开耳机/浮窗/电路 */
-  padding: 36px 28px 7vh 0;
+  align-items: center;
+  justify-content: flex-start;
+  /* 上下等高，整列垂直居中 */
+  padding: 0 32px 0 8px;
   background: transparent;
 }
 
 .visual-brand {
-  max-width: 460px;
+  max-width: min(640px, 100%);
   margin-left: 0;
 }
 
 .brand-mark {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 10px;
-  font-size: 13px;
+  gap: 10px;
+  margin: 0 0 28px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.32em;
   color: #9ad7f5;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
   animation: rise-in 0.65s ease both;
@@ -458,12 +454,12 @@ onUnmounted(() => {
 .brand-title {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 0 0 12px;
-  font-size: clamp(30px, 3.4vw, 42px);
+  gap: 18px;
+  margin: 0 0 28px;
+  font-size: clamp(38px, 4.6vw, 56px);
   font-weight: 800;
-  letter-spacing: 0.18em;
-  line-height: 1.2;
+  letter-spacing: 0.28em;
+  line-height: 1.15;
   color: #fff;
   text-shadow:
     0 0 24px rgba(56, 189, 248, 0.28),
@@ -478,33 +474,13 @@ onUnmounted(() => {
 
 .brand-sub {
   margin: 0;
-  font-size: 14px;
-  letter-spacing: 0.12em;
-  color: rgba(210, 235, 255, 0.92);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  line-height: 1.8;
+  color: rgba(220, 240, 255, 0.92);
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
   animation: rise-in 0.7s 0.16s ease both;
-}
-
-.tech-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 18px 0 0;
-  padding: 0;
-  list-style: none;
-  animation: rise-in 0.7s 0.24s ease both;
-
-  li {
-    padding: 5px 10px;
-    border: 1px solid rgba(103, 232, 249, 0.28);
-    border-radius: 6px;
-    background: rgba(8, 30, 56, 0.45);
-    color: #b8e8ff;
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    backdrop-filter: blur(8px);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
-  }
 }
 
 .login-side {
@@ -512,8 +488,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 顶部给语言切换留空，避免压住卡片 */
-  padding: 72px 0 40px;
+  /* 与左侧同逻辑：上下居中，顶栏叠在上面不占布局偏移 */
+  padding: 0;
   background: transparent;
   animation: fade-in 0.75s 0.1s ease both;
 }
@@ -546,9 +522,9 @@ onUnmounted(() => {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 400px;
-  padding: 36px 32px 28px;
-  border-radius: 18px;
+  max-width: 360px;
+  padding: 28px 26px 22px;
+  border-radius: 16px;
   border: 1px solid rgba(103, 232, 249, 0.28);
   background: linear-gradient(160deg, rgba(10, 32, 58, 0.72) 0%, rgba(6, 22, 44, 0.78) 100%);
   box-shadow:
@@ -728,16 +704,16 @@ onUnmounted(() => {
 
 .card-title {
   margin: 0 0 6px;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   color: #fff;
   text-shadow: 0 2px 12px rgba(0, 20, 50, 0.45);
 }
 
 .card-desc {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   color: rgba(226, 240, 255, 0.88);
   letter-spacing: 0.04em;
   text-shadow: 0 1px 8px rgba(0, 20, 50, 0.35);
@@ -745,7 +721,7 @@ onUnmounted(() => {
 
 .login-form {
   :deep(.el-form-item) {
-    margin-bottom: 18px;
+    margin-bottom: 14px;
   }
   :deep(.el-form-item__error) {
     color: #ffb4b4;
@@ -753,9 +729,9 @@ onUnmounted(() => {
   }
   :deep(.el-input__wrapper),
   :deep(.el-select__wrapper) {
-    height: 46px !important;
-    min-height: 46px !important;
-    border-radius: 14px 8px 14px 8px;
+    height: 42px !important;
+    min-height: 42px !important;
+    border-radius: 12px 8px 12px 8px;
     background: #fff !important;
     box-shadow:
       0 0 0 1px rgba(160, 190, 220, 0.35),
@@ -935,7 +911,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px clamp(24px, 4vw, 56px) 0;
+  padding: 18px clamp(24px, 4vw, 48px) 0;
   pointer-events: none;
   > * {
     pointer-events: auto;
@@ -945,10 +921,10 @@ onUnmounted(() => {
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   strong {
     display: block;
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 800;
     line-height: 1.2;
     letter-spacing: 0.04em;
@@ -958,9 +934,9 @@ onUnmounted(() => {
 }
 
 .logo {
-  width: 42px;
-  height: 42px;
-  border-radius: 11px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.96);
   border: 1px solid rgba(103, 232, 249, 0.35);
   display: grid;
