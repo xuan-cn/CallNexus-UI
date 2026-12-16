@@ -524,8 +524,8 @@
                 <el-timeline v-if="followUps.length">
                   <el-timeline-item v-for="item in followUps" :key="String(item.id)" :timestamp="item.followUpTime" placement="top">
                     <el-card shadow="never">
-                      <div class="follow-up-content">{{ item.content }}</div>
-                      <div class="follow-up-user">跟进人：{{ item.followUpByName || item.followUpBy || '-' }}</div>
+                      <div class="follow-up-content">{{ formatFollowUpContent(item.content) }}</div>
+                      <div class="follow-up-user">跟进人：{{ formatFollowUpOperator(item.followUpByName || item.followUpBy) }}</div>
                     </el-card>
                   </el-timeline-item>
                 </el-timeline>
@@ -1409,6 +1409,14 @@ const chineseProcessEventTitle = (item?: { title?: string; content?: string; eve
   return processEventTypeLabel(item?.eventType);
 };
 const chineseProcessEventContent = (item?: { content?: string }) => formatProcessEventContent(item?.content);
+/** 客户跟进同样去掉通话 UUID / ESL 英文等技术字段 */
+const formatFollowUpContent = (content?: string) => formatProcessEventContent(content) || '-';
+const formatFollowUpOperator = (name?: string) => {
+  const raw = String(name || '').trim();
+  if (!raw) return '-';
+  if (raw === '自动外呼') return '自动回访';
+  return raw;
+};
 const chineseOperatorName = (name?: string) => {
   const raw = String(name || '').trim();
   if (!raw) return '-';

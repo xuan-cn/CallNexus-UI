@@ -161,8 +161,23 @@ export const formatProcessEventContent = (content?: string) => {
   }
 
   text = text
-    // 坐席侧不展示通话 UUID
+    // 坐席侧不展示通话 UUID（兼容「通话ID:」「通话 ID：」及末尾 UUID）
     .replace(/[，,；;]?\s*(?:业务)?通话\s*ID\s*[=：:]\s*[A-Za-z0-9_-]+/gi, '')
+    .replace(/[，,；;]?\s*(?:业务)?通话\s*编号\s*[=：:]\s*[A-Za-z0-9_-]+/gi, '')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '')
+    .replace(/自动外呼任务/g, '自动回访任务')
+    .replace(/跟进人：自动外呼/g, '跟进人：自动回访')
+    // 话务运维细节 → 业务可懂结论（兼容历史跟进，不暴露密码/节点配置）
+    .replace(
+      /话务服务(?:\s*ESL)?\s*(?:命令执行失败|认证失败)[^。；;]*/gi,
+      '话务服务暂时不可用，请稍后重试或联系管理员'
+    )
+    .replace(/连接话务服务(?:\s*ESL)?\s*失败/gi, '话务服务暂时不可用，请稍后重试或联系管理员')
+    .replace(/请检查话务节点密码配置/g, '请稍后重试或联系管理员')
+    .replace(/[，,；;]?\s*命令\s*[=：:]\s*auth\s*\*+/gi, '')
+    .replace(/[，,；;]?\s*响应\s*[=：:]\s*-?ERR\s+\w+/gi, '')
+    .replace(/\b-ERR\s+invalid\b/gi, '')
+    .replace(/\bESL\b/g, '')
     .replace(/回访方式\s*[=：:]\s*NONE\b/gi, '回访方式：暂不回访')
     .replace(/回访方式\s*[=：:]\s*AI\b/gi, '回访方式：智能体回访')
     .replace(/回访方式\s*[=：:]\s*MANUAL\b/gi, '回访方式：人工回访')
