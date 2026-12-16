@@ -953,12 +953,49 @@ watch(ticketId, () => {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-height: calc(100vh - 84px);
-  padding: 14px 16px 20px;
+  padding: 12px 14px 18px;
+  font-size: 12px;
+  color: var(--ink);
   background:
     radial-gradient(1200px 420px at 12% -10%, color-mix(in srgb, var(--brand) 8%, transparent), transparent 60%),
     linear-gradient(180deg, #f7f9fc 0%, #f3f5f8 100%);
+
+  /* 详情区整体略缩小一档 */
+  :deep(.section-title) {
+    font-size: 13px !important;
+  }
+
+  :deep(.detail-summary .el-descriptions__label),
+  :deep(.detail-summary .el-descriptions__cell.is-bordered-label) {
+    width: 88px !important;
+    min-width: 88px !important;
+    max-width: 88px !important;
+    padding: 7px 10px !important;
+    font-size: 12px !important;
+  }
+
+  :deep(.detail-summary .el-descriptions__content),
+  :deep(.detail-summary .el-descriptions__cell.is-bordered-content) {
+    padding: 7px 12px !important;
+    font-size: 12px !important;
+  }
+
+  :deep(.process-log-card),
+  :deep(.call-record-number),
+  :deep(.timeline-title),
+  :deep(.ticket-flow-block__meta strong) {
+    font-size: 13px !important;
+  }
+
+  :deep(.call-record-meta dt),
+  :deep(.call-record-meta dd),
+  :deep(.call-record-time),
+  :deep(.process-log-meta),
+  :deep(.section-meta) {
+    font-size: 11px !important;
+  }
 }
 
 .process-banner {
@@ -1010,21 +1047,21 @@ watch(ticketId, () => {
 
 .process-banner__no {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: 0.03em;
   font-variant-numeric: tabular-nums;
 }
 
 .status-pill {
   font-style: normal;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: 999px;
   background: #f4f4f5;
   color: #606266;
   border: 1px solid #e4e7ed;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 18px;
 
   &[data-tone='info'] {
     color: var(--brand-deep);
@@ -1069,7 +1106,7 @@ watch(ticketId, () => {
   margin: 0;
   flex: 0 1 auto;
   color: var(--ink);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.35;
 }
@@ -1085,15 +1122,15 @@ watch(ticketId, () => {
 .chip {
   display: inline-flex;
   align-items: center;
-  height: 22px;
-  padding: 0 8px;
+  height: 20px;
+  padding: 0 7px;
   border: 1px solid #e4e7ed;
   border-radius: 999px;
   background: #fafafa;
   color: #606266;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 18px;
 
   &[data-tone='warn'] {
     color: #b88230;
@@ -1236,7 +1273,7 @@ watch(ticketId, () => {
   flex: 0 1 auto;
   min-width: 0;
   color: #909399;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -1271,7 +1308,7 @@ watch(ticketId, () => {
 
 .flow-note {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
 
   &--warn {
     color: #b45309;

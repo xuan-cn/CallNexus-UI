@@ -3345,8 +3345,8 @@ defineExpose({
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 
   &.is-source {
-    border-color: color-mix(in srgb, var(--el-color-warning) 35%, #ebeef5);
-    background: color-mix(in srgb, var(--el-color-warning-light-9) 35%, #fff);
+    border-color: #ebeef5;
+    background: #fff;
   }
 }
 
