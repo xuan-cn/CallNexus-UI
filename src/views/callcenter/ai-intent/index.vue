@@ -61,7 +61,7 @@
         </button>
       </aside>
       <el-card class="intent-content" shadow="never">
-        <el-form :model="query" inline class="query-form" @submit.prevent="search">
+        <el-form :model="query" inline class="query-form" :class="{ 'is-search-collapsed': !queryExpanded }" @submit.prevent="search">
           <el-form-item label="关键词"
             ><el-input v-model="query.keyword" clearable placeholder="名称或说明" @keyup.enter="search"
           /></el-form-item>
@@ -79,7 +79,8 @@
           ></el-form-item>
           <el-form-item
             ><el-button type="primary" icon="Search" @click="search">查询</el-button
-            ><el-button icon="Refresh" @click="resetQuery">重置</el-button></el-form-item
+            ><el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" /></el-form-item
           >
         </el-form>
         <div class="list-toolbar">
@@ -384,6 +385,10 @@ import type {
   AiIntentVO,
   Id
 } from '@/api/callcenter/ai-knowledge/types';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const typeMeta: Record<AiIntentType, { label: string; tag: '' | 'success' | 'warning' | 'danger' | 'info' }> = {

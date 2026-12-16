@@ -1,13 +1,26 @@
 <template>
   <div class="login">
+    <div class="tech-grid" aria-hidden="true"></div>
+    <div class="scan-line" aria-hidden="true"></div>
     <div class="login-shell">
       <aside class="login-hero">
         <div class="visual-brand">
-          <p class="brand-mark">西宁供水 · 智能客服</p>
-          <h1 class="brand-title">{{ proxy.$t('login.heroTitle') }}</h1>
+          <p class="brand-mark">
+            <span class="mark-dot" aria-hidden="true"></span>
+            {{ proxy.$t('login.heroMark') }}
+          </p>
+          <h1 class="brand-title">
+            <span>{{ proxy.$t('login.heroTitleLine1') }}</span>
+            <span>{{ proxy.$t('login.heroTitleLine2') }}</span>
+          </h1>
           <p class="brand-sub">
             {{ proxy.$t('login.heroPart1') }} · {{ proxy.$t('login.heroPart2') }} · {{ proxy.$t('login.heroPart3') }}
           </p>
+          <ul class="tech-tags" aria-hidden="true">
+            <li>{{ proxy.$t('login.heroPart1') }}</li>
+            <li>{{ proxy.$t('login.heroPart2') }}</li>
+            <li>{{ proxy.$t('login.heroPart3') }}</li>
+          </ul>
         </div>
       </aside>
 
@@ -18,9 +31,14 @@
           <span class="panel-rim" aria-hidden="true"></span>
           <span class="panel-sheen" aria-hidden="true"></span>
           <i class="corner c-tl" aria-hidden="true"></i>
+          <i class="corner c-tr" aria-hidden="true"></i>
+          <i class="corner c-bl" aria-hidden="true"></i>
           <i class="corner c-br" aria-hidden="true"></i>
           <header class="card-head">
-            <h2 class="card-title">{{ proxy.$t('login.welcome') }}</h2>
+            <div class="card-head-row">
+              <h2 class="card-title">{{ proxy.$t('login.welcome') }}</h2>
+              <span class="hud-chip">SECURE</span>
+            </div>
             <p class="card-desc">{{ proxy.$t('login.formHint') }}</p>
             <div class="wave" aria-hidden="true"><i></i></div>
           </header>
@@ -106,7 +124,7 @@
             </el-form-item>
           </el-form>
 
-          <p class="login-footer">© {{ currentYear }} CallNexus</p>
+          <p class="login-footer">© {{ currentYear }} 智能客服</p>
         </div>
       </section>
     </div>
@@ -115,7 +133,7 @@
       <div class="brand">
         <span class="logo"><img :src="brandLogo" alt="" /></span>
         <div>
-          <strong>西宁供水（集团）</strong>
+          <strong>{{ proxy.$t('login.brandName') }}</strong>
           <span class="online"><i></i>{{ proxy.$t('login.onlineStatus') }}</span>
         </div>
       </div>
@@ -131,7 +149,7 @@ import { LoginData, TenantVO } from '@/api/types';
 import { to } from 'await-to-js';
 import { useI18n } from 'vue-i18n';
 import brandLogo from '@/assets/logo/logo-water.png';
-import loginBg from '@/assets/images/login-bg.jpg';
+import loginBg from '@/assets/images/login-candidates/water-cs-bg-06-grid.jpg';
 
 const loginBgCss = `url(${loginBg})`;
 
@@ -312,8 +330,8 @@ onUnmounted(() => {
 }
 
 .login {
-  --accent: #0ea5e9;
-  --accent-soft: #0284c7;
+  --accent: #22d3ee;
+  --accent-soft: #0ea5e9;
   --text: #1e3a5f;
   --muted: #5b7a99;
 
@@ -322,11 +340,10 @@ onUnmounted(() => {
   overflow: hidden;
   color: var(--text);
   font-family: 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
-  background-color: #062848;
+  background-color: #021528;
   background-image: v-bind(loginBgCss);
   background-repeat: no-repeat;
   background-size: cover;
-  /* 水滴偏左，右侧留给登录卡 */
   background-position: center center;
 }
 
@@ -337,8 +354,57 @@ onUnmounted(() => {
   z-index: 0;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(4, 18, 40, 0.22) 0%, rgba(4, 18, 40, 0.06) 34%, rgba(4, 18, 40, 0.16) 100%),
-    linear-gradient(90deg, rgba(4, 18, 40, 0.22) 0%, transparent 42%, rgba(6, 28, 58, 0.18) 72%, rgba(6, 28, 58, 0.28) 100%);
+    radial-gradient(ellipse 70% 55% at 72% 48%, rgba(2, 18, 40, 0.12) 0%, rgba(2, 12, 28, 0.55) 100%),
+    linear-gradient(180deg, rgba(2, 12, 28, 0.45) 0%, rgba(2, 12, 28, 0.12) 36%, rgba(2, 12, 28, 0.38) 100%),
+    linear-gradient(90deg, rgba(2, 16, 36, 0.35) 0%, transparent 40%, rgba(2, 20, 44, 0.28) 70%, rgba(2, 18, 40, 0.52) 100%);
+}
+
+.tech-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.18;
+  background-image:
+    linear-gradient(rgba(103, 232, 249, 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(103, 232, 249, 0.12) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 20%, transparent 75%);
+}
+
+.scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18%;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(103, 232, 249, 0.045) 45%,
+    rgba(56, 189, 248, 0.08) 50%,
+    rgba(103, 232, 249, 0.045) 55%,
+    transparent 100%
+  );
+  animation: scan-sweep 7.5s ease-in-out infinite;
+}
+
+@keyframes scan-sweep {
+  0% {
+    top: -18%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
 }
 
 .login-shell {
@@ -363,11 +429,14 @@ onUnmounted(() => {
 }
 
 .visual-brand {
-  max-width: 420px;
+  max-width: 460px;
   margin-left: 0;
 }
 
 .brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 0 10px;
   font-size: 13px;
   font-weight: 600;
@@ -377,15 +446,34 @@ onUnmounted(() => {
   animation: rise-in 0.65s ease both;
 }
 
+.mark-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #67e8f9;
+  box-shadow: 0 0 0 3px rgba(103, 232, 249, 0.22), 0 0 12px rgba(34, 211, 238, 0.85);
+  animation: pulse 1.8s ease-out infinite;
+}
+
 .brand-title {
-  margin: 0 0 10px;
-  font-size: clamp(32px, 3.6vw, 46px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: clamp(30px, 3.4vw, 42px);
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.18em;
   line-height: 1.2;
   color: #fff;
-  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  text-shadow:
+    0 0 24px rgba(56, 189, 248, 0.28),
+    0 4px 20px rgba(0, 0, 0, 0.55);
   animation: rise-in 0.7s 0.08s ease both;
+
+  span {
+    display: block;
+    white-space: nowrap;
+  }
 }
 
 .brand-sub {
@@ -395,6 +483,28 @@ onUnmounted(() => {
   color: rgba(210, 235, 255, 0.92);
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
   animation: rise-in 0.7s 0.16s ease both;
+}
+
+.tech-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  animation: rise-in 0.7s 0.24s ease both;
+
+  li {
+    padding: 5px 10px;
+    border: 1px solid rgba(103, 232, 249, 0.28);
+    border-radius: 6px;
+    background: rgba(8, 30, 56, 0.45);
+    color: #b8e8ff;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    backdrop-filter: blur(8px);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  }
 }
 
 .login-side {
@@ -438,15 +548,15 @@ onUnmounted(() => {
   width: 100%;
   max-width: 400px;
   padding: 36px 32px 28px;
-  /* 不对称圆角，区别常规卡片 */
-  border-radius: 28px 12px 28px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  background: rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  border: 1px solid rgba(103, 232, 249, 0.28);
+  background: linear-gradient(160deg, rgba(10, 32, 58, 0.72) 0%, rgba(6, 22, 44, 0.78) 100%);
   box-shadow:
-    0 28px 60px rgba(8, 30, 60, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    0 24px 56px rgba(0, 10, 28, 0.45),
+    0 0 0 1px rgba(56, 189, 248, 0.08),
+    inset 0 1px 0 rgba(186, 230, 253, 0.18);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
   overflow: hidden;
 }
 
@@ -517,6 +627,42 @@ onUnmounted(() => {
   height: 18px;
   background: linear-gradient(180deg, #67e8f9, transparent);
 }
+.c-tr {
+  top: 14px;
+  right: 14px;
+}
+.c-tr::before {
+  top: 0;
+  right: 0;
+  width: 18px;
+  height: 2px;
+  background: linear-gradient(270deg, #67e8f9, transparent);
+}
+.c-tr::after {
+  top: 0;
+  right: 0;
+  width: 2px;
+  height: 18px;
+  background: linear-gradient(180deg, #67e8f9, transparent);
+}
+.c-bl {
+  left: 14px;
+  bottom: 14px;
+}
+.c-bl::before {
+  left: 0;
+  bottom: 0;
+  width: 18px;
+  height: 2px;
+  background: linear-gradient(90deg, #38bdf8, transparent);
+}
+.c-bl::after {
+  left: 0;
+  bottom: 0;
+  width: 2px;
+  height: 18px;
+  background: linear-gradient(0deg, #38bdf8, transparent);
+}
 .c-br {
   right: 14px;
   bottom: 14px;
@@ -539,6 +685,26 @@ onUnmounted(() => {
 .card-head {
   position: relative;
   margin-bottom: 22px;
+}
+
+.card-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hud-chip {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid rgba(103, 232, 249, 0.4);
+  border-radius: 4px;
+  color: #67e8f9;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  background: rgba(14, 165, 233, 0.12);
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.18);
 }
 
 .wave {
@@ -782,9 +948,10 @@ onUnmounted(() => {
   gap: 12px;
   strong {
     display: block;
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 800;
     line-height: 1.2;
+    letter-spacing: 0.04em;
     color: #fff;
     text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
   }
@@ -794,10 +961,13 @@ onUnmounted(() => {
   width: 42px;
   height: 42px;
   border-radius: 11px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(103, 232, 249, 0.35);
   display: grid;
   place-items: center;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22);
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.28),
+    0 0 16px rgba(34, 211, 238, 0.18);
   overflow: hidden;
   img {
     width: 32px;
@@ -854,10 +1024,12 @@ onUnmounted(() => {
   .panel-card {
     max-width: 420px;
     margin: 0 auto;
-    background: rgba(255, 255, 255, 0.14);
+  }
+  .tech-tags {
+    display: none;
   }
   .login {
-    background-position: 30% center;
+    background-position: center center;
   }
   .top-bar {
     padding: 16px 18px 0;

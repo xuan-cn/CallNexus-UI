@@ -1,7 +1,7 @@
 <template>
   <div class="app-container area-code-page">
     <el-card class="mb-2" shadow="never">
-      <el-form ref="queryFormRef" :model="queryParams" :inline="true">
+      <el-form ref="queryFormRef" :model="queryParams" :inline="true" :class="{ 'is-search-collapsed': !queryExpanded }">
         <el-form-item label="国家码" prop="countryCode">
           <el-input v-model="queryParams.countryCode" clearable placeholder="默认 86" style="width: 120px" @keyup.enter="handleQuery" />
         </el-form-item>
@@ -23,6 +23,7 @@
         <el-form-item>
           <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
           <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" />
         </el-form-item>
       </el-form>
     </el-card>
@@ -138,6 +139,10 @@
 <script setup name="AreaCode" lang="ts">
 import { createAreaCode, deleteAreaCode, getAreaCode, listAreaCodes, testPhoneNumberNormalize, updateAreaCode } from '@/api/callcenter/area-code';
 import type { AreaCodeForm, AreaCodeQuery, AreaCodeVO, PhoneNumberNormalizeForm, PhoneNumberNormalizeResult } from '@/api/callcenter/area-code/types';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 

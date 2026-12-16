@@ -148,7 +148,7 @@ const { sys_yes_no } = toRefs<any>(proxy?.useDict('sys_yes_no'));
 
 const configList = ref<ConfigVO[]>([]);
 const loading = ref(true);
-const showSearch = ref(true);
+const showSearch = ref(false);
 const ids = ref<Array<number | string>>([]);
 const single = ref(true);
 const multiple = ref(true);

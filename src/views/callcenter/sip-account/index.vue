@@ -192,7 +192,7 @@ import type { DispatchRegistrationStatus } from '@/api/callcenter/dispatch-monit
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const loading = ref(false);
-const showSearch = ref(true);
+const showSearch = ref(false);
 const total = ref(0);
 const accountList = ref<SipAccountVO[]>([]);
 const nodeOptions = ref<FreeSwitchNodeVO[]>([]);

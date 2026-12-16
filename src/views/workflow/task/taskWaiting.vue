@@ -102,7 +102,7 @@ const single = ref(true);
 // 非多个禁用
 const multiple = ref(true);
 // 显示搜索条件
-const showSearch = ref(true);
+const showSearch = ref(false);
 // 总条数
 const total = ref(0);
 // 模型定义表格数据

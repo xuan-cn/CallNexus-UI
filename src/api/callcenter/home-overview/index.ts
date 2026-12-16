@@ -1,20 +1,39 @@
 import request from '@/utils/request';
 import { AxiosPromise } from 'axios';
 
+export interface HomeTicketNodeCount {
+  /** 当前节点：未推送|待签收|…|办结|终止 */
+  node: string;
+  count: number;
+}
+
 export interface HomeBusinessOverview {
   customerTotal: number;
   customerPeriodNew: number;
   customerUnassigned: number;
   ticketTotal: number;
+  ticketSimple: number;
+  ticketFormal: number;
+  ticketGov: number;
   ticketOpen: number;
   ticketProcessing: number;
   ticketResolved: number;
   ticketClosed: number;
   ticketPeriodNew: number;
+  ticketVisitPending: number;
+  ticketFlowPending: number;
+  ticketResolvePending: number;
+  /** 正式工单按当前节点存量 */
+  ticketNodes?: HomeTicketNodeCount[];
   inboundCount: number;
   outboundCount: number;
   answeredCount: number;
   answerRate: number;
+  agentAnswerCount: number;
+  autoCallbackCount: number;
+  aiAnswerCount: number;
+  aiTicketCount: number;
+  aiTransferCount: number;
   outboundTaskTotal: number;
   outboundTaskCompleted: number;
   outboundCompletionRate: number;

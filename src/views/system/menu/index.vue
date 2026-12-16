@@ -317,7 +317,7 @@ const menuList = ref<MenuVO[]>([]);
 const menuChildrenListMap = ref({});
 const menuExpandMap = ref({});
 const loading = ref(true);
-const showSearch = ref(true);
+const showSearch = ref(false);
 const menuOptions = ref<MenuOptionsType[]>([]);
 
 const dialog = reactive<DialogOption>({

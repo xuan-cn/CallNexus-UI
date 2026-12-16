@@ -13,7 +13,7 @@
         </div>
       </template>
 
-      <el-form :model="query" inline class="query-form">
+      <el-form :model="query" inline class="query-form" :class="{ 'is-search-collapsed': !queryExpanded }">
         <el-form-item label="节点">
           <el-select v-model="query.nodeId" clearable filterable placeholder="全部节点" style="width: 220px">
             <el-option v-for="node in nodes" :key="node.id" :label="node.nodeName" :value="node.id" />
@@ -35,6 +35,7 @@
         <el-form-item>
           <el-button type="primary" icon="Search" @click="load">查询</el-button>
           <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" />
         </el-form-item>
       </el-form>
 
@@ -208,6 +209,10 @@ import { listFreeSwitchNodes } from '@/api/callcenter/freeswitch-node';
 import type { FreeSwitchNodeVO } from '@/api/callcenter/freeswitch-node/types';
 import { listPhoneNumbers } from '@/api/callcenter/phone-number';
 import type { PhoneNumberVO } from '@/api/callcenter/phone-number/types';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const loading = ref(false);

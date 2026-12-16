@@ -19,8 +19,9 @@
           简易自动回访 · {{ policy.simpleDefaultCallback ? '开' : '关' }}
         </el-tag>
         <el-tag size="small" effect="plain" type="info">
-          AI条件 {{ policy.conditions.length }} 条
+          分流条件 {{ policy.conditions.length }} 条
         </el-tag>
+        <el-button link type="primary" @click="goConditionsPage">去维护分流条件</el-button>
       </div>
 
       <div class="visit-layout">
@@ -127,84 +128,16 @@
               </div>
             </div>
 
-            <div class="panel panel--conditions" :class="{ 'is-empty': !policy.conditions.length }">
-              <div class="cond-hero">
-                <div class="cond-hero__main">
+            <div class="panel panel--conditions-link">
+              <div class="cond-link">
+                <div>
                   <h3>分流条件</h3>
-                  <p>对照「{{ judgeFieldsLabel }}」：全符合 → 智能体，否则人工</p>
+                  <p>
+                    对照「{{ judgeFieldsLabel }}」：全符合 → 智能体，否则人工。
+                    现有 {{ policy.conditions.length }} 条，全员可添加并显示添加人。
+                  </p>
                 </div>
-                <div class="cond-hero__meta">
-                  <div class="cond-count">
-                    <strong>{{ policy.conditions.length }}</strong>
-                    <span>条</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="cond-toolbar">
-                <el-input
-                  v-model="conditionKeyword"
-                  clearable
-                  class="cond-search"
-                  placeholder="搜索条件内容"
-                />
-                <div class="cond-actions">
-                  <el-dropdown v-if="availableSamples.length" trigger="click" @command="appendSample">
-                    <el-button plain>快捷添加</el-button>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                        <el-dropdown-item v-for="sample in availableSamples" :key="sample" :command="sample">
-                          {{ sample }}
-                        </el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
-                  <el-button plain @click="openBatchImport">批量导入</el-button>
-                  <el-button
-                    v-if="policy.conditions.length"
-                    plain
-                    type="danger"
-                    @click="clearEmptyConditions"
-                  >清除空行</el-button>
-                  <el-button type="primary" @click="addCondition">添加一条</el-button>
-                </div>
-              </div>
-
-              <div v-if="!policy.conditions.length" class="empty-rule empty-rule--hero">
-                <strong>暂无条件</strong>
-                <div class="empty-actions">
-                  <el-button type="primary" @click="addCondition">添加</el-button>
-                  <el-button @click="openBatchImport">批量导入</el-button>
-                </div>
-              </div>
-              <div v-else-if="!filteredConditionRows.length" class="empty-rule">无匹配</div>
-              <div v-else class="rule-list rule-list--tall">
-                <div
-                  v-for="row in filteredConditionRows"
-                  :key="row.item.id || row.index"
-                  class="rule-row"
-                >
-                  <em>{{ row.index + 1 }}</em>
-                  <el-input
-                    v-model="row.item.text"
-                    maxlength="120"
-                    show-word-limit
-                    placeholder="例如：非常紧急的先人工"
-                  />
-                  <div class="rule-ops">
-                    <el-button
-                      link
-                      :disabled="row.index === 0"
-                      @click="moveCondition(row.index, -1)"
-                    >上移</el-button>
-                    <el-button
-                      link
-                      :disabled="row.index >= policy.conditions.length - 1"
-                      @click="moveCondition(row.index, 1)"
-                    >下移</el-button>
-                    <el-button link type="danger" @click="removeCondition(row.index)">删除</el-button>
-                  </div>
-                </div>
+                <el-button type="primary" @click="goConditionsPage">维护分流条件</el-button>
               </div>
             </div>
           </div>
@@ -299,27 +232,16 @@
     </div>
 
     <TicketCallbackPolicyDialog ref="callbackPolicyDialog" @saved="loadTemplates" />
-
-    <el-dialog v-model="batchImportVisible" title="批量导入分流条件" width="520px" destroy-on-close>
-      <p class="batch-hint">每行一条，重复自动跳过。</p>
-      <el-input
-        v-model="batchImportText"
-        type="textarea"
-        :rows="12"
-        maxlength="8000"
-        show-word-limit
-        placeholder="例如：&#10;非常紧急的先人工&#10;12345的单子先人工&#10;媒体来电先人工"
-      />
-      <template #footer>
-        <el-button @click="batchImportVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitBatchImport">导入</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts" name="WaterBusinessConfig">
-import { getWaterVisitPolicy, saveWaterVisitPolicy, type WaterVisitPolicy } from '@/api/callcenter/water-visit-policy';
+import {
+  getWaterVisitPolicy,
+  saveWaterVisitPolicy,
+  type WaterVisitPolicy,
+  type WaterVisitPolicyInput
+} from '@/api/callcenter/water-visit-policy';
 import { getTicketCallbackPolicy, listFormTemplates } from '@/api/callcenter/form-template';
 import type { FormTemplate, TicketCallbackPolicy } from '@/api/callcenter/form-template/types';
 import { listAiAgents } from '@/api/callcenter/ai-knowledge';
@@ -341,9 +263,7 @@ const ticketTemplates = ref<FormTemplate[]>([]);
 const templateBindings = ref<TemplateBinding[]>([]);
 const aiAgents = ref<AiAgentVO[]>([]);
 const callbackPolicyDialog = ref<InstanceType<typeof TicketCallbackPolicyDialog>>();
-const conditionKeyword = ref('');
-const batchImportVisible = ref(false);
-const batchImportText = ref('');
+const router = useRouter();
 /** 模板回访策略：自动外呼修改 或 业务配置 任一即可 */
 const canEditCallbackPolicy = checkPermi(['callcenter:auto-outbound-task:update', 'callcenter:water:biz-config']);
 
@@ -443,15 +363,6 @@ const policy = reactive<WaterVisitPolicy>(defaultPolicy());
 const enabledTicketTemplates = computed(() => ticketTemplates.value.filter((item) => item.enabled !== false));
 const isIntakeTemplate = (template?: FormTemplate) =>
   template?.id != null && policy.intakeTemplateId != null && String(template.id) === String(policy.intakeTemplateId);
-const availableSamples = computed(() =>
-  sampleConditions.value.filter((sample) => !policy.conditions.some((item) => item.text === sample))
-);
-const filteredConditionRows = computed(() => {
-  const keyword = conditionKeyword.value.trim().toLowerCase();
-  return policy.conditions
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => !keyword || String(item.text || '').toLowerCase().includes(keyword));
-});
 const enabledAiAgents = computed(() => aiAgents.value.filter((agent) => agent.enabled !== false));
 const agentOptionLabel = (agent: AiAgentVO) => agent.agentName || agent.agentCode || String(agent.id);
 const judgeFieldsLabel = computed(() => {
@@ -460,6 +371,10 @@ const judgeFieldsLabel = computed(() => {
     .filter(Boolean);
   return labels.length ? labels.join('、') : '处理结果';
 });
+
+const goConditionsPage = () => {
+  router.push('/callcenter/water-visit-conditions');
+};
 
 const applyPolicy = (data?: WaterVisitPolicy) => {
   const next = data || defaultPolicy();
@@ -492,7 +407,10 @@ const applyPolicy = (data?: WaterVisitPolicy) => {
       : undefined;
   policy.conditions = (next.conditions || []).map((item, index) => ({
     id: item.id || `c${index + 1}`,
-    text: item.text || ''
+    text: item.text || '',
+    createdBy: item.createdBy,
+    createdByName: item.createdByName,
+    createdAt: item.createdAt
   }));
   policy.triggerStatus = normalizeTriggerStatus(next.triggerStatus, next.triggerStage);
   policy.triggerStage = policy.triggerStatus === '办结' ? 'RESOLVED' : 'REPORT';
@@ -559,71 +477,6 @@ const reloadAll = async () => {
   await Promise.all([reload(), loadTemplates()]);
 };
 
-const newConditionId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-
-const addCondition = () => {
-  policy.conditions.push({ id: newConditionId(), text: '' });
-  conditionKeyword.value = '';
-};
-
-const appendSample = (text: string) => {
-  if (policy.conditions.some((item) => item.text === text)) return;
-  policy.conditions.push({ id: newConditionId(), text });
-};
-
-const removeCondition = (index: number) => {
-  policy.conditions.splice(index, 1);
-};
-
-const moveCondition = (index: number, delta: number) => {
-  const target = index + delta;
-  if (target < 0 || target >= policy.conditions.length) return;
-  const list = policy.conditions;
-  const [row] = list.splice(index, 1);
-  list.splice(target, 0, row);
-};
-
-const clearEmptyConditions = () => {
-  const before = policy.conditions.length;
-  policy.conditions = policy.conditions.filter((item) => String(item.text || '').trim());
-  const removed = before - policy.conditions.length;
-  if (removed) ElMessage.success(`已清除 ${removed} 条空行`);
-  else ElMessage.info('没有空行');
-};
-
-const openBatchImport = () => {
-  batchImportText.value = '';
-  batchImportVisible.value = true;
-};
-
-const submitBatchImport = () => {
-  const lines = String(batchImportText.value || '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (!lines.length) {
-    ElMessage.warning('请先粘贴条件，每行一条');
-    return;
-  }
-  const existing = new Set(policy.conditions.map((item) => String(item.text || '').trim()).filter(Boolean));
-  let added = 0;
-  let skipped = 0;
-  for (const line of lines) {
-    const text = line.slice(0, 120);
-    if (existing.has(text)) {
-      skipped += 1;
-      continue;
-    }
-    existing.add(text);
-    policy.conditions.push({ id: newConditionId(), text });
-    added += 1;
-  }
-  batchImportVisible.value = false;
-  conditionKeyword.value = '';
-  if (added) ElMessage.success(`已导入 ${added} 条${skipped ? `，跳过重复 ${skipped} 条` : ''}`);
-  else ElMessage.info(skipped ? `全部 ${skipped} 条已存在，未新增` : '未导入');
-};
-
 const saveVisitTab = async () => {
   if (policy.aiEnabled && policy.aiAgentId == null) {
     ElMessage.warning('开启智能体回访时请选择判定用智能体');
@@ -636,12 +489,9 @@ const saveVisitTab = async () => {
   }
   saving.value = true;
   try {
-    const payload: WaterVisitPolicy = {
+    const payload: WaterVisitPolicyInput = {
       aiEnabled: policy.aiEnabled,
       aiAgentId: policy.aiAgentId,
-      conditions: policy.conditions
-        .map((item) => ({ id: item.id, text: (item.text || '').trim() }))
-        .filter((item) => item.text),
       triggerStatus: policy.triggerStatus || '上报',
       triggerStage: (policy.triggerStatus || '上报') === '办结' ? 'RESOLVED' : 'REPORT',
       judgeFields: normalizeJudgeFields(policy.judgeFields, policy.judgeField),
@@ -955,14 +805,31 @@ onMounted(() => {
   align-items: center;
 }
 
-.panel--conditions {
-  padding: 0;
-  overflow: hidden;
+.panel--conditions-link {
+  padding: 14px 16px;
   border-color: var(--el-color-primary-light-5);
-  box-shadow: 0 1px 0 rgba(64, 158, 255, 0.08);
+  background: linear-gradient(180deg, var(--el-color-primary-light-9) 0%, #fff 100%);
+}
 
-  &.is-empty {
-    border-style: dashed;
+.cond-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  h3 {
+    margin: 0 0 4px;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  p {
+    margin: 0;
+    max-width: 48em;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.55;
   }
 }
 

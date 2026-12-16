@@ -1,7 +1,7 @@
 <template>
   <div class="app-container inbound-did-page" :class="{ 'inbound-did-page--embedded': embedded }">
     <el-card v-if="!embedded" class="mb-2" shadow="never">
-      <el-form ref="queryFormRef" :model="queryParams" :inline="true" class="query-form">
+      <el-form ref="queryFormRef" :model="queryParams" :inline="true" class="query-form" :class="{ 'is-search-collapsed': !queryExpanded }">
         <el-form-item label="节点" prop="nodeId">
           <el-select v-model="queryParams.nodeId" clearable filterable placeholder="请选择节点" style="width: 190px" @change="handleQueryNodeChange">
             <el-option v-for="node in nodeOptions" :key="node.id" :label="node.nodeName" :value="node.id" />
@@ -37,6 +37,7 @@
         <el-form-item>
           <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
           <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" />
         </el-form-item>
       </el-form>
     </el-card>
@@ -334,6 +335,10 @@ import { listVoiceMailBoxes } from '@/api/callcenter/voicemail';
 import type { VoiceMailBoxVO } from '@/api/callcenter/voicemail/types';
 import { listPhoneNumbers } from '@/api/callcenter/phone-number';
 import type { PhoneNumberVO } from '@/api/callcenter/phone-number/types';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 interface Props {
   embedded?: boolean;

@@ -15,7 +15,7 @@
           <svg-icon icon-class="logo" v-if="false" />
           <span class="brand-mark">CN</span>
         </div>
-        <span class="brand-name">CallNexus</span>
+        <span class="brand-name">智能客服</span>
       </div>
 
       <div class="brand-hero">

@@ -3,7 +3,7 @@
     <el-card shadow="never">
       <el-tabs v-model="activeTab" @tab-change="handleTabChange">
         <el-tab-pane label="安全事件" name="events">
-          <el-form :model="eventQuery" inline class="compact-form">
+          <el-form :model="eventQuery" inline class="compact-form" :class="{ 'is-search-collapsed': !queryExpanded }">
             <el-form-item label="节点"><node-select v-model="eventQuery.nodeId" /></el-form-item>
             <el-form-item label="分机"><el-input v-model="eventQuery.extension" clearable placeholder="分机号" /></el-form-item>
             <el-form-item label="来源IP"><el-input v-model="eventQuery.sourceIp" clearable placeholder="IP地址" /></el-form-item>
@@ -25,7 +25,8 @@
             </el-form-item>
             <el-form-item
               ><el-button type="primary" icon="Search" @click="loadEvents">查询</el-button
-              ><el-button icon="Refresh" @click="resetEvents">重置</el-button></el-form-item
+              ><el-button icon="Refresh" @click="resetEvents">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" /></el-form-item
             >
           </el-form>
           <el-table v-loading="eventLoading" :data="eventRows">
@@ -237,6 +238,10 @@ import type {
   SipSecurityEventVO,
   SipSecurityPolicyVO
 } from '@/api/callcenter/sip-security/types';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 type TagType = 'primary' | 'success' | 'warning' | 'danger' | 'info';
 

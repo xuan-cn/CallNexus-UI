@@ -1,31 +1,28 @@
 <template>
   <div class="app-container customer-list-page">
-    <el-card class="customer-panel customer-panel--filter" shadow="never">
-      <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-        <el-form
-          v-show="showSearch"
-          ref="queryFormRef"
-          class="customer-filter"
-          :model="query"
-          :inline="true"
-          label-width="68px"
-          @submit.prevent
-        >
-          <el-form-item label="客户电话">
-            <el-input v-model="query.primaryPhone" clearable placeholder="手机号或电话" class="filter-input filter-input--phone" @keyup.enter="handleSearch" />
-          </el-form-item>
-          <el-form-item label="客户姓名">
-            <el-input v-model="query.customerName" clearable placeholder="客户姓名" class="filter-input" @keyup.enter="handleSearch" />
-          </el-form-item>
-          <el-form-item label="户号">
-            <el-input v-model="query.accountNo" clearable placeholder="供水户号" class="filter-input" @keyup.enter="handleSearch" />
-          </el-form-item>
-          <el-form-item class="filter-actions">
-            <el-button type="primary" icon="Search" @click="handleSearch">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-          </el-form-item>
-        </el-form>
-      </transition>
+    <el-card v-show="showSearch" class="customer-panel customer-panel--filter" shadow="never">
+      <el-form
+        ref="queryFormRef"
+        class="customer-filter"
+        :model="query"
+        :inline="true"
+        label-width="68px"
+        @submit.prevent
+      >
+        <el-form-item label="客户电话">
+          <el-input v-model="query.primaryPhone" clearable placeholder="手机号或电话" class="filter-input filter-input--phone" @keyup.enter="handleSearch" />
+        </el-form-item>
+        <el-form-item label="客户姓名">
+          <el-input v-model="query.customerName" clearable placeholder="客户姓名" class="filter-input" @keyup.enter="handleSearch" />
+        </el-form-item>
+        <el-form-item label="户号">
+          <el-input v-model="query.accountNo" clearable placeholder="供水户号" class="filter-input" @keyup.enter="handleSearch" />
+        </el-form-item>
+        <el-form-item class="filter-actions">
+          <el-button type="primary" icon="Search" @click="handleSearch">搜索</el-button>
+          <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        </el-form-item>
+      </el-form>
     </el-card>
 
     <el-card class="customer-panel customer-panel--list" shadow="never">
@@ -541,7 +538,7 @@ import { ElMessageBox, type UploadFile, type UploadUserFile } from 'element-plus
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const agentDialBus = useAgentDialBus();
 const loading = ref(false);
-const showSearch = ref(true);
+const showSearch = ref(false);
 const queryFormRef = ref<ElFormInstance>();
 const rows = ref<CustomerVO[]>([]);
 const total = ref(0);

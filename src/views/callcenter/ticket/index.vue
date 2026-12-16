@@ -1,46 +1,18 @@
 <template>
   <div class="app-container ticket-page" :class="{ 'is-drafts': !showTicketList }">
-    <el-card class="ticket-panel ticket-panel--filter" shadow="never">
+    <el-card v-if="showTicketList" class="ticket-panel ticket-panel--filter" shadow="never">
       <div class="filter-top">
-        <div class="kind-switch" role="tablist" aria-label="工单类型">
-          <button
-            v-for="item in kindTabs"
-            :key="item.name"
-            type="button"
-            role="tab"
-            class="kind-switch__item"
-            :class="{ 'is-active': activeTab === item.name }"
-            :aria-selected="activeTab === item.name"
-            :title="kindHints[item.name]"
-            @click="handleMainTabChange(item.name)"
-          >
-            {{ item.label }}
-          </button>
-          <template v-if="canViewAiDrafts">
-            <span class="kind-switch__divider" aria-hidden="true" />
-            <button
-              type="button"
-              role="tab"
-              class="kind-switch__item kind-switch__item--ai"
-              :class="{ 'is-active': activeTab === 'aiDrafts' }"
-              :aria-selected="activeTab === 'aiDrafts'"
-              :title="kindHints.aiDrafts"
-              @click="handleMainTabChange('aiDrafts')"
-            >
-              智能体草稿
-            </button>
-          </template>
+        <div class="filter-title">
+          <strong>{{ currentKindLabel }}</strong>
+          <span>{{ kindHint }}</span>
         </div>
-        <el-tooltip v-if="showTicketList" :content="kindHint" placement="bottom-end">
-          <button type="button" class="filter-hint-btn" aria-label="说明">说明</button>
-        </el-tooltip>
       </div>
 
       <el-form
-        v-if="showTicketList"
         :model="query"
         label-width="72px"
         class="ticket-query-form"
+        :class="{ 'is-collapsed': !queryExpanded }"
       >
         <el-form-item label="工单编号">
           <el-input v-model="query.ticketNo" clearable @keyup.enter="load" />
@@ -59,37 +31,56 @@
             <el-option v-for="level in urgencyLevels" :key="String(level.id)" :label="level.levelName" :value="level.levelCode" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="showDispatchNode" label="当前节点">
-          <el-select v-model="query.dispatchStatus" clearable placeholder="全部">
-            <el-option label="可办结/回访（已上报）" value="READY_CLOSE_VISIT" />
-            <el-option label="未推送" value="未推送" />
-            <el-option v-for="step in WATER_DISPATCH_STEPS" :key="step" :label="step" :value="step" />
-            <el-option label="终止" value="终止" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="创建时间">
-          <el-date-picker
-            v-model="createTimeRange"
-            type="daterange"
-            unlink-panels
-            clearable
-            range-separator="-"
-            start-placeholder="开始"
-            end-placeholder="结束"
-            value-format="YYYY-MM-DD"
-            class="query-date-range"
-          />
-        </el-form-item>
-        <!-- 仅多模板时露出；单模板（如西宁供水）后台静默用，避免座席再选一次 -->
-        <el-form-item v-if="showTemplateFilter" label="字段模板">
-          <el-select v-model="query.templateId" clearable filterable placeholder="可选" @change="handleTemplateChange">
-            <el-option v-for="template in ticketTemplates" :key="template.id" :label="template.templateName" :value="template.id" />
-          </el-select>
-        </el-form-item>
-        <DynamicQueryFields v-model="dynamicQueryValues" :fields="querySchemaFields" @search="handleSearch" />
+        <template v-if="queryExpanded">
+          <el-form-item v-if="showDispatchNode" label="当前节点">
+            <el-select v-model="query.dispatchStatus" clearable placeholder="全部">
+              <el-option label="可办结/回访（已上报）" value="READY_CLOSE_VISIT" />
+              <el-option label="未推送" value="未推送" />
+              <el-option v-for="step in WATER_DISPATCH_STEPS" :key="step" :label="step" :value="step" />
+              <el-option label="终止" value="终止" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="回访方式">
+            <el-select v-model="query.visitMode" clearable placeholder="全部">
+              <el-option label="人工回访" value="MANUAL" />
+              <el-option label="智能体回访" value="AI" />
+              <el-option label="暂不回访" value="NONE" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="回访状态">
+            <el-select v-model="query.visitStatus" clearable placeholder="全部">
+              <el-option label="待回访" value="PENDING" />
+              <el-option label="回访中" value="IN_PROGRESS" />
+              <el-option label="已回访" value="DONE" />
+              <el-option label="回访未完成" value="INCOMPLETE" />
+              <el-option label="回访失败" value="FAILED" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="创建时间">
+            <el-date-picker
+              v-model="createTimeRange"
+              type="daterange"
+              unlink-panels
+              clearable
+              range-separator="-"
+              start-placeholder="开始"
+              end-placeholder="结束"
+              value-format="YYYY-MM-DD"
+              class="query-date-range"
+            />
+          </el-form-item>
+          <!-- 仅多模板时露出；单模板（如西宁供水）后台静默用，避免座席再选一次 -->
+          <el-form-item v-if="showTemplateFilter" label="字段模板">
+            <el-select v-model="query.templateId" clearable filterable placeholder="可选" @change="handleTemplateChange">
+              <el-option v-for="template in ticketTemplates" :key="template.id" :label="template.templateName" :value="template.id" />
+            </el-select>
+          </el-form-item>
+          <DynamicQueryFields v-model="dynamicQueryValues" :fields="querySchemaFields" @search="handleSearch" />
+        </template>
         <el-form-item class="query-actions">
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="resetQuery">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" />
         </el-form-item>
       </el-form>
       <div v-if="drillFilterTags.length" class="drill-filter-bar">
@@ -211,16 +202,20 @@
           <template #default="{ row }">{{ formatDynamicFieldValue(row.formData?.[field.fieldCode], field) }}</template>
         </el-table-column>
         <el-table-column label="创建时间" prop="createTime" min-width="160" />
-        <el-table-column label="操作" fixed="right" min-width="120" width="140" class-name="ticket-operation-column">
+        <el-table-column label="操作" fixed="right" min-width="150" width="180" class-name="ticket-operation-column">
           <template #default="{ row }">
-            <el-button link type="primary" @click="showDetail(row)">处理</el-button>
+            <el-button link type="primary" @click="showDetail(row)">
+              {{ isTicketFinished(row) ? '查看' : '处理' }}
+            </el-button>
+            <el-button v-if="showVisitAction(row)" link type="warning" @click="openVisitAction(row)">
+              {{ visitActionLabel(row) }}
+            </el-button>
             <el-button
               v-if="isFormalTicket(row) && !row.assignDeptName && row.ticketStatus === 'OPEN'"
               link
               type="primary"
               @click="routingDrawer?.openTicket(row.id)"
             >改部门</el-button>
-            <el-button v-if="row.ticketStatus === 'RESOLVED'" link type="success" @click="close(row)">关闭</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -232,13 +227,13 @@
     <TicketUrgencyManager v-model="urgencyManagerVisible" @changed="handleUrgencyConfigChanged" />
     </template>
     <AiTicketDraftReview v-else-if="activeTab === 'aiDrafts' && canViewAiDrafts" @open-ticket="openCreatedTicket" />
+    <el-empty v-else-if="activeTab === 'aiDrafts'" description="暂无智能体草稿权限" />
     <TicketRoutingDrawer ref="routingDrawer" :templates="ticketTemplates" @department-changed="load" />
   </div>
 </template>
 
 <script setup name="TicketManagement" lang="ts">
 import {
-  closeTicket,
   exportTickets,
   listTicketUrgencyLevels,
   searchTickets,
@@ -251,17 +246,27 @@ import { getFormQuerySchema, listFormTemplates } from '@/api/callcenter/form-tem
 import type { FormQueryField, FormTemplate } from '@/api/callcenter/form-template/types';
 import DynamicQueryFields from '@/components/callcenter/DynamicQueryFields.vue';
 import { buildDynamicFilters, formatDynamicFieldValue } from '@/utils/callcenter/dynamic-form-query';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
 import AiTicketDraftReview from './AiTicketDraftReview.vue';
 import FileSaver from 'file-saver';
 import TicketUrgencyManager from './TicketUrgencyManager.vue';
 import TicketRoutingDrawer from './TicketRoutingDrawer.vue';
 import { checkPermi } from '@/utils/permission';
 import { WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
-import { ticketKindLabel, visitModeLabel, visitStatusLabel, visitStatusTagType } from '@/utils/callcenter/ticketLabels';
+import {
+  ticketKindLabel,
+  visitModeLabel,
+  visitNeedsFollowUp,
+  visitStatusLabel,
+  visitStatusTagType
+} from '@/utils/callcenter/ticketLabels';
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 const route = useRoute();
 const router = useRouter();
+/** 默认收起次要筛选项，下钻/高级条件时自动展开 */
 const loading = ref(false);
 const rows = ref<TicketVO[]>([]);
 const total = ref(0);
@@ -296,27 +301,64 @@ const listVisibleTicketFields = computed(() =>
     .filter((field) => field.enabled !== false && field.listVisible)
     .sort((first, second) => (first.sortOrder || 0) - (second.sortOrder || 0))
 );
-/** formal | simple | ALL | aiDrafts（信息反馈已并入简易） */
-const activeTab = ref('formal');
+/** formal | simple | ALL | gov | aiDrafts（由独立菜单路由决定） */
+type TicketViewMode = 'formal' | 'simple' | 'ALL' | 'gov' | 'aiDrafts';
+const resolveViewMode = (): TicketViewMode => {
+  const path = String(route.path || '').toLowerCase();
+  if (path.includes('ticket-ai-draft') || path.includes('ai-draft')) return 'aiDrafts';
+  if (path.includes('ticket-gov') || path.includes('ticket-government')) return 'gov';
+  const callSource = String(route.query.callSource || '').trim().toUpperCase();
+  if (callSource === 'GOV' || callSource === 'GOVERNMENT') return 'gov';
+  const kind = String(route.query.ticketKind || '').trim();
+  if (kind === 'aiDrafts' || kind === 'simple' || kind === 'ALL' || kind === 'formal' || kind === 'gov') {
+    return kind as TicketViewMode;
+  }
+  if (path.includes('ticket-simple') || path.endsWith('/simple')) return 'simple';
+  if (path.includes('ticket-all') || path.endsWith('/all')) return 'ALL';
+  return 'formal';
+};
+const activeTab = ref<TicketViewMode>(resolveViewMode());
 const showTicketList = computed(() => activeTab.value !== 'aiDrafts');
 const canViewAiDrafts = checkPermi(['callcenter:ai-ticket-draft:list']);
-const kindTabs = [
-  { name: 'formal', label: '正式工单' },
-  { name: 'simple', label: '简易工单' },
-  { name: 'ALL', label: '全部工单' }
-] as const;
-const currentKindLabel = computed(() => {
-  if (activeTab.value === 'aiDrafts') return '智能体草稿审核';
-  return kindTabs.find((item) => item.name === activeTab.value)?.label || '工单列表';
-});
-const kindHints: Record<string, string> = {
+const kindLabels: Record<TicketViewMode, string> = {
+  formal: '正式工单',
+  simple: '简易工单',
+  ALL: '全部工单',
+  gov: '政府工单',
+  aiDrafts: '智能体草稿'
+};
+const currentKindLabel = computed(() => kindLabels[activeTab.value] || '工单列表');
+const kindHints: Record<TicketViewMode, string> = {
   formal: '正式工单处理与查询；建单请在来电弹屏完成',
   simple: '简易办结（含原信息反馈）查询；建单请在来电弹屏完成',
   ALL: '全部工单合并查看；建单请在来电弹屏完成',
+  gov: '政府类来源工单（12345 / 市政府等）',
   aiDrafts: '审核智能体根据通话自动生成的工单草稿，通过后写入正式业务单'
 };
 const kindHint = computed(() => kindHints[activeTab.value] || '');
-const showDispatchNode = computed(() => activeTab.value === 'formal' || activeTab.value === 'ALL');
+const showDispatchNode = computed(
+  () => activeTab.value === 'formal' || activeTab.value === 'ALL' || activeTab.value === 'gov'
+);
+const applyViewMode = (mode: TicketViewMode, options?: { reload?: boolean }) => {
+  activeTab.value = mode;
+  if (mode === 'aiDrafts') return;
+  if (mode === 'gov') {
+    query.ticketKind = 'ALL';
+    query.callSource = 'GOV';
+  } else {
+    query.ticketKind = mode === 'ALL' ? 'ALL' : mode;
+    if (String(query.callSource || '').toUpperCase() === 'GOV') {
+      query.callSource = undefined;
+    }
+  }
+  if (mode !== 'formal' && mode !== 'ALL' && mode !== 'gov') {
+    query.dispatchStatus = undefined;
+  }
+  if (options?.reload) {
+    query.pageNum = 1;
+    void load();
+  }
+};
 const ticketKindTagType = (kind?: string): 'primary' | 'success' | 'warning' | 'info' => {
   if (kind === 'simple' || kind === 'feedback') return 'success';
   return 'primary';
@@ -326,6 +368,10 @@ const listCache = new Map<string, ListCacheItem>();
 const listCacheKey = () =>
   [
     query.ticketKind || 'ALL',
+    query.callSource || '',
+    query.visitMode || '',
+    query.visitStatus || '',
+    query.visitOnly || '',
     query.pageNum,
     query.pageSize,
     query.ticketNo || '',
@@ -348,23 +394,6 @@ const applyCache = (key: string) => {
   rows.value = cached.rows;
   total.value = cached.total;
   return true;
-};
-const handleMainTabChange = (name: string | number) => {
-  const tab = String(name);
-  if (activeTab.value === tab) return;
-  const enteringDrafts = tab === 'aiDrafts';
-  activeTab.value = tab;
-  if (enteringDrafts) return;
-  query.ticketKind = tab === 'ALL' ? 'ALL' : tab;
-  query.pageNum = 1;
-  if (tab !== 'formal' && tab !== 'ALL') {
-    query.dispatchStatus = undefined;
-  }
-  query.dynamicFilters = buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value);
-  const key = listCacheKey();
-  // 有缓存先秒切，后台静默刷新，避免表格空白/整表 loading
-  const hit = applyCache(key);
-  void load({ soft: hit });
 };
 const loadUrgencyLevels = async () => {
   const response = await listTicketUrgencyLevels();
@@ -438,7 +467,15 @@ const resetQuery = () => {
   query.bizTopic = undefined;
   query.district = undefined;
   query.assignDeptName = undefined;
-  query.ticketKind = activeTab.value === 'aiDrafts' || activeTab.value === 'ALL' ? 'ALL' : activeTab.value;
+  query.aiSource = undefined;
+  query.visitMode = undefined;
+  query.visitStatus = undefined;
+  query.visitOnly = undefined;
+  applyViewMode(resolveViewMode());
+  // 政府工单菜单：重置后仍保留政府来源筛选
+  if (activeTab.value !== 'gov') {
+    query.callSource = undefined;
+  }
   query.dynamicFilters = [];
   dynamicQueryValues.value = {};
   load();
@@ -450,20 +487,24 @@ const applyReportDrillQuery = () => {
     createTimeRange.value = [String(q.beginDate), String(q.endDate)];
     syncCreateTimeRange();
   }
-  if (q.ticketKind) {
-    const kind = String(q.ticketKind);
-    if (['formal', 'simple', 'ALL'].includes(kind)) {
-      activeTab.value = kind;
-      query.ticketKind = kind;
-    }
-  }
-  // 首页看板：待办 / 状态钻取默认看「全部工单」+ 对应状态
+  // 首页看板：待办 / 状态 / 节点 / 来源 / 智能体 / 回访钻取
   const fromDashboardTodo = q.todo === '1' || q.todo === 'true';
   const fromDashboardStatus = !!q.ticketStatus;
-  if ((fromDashboardTodo || fromDashboardStatus) && !q.ticketKind) {
-    activeTab.value = 'ALL';
-    query.ticketKind = 'ALL';
+  const fromDashboardNode = !!q.dispatchStatus;
+  const fromDashboardSource = !!q.callSource || q.aiSource === '1' || q.aiSource === 'true';
+  const fromDashboardVisit = !!q.visitMode || !!q.visitStatus || q.visitOnly === '1' || q.visitOnly === 'true';
+  let mode = resolveViewMode();
+  if (fromDashboardNode) {
+    mode = 'formal';
+    query.dispatchStatus = String(q.dispatchStatus);
+  } else if (
+    (fromDashboardTodo || fromDashboardStatus || fromDashboardSource || fromDashboardVisit) &&
+    !q.ticketKind &&
+    mode !== 'gov'
+  ) {
+    mode = 'ALL';
   }
+  applyViewMode(mode);
   if (fromDashboardTodo) {
     query.ticketStatus = 'OPEN';
   } else if (fromDashboardStatus) {
@@ -472,14 +513,32 @@ const applyReportDrillQuery = () => {
       query.ticketStatus = status as TicketQuery['ticketStatus'];
     }
   }
+  if (q.callSource) query.callSource = String(q.callSource);
+  if (q.aiSource === '1' || q.aiSource === 'true') query.aiSource = true;
+  if (q.visitMode) query.visitMode = String(q.visitMode);
+  if (q.visitStatus) query.visitStatus = String(q.visitStatus);
+  if (q.visitOnly === '1' || q.visitOnly === 'true') query.visitOnly = true;
   if (q.bizCategory) query.bizCategory = String(q.bizCategory);
   if (q.bizTopic) query.bizTopic = String(q.bizTopic);
   if (q.district) query.district = String(q.district);
   if (q.assignDeptName) query.assignDeptName = String(q.assignDeptName);
+  // 下钻带了次要条件时自动展开，避免条件被收起看不见
+  if (
+    fromDashboardNode
+    || fromDashboardVisit
+    || q.beginDate
+    || q.bizCategory
+    || q.bizTopic
+    || q.district
+    || q.assignDeptName
+  ) {
+    queryExpanded.value = true;
+  }
 };
 
 const drillFilterTags = computed(() => {
   const tags: Array<{ key: string; label: string }> = [];
+  if (query.visitOnly) tags.push({ key: 'visitOnly', label: '仅回访工单' });
   if (query.bizCategory) tags.push({ key: 'bizCategory', label: `类别：${query.bizCategory}` });
   if (query.bizTopic) tags.push({ key: 'bizTopic', label: `主题：${query.bizTopic}` });
   if (query.district) tags.push({ key: 'district', label: `片区：${query.district}` });
@@ -488,6 +547,7 @@ const drillFilterTags = computed(() => {
 });
 
 const clearDrillFilter = (key: string) => {
+  if (key === 'visitOnly') query.visitOnly = undefined;
   if (key === 'bizCategory') query.bizCategory = undefined;
   if (key === 'bizTopic') query.bizTopic = undefined;
   if (key === 'district') query.district = undefined;
@@ -497,6 +557,7 @@ const clearDrillFilter = (key: string) => {
 };
 
 const clearAllDrillFilters = () => {
+  query.visitOnly = undefined;
   query.bizCategory = undefined;
   query.bizTopic = undefined;
   query.district = undefined;
@@ -528,10 +589,46 @@ const handleUrgencyConfigChanged = async () => {
   listCache.clear();
   await Promise.all([loadUrgencyLevels(), load()]);
 };
-const openProcessPage = (id: string | number) => {
-  router.push(`/callcenter/ticket/process/${id}`);
+const openProcessPage = (id: string | number, query?: Record<string, string>) => {
+  router.push(query ? { path: `/callcenter/ticket/process/${id}`, query } : `/callcenter/ticket/process/${id}`);
 };
 const showDetail = (row: TicketVO) => openProcessPage(row.id);
+const isTicketFinished = (row: TicketVO) => {
+  const status = String(row.ticketStatus || '').toUpperCase();
+  return status === 'RESOLVED' || status === 'CLOSED';
+};
+/** 未办结：待回访/进行中/失败可点；已办结：仅失败/未完成保留「继续回访」 */
+const showVisitAction = (row: TicketVO) => {
+  const mode = String(row.visitMode || '').toUpperCase();
+  if (mode !== 'MANUAL' && mode !== 'AI') return false;
+  const status = String(row.visitStatus || '').toUpperCase();
+  if (isTicketFinished(row)) return visitNeedsFollowUp(status);
+  return status === 'PENDING' || status === 'IN_PROGRESS' || visitNeedsFollowUp(status) || status === 'DONE';
+};
+const visitActionLabel = (row: TicketVO) => {
+  const status = String(row.visitStatus || '').toUpperCase();
+  if (visitNeedsFollowUp(status)) return '继续回访';
+  if (status === 'DONE') return '查看回访';
+  if (status === 'IN_PROGRESS') return '继续回访';
+  return '去回访';
+};
+const visitActionQuery = (row: TicketVO) => {
+  const status = String(row.visitStatus || '').toUpperCase();
+  const mode = String(row.visitMode || '').toUpperCase();
+  if (status === 'DONE') return 'view';
+  if (visitNeedsFollowUp(status) || status === 'IN_PROGRESS') {
+    return mode === 'MANUAL' ? 'register' : 'continue';
+  }
+  if (mode === 'MANUAL') return 'register';
+  return 'open';
+};
+const openVisitAction = (row: TicketVO) => {
+  openProcessPage(row.id, {
+    from: 'ticket',
+    fromPath: route.fullPath,
+    visitAction: visitActionQuery(row)
+  });
+};
 const ticketStatusLabel = (status?: string) =>
   ({ OPEN: '待处理', PROCESSING: '处理中', RESOLVED: '已办结', CLOSED: '已关闭' } as Record<string, string>)[status || ''] || status || '-';
 const ticketStatusTagType = (status?: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' => {
@@ -569,13 +666,6 @@ const nodeTitleOf = (row: TicketVO) => {
   const index = WATER_DISPATCH_STEPS.indexOf(status as (typeof WATER_DISPATCH_STEPS)[number]);
   return index < 0 ? status : `第 ${index + 1} 步 / 共 ${WATER_DISPATCH_STEPS.length} 步`;
 };
-const close = async (ticket: TicketVO) => {
-  await ElMessageBox.confirm(`确认关闭工单 ${ticket.ticketNo} 吗？`, '关闭工单', { type: 'warning' });
-  await closeTicket(ticket.id);
-  ElMessage.success('工单已关闭');
-  listCache.clear();
-  await load();
-};
 const openCreatedTicket = (id: string | number) => {
   openProcessPage(id);
 };
@@ -607,12 +697,34 @@ watch(
   }
 );
 watch(
+  () => [route.path, route.query.ticketKind, route.query.callSource],
+  () => {
+    const mode = resolveViewMode();
+    const expectedKind = mode === 'gov' || mode === 'ALL' ? 'ALL' : mode;
+    const expectedSource = mode === 'gov' ? 'GOV' : undefined;
+    if (
+      mode === activeTab.value &&
+      mode !== 'aiDrafts' &&
+      query.ticketKind === expectedKind &&
+      (expectedSource ? query.callSource === expectedSource : true)
+    ) {
+      return;
+    }
+    applyViewMode(mode, { reload: mode !== 'aiDrafts' });
+  }
+);
+watch(
   () => [
     route.query.beginDate,
     route.query.endDate,
-    route.query.ticketKind,
     route.query.ticketStatus,
+    route.query.dispatchStatus,
     route.query.todo,
+    route.query.callSource,
+    route.query.aiSource,
+    route.query.visitMode,
+    route.query.visitStatus,
+    route.query.visitOnly,
     route.query.bizCategory,
     route.query.bizTopic,
     route.query.district,
@@ -623,13 +735,19 @@ watch(
       !route.query.fromReport
       && !route.query.beginDate
       && !route.query.ticketStatus
+      && !route.query.dispatchStatus
       && !route.query.todo
+      && !route.query.callSource
+      && !route.query.aiSource
+      && !route.query.visitMode
+      && !route.query.visitStatus
+      && !route.query.visitOnly
     ) {
       return;
     }
     applyReportDrillQuery();
     query.pageNum = 1;
-    void load();
+    if (activeTab.value !== 'aiDrafts') void load();
   }
 );
 </script>
@@ -652,67 +770,6 @@ watch(
   padding: 10px 14px 12px;
   overflow: hidden;
   background: #ffffff;
-}
-
-.kind-switch {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  padding: 2px;
-  border: 1px solid var(--ticket-line);
-  border-radius: 6px;
-  background: var(--ticket-soft);
-}
-
-.kind-switch__item {
-  position: relative;
-  height: 28px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: #606266;
-  font-size: 13px;
-  line-height: 28px;
-  cursor: pointer;
-  transition: color 0.15s ease, background-color 0.15s ease;
-}
-
-.kind-switch__item:hover {
-  color: var(--el-color-primary);
-}
-
-.kind-switch__item.is-active {
-  color: var(--el-color-primary);
-  font-weight: 600;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-
-.kind-switch__item.is-active::after {
-  display: none;
-}
-
-.kind-switch__item--ai:hover {
-  color: #67c23a;
-}
-
-.kind-switch__item--ai.is-active {
-  color: #67c23a;
-  background: #fff;
-}
-
-.kind-switch__item--ai.is-active::after {
-  display: none;
-}
-
-.kind-switch__divider {
-  width: 1px;
-  height: 14px;
-  margin: 0 4px;
-  background: #dcdfe6;
 }
 
 .ticket-panel {
@@ -802,23 +859,23 @@ watch(
   border-bottom: 1px solid var(--ticket-line);
 }
 
-.filter-hint-btn {
-  flex: none;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--ticket-line);
-  border-radius: 4px;
-  background: #fff;
-  color: #909399;
-  font-size: 12px;
-  line-height: 24px;
-  cursor: pointer;
-}
+.filter-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  min-width: 0;
 
-.filter-hint-btn:hover {
-  color: var(--el-color-primary);
-  border-color: var(--el-color-primary-light-5);
-  background: var(--el-color-primary-light-9);
+  strong {
+    color: var(--ticket-ink);
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  span {
+    color: var(--ticket-muted);
+    font-size: 12px;
+  }
 }
 
 .drill-filter-bar {
@@ -1017,9 +1074,6 @@ watch(
 @media (max-width: 720px) {
   .ticket-page {
     padding: 6px;
-  }
-  .filter-hint-btn {
-    display: none;
   }
 }
 

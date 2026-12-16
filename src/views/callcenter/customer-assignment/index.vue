@@ -54,7 +54,7 @@
 
         <el-empty v-if="!selectedTask" description="请选择导入任务" :image-size="80" />
         <template v-else>
-          <el-form :model="query" :inline="true" label-width="68px">
+          <el-form :model="query" :inline="true" label-width="68px" :class="{ 'is-search-collapsed': !queryExpanded }">
             <el-form-item label="分配状态">
               <el-select v-model="query.assignmentState" placeholder="全部状态" style="width: 140px" @change="search">
                 <el-option v-for="option in stateOptions" :key="option.value" :label="option.label" :value="option.value" />
@@ -80,6 +80,7 @@
             <el-form-item>
               <el-button type="primary" icon="Search" @click="search">查询</el-button>
               <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" />
             </el-form-item>
           </el-form>
 
@@ -255,6 +256,10 @@ import {
   type CustomerImportTaskQuery,
   type CustomerImportTaskVO
 } from '@/api/callcenter/customer-import-task';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 const taskLoading = ref(false);
 const tasks = ref<CustomerImportTaskVO[]>([]);

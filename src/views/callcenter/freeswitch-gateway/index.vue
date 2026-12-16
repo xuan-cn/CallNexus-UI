@@ -1,7 +1,7 @@
 <template>
   <div class="app-container">
     <el-card class="mb-2" shadow="never">
-      <el-form ref="queryFormRef" :model="queryParams" :inline="true">
+      <el-form ref="queryFormRef" :model="queryParams" :inline="true" :class="{ 'is-search-collapsed': !queryExpanded }">
         <el-form-item label="节点" prop="nodeId">
           <el-select v-model="queryParams.nodeId" clearable filterable style="width: 180px">
             <el-option v-for="node in nodeOptions" :key="node.id" :label="node.nodeName" :value="node.id" />
@@ -25,6 +25,7 @@
         <el-form-item>
           <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
           <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" />
         </el-form-item>
       </el-form>
     </el-card>
@@ -352,6 +353,10 @@ import {
 } from '@/api/callcenter/freeswitch-gateway/types';
 import { listFreeSwitchNodes } from '@/api/callcenter/freeswitch-node';
 import { FreeSwitchNodeVO } from '@/api/callcenter/freeswitch-node/types';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const loading = ref(false);

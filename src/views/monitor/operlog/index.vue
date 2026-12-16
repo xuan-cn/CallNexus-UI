@@ -138,7 +138,7 @@ const { sys_oper_type, sys_common_status } = toRefs<any>(proxy?.useDict('sys_ope
 
 const operlogList = ref<OperLogVO[]>([]);
 const loading = ref(true);
-const showSearch = ref(true);
+const showSearch = ref(false);
 const ids = ref<Array<number | string>>([]);
 const multiple = ref(true);
 const total = ref(0);

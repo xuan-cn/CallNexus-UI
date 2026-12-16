@@ -9,6 +9,7 @@
       class="detail-container"
       :class="{
         'customer-layout': businessType === 'CUSTOMER',
+        'ticket-layout': businessType === 'TICKET',
         'assist-active': activeTab === 'assist' && businessCallId,
         'is-page': isPage
       }"
@@ -42,7 +43,7 @@
             type="primary"
             :loading="pushBusy"
             @click="pushToThirdParty"
-          >推送第三方</el-button>
+          >推送二级部门</el-button>
         </div>
         <ol v-else-if="isFormalTicket" class="flow-strip" aria-label="办理环节">
           <li
@@ -167,30 +168,12 @@
           <el-tag v-if="customerDetail.customerType" effect="plain" round>{{ customerDetail.customerType }}</el-tag>
           <RecentCallerTags :phone="customerDetail.primaryPhone" show-summary />
         </div>
-        <!-- 系统元数据 + 模板自定义字段同一张表，避免上下两截 -->
-        <el-descriptions v-if="detail" class="detail-summary detail-unified" :column="2" border>
-          <template v-if="businessType === 'CUSTOMER'">
-            <el-descriptions-item label="主号码">{{ customerDetail?.primaryPhone }}</el-descriptions-item>
-            <el-descriptions-item label="客户姓名">{{ customerDetail?.customerName || '未提供' }}</el-descriptions-item>
-          </template>
-          <template v-else>
-            <el-descriptions-item label="工单编号">{{ ticketDetail?.ticketNo }}</el-descriptions-item>
-            <el-descriptions-item label="工单状态">{{ ticketStatusLabel(ticketDetail?.ticketStatus) }}</el-descriptions-item>
-            <el-descriptions-item label="工单标题" :span="2">{{ ticketDetail?.title || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="工单类型">{{ ticketKindLabel(ticketDetail?.ticketKind) }}</el-descriptions-item>
-            <el-descriptions-item label="紧急程度">
-              <el-tag v-if="ticketDetail" effect="plain" size="small" :style="urgencyTagStyle(ticketDetail)">{{ ticketDetail.urgencyName || '普通' }}</el-tag>
-            </el-descriptions-item>
-            <el-descriptions-item label="转办部门">{{ ticketDetail?.assignDeptName || ticketDetail?.suggestedDeptName || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="来电号码">{{ ticketDetail?.callerNumber || '-' }}</el-descriptions-item>
-          </template>
+        <!-- 客户：元数据 + 自定义字段同一张表 -->
+        <el-descriptions v-if="businessType === 'CUSTOMER' && detail" class="detail-summary detail-unified" :column="2" border>
+          <el-descriptions-item label="主号码">{{ customerDetail?.primaryPhone }}</el-descriptions-item>
+          <el-descriptions-item label="客户姓名">{{ customerDetail?.customerName || '未提供' }}</el-descriptions-item>
           <el-descriptions-item label="来源通话">
-            <el-button
-              v-if="detail.sourceCallId"
-              link
-              type="primary"
-              @click="activeTab = 'calls'"
-            >查看通话记录</el-button>
+            <el-button v-if="detail.sourceCallId" link type="primary" @click="activeTab = 'calls'">查看通话记录</el-button>
             <span v-else>-</span>
           </el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ detail.createTime }}</el-descriptions-item>
@@ -205,9 +188,56 @@
           </el-descriptions-item>
         </el-descriptions>
 
-        <div v-if="businessType === 'TICKET' && isFormalTicket" class="water-dispatch-panel" :class="{ 'is-empty': !waterDispatch && !waterStatusLoading }">
-          <div class="section-title row-between">
-            <span>二级办理详情</span>
+        <!-- 工单：页模式顶栏已有编号/状态/部门，基本信息只在抽屉展示 -->
+        <template v-else-if="detail && ticketDetail">
+          <div v-if="!isPage" class="ticket-section ticket-basic-panel">
+            <div class="section-head">
+              <h3 class="section-title">基本信息</h3>
+              <el-button v-if="detail.sourceCallId" link type="primary" @click="scrollToCalls">已关联通话</el-button>
+            </div>
+            <el-descriptions class="detail-summary" :column="2" border>
+              <el-descriptions-item label="工单编号">
+                <span class="mono-value">{{ ticketDetail.ticketNo }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="创建时间">
+                <span class="mono-value">{{ detail.createTime }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="工单标题" :span="2">{{ ticketDetail.title || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="工单状态">{{ ticketStatusLabel(ticketDetail.ticketStatus) }}</el-descriptions-item>
+              <el-descriptions-item label="工单类型">{{ ticketKindLabel(ticketDetail.ticketKind) }}</el-descriptions-item>
+              <el-descriptions-item label="紧急程度">
+                <el-tag effect="plain" size="small" :style="urgencyTagStyle(ticketDetail)">{{ ticketDetail.urgencyName || '普通' }}</el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="转办部门">{{ ticketDetail.assignDeptName || ticketDetail.suggestedDeptName || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="来电号码" :span="2">{{ ticketDetail.callerNumber || '-' }}</el-descriptions-item>
+            </el-descriptions>
+          </div>
+
+          <div v-if="customFields.length" class="ticket-section ticket-form-panel">
+            <div class="section-head">
+              <h3 class="section-title">诉求内容</h3>
+              <div class="section-head__meta">
+                <span v-if="isPage && detail.createTime" class="dispatch-updated">创建 {{ detail.createTime }}</span>
+                <el-button v-if="isPage && detail.sourceCallId" link type="primary" @click="scrollToCalls">已关联通话</el-button>
+              </div>
+            </div>
+            <el-descriptions class="detail-summary" :column="2" border>
+              <el-descriptions-item
+                v-for="field in customFields"
+                :key="field.code"
+                :label="field.label"
+                :span="field.wide ? 2 : 1"
+              >
+                <file-upload v-if="field.fieldType === 'FILE' && field.rawValue" :model-value="field.rawValue" :is-show-tip="false" disabled />
+                <span v-else class="desc-multiline" :class="{ 'desc-multiline--block': field.wide }">{{ field.value }}</span>
+              </el-descriptions-item>
+            </el-descriptions>
+          </div>
+        </template>
+
+        <div v-if="businessType === 'TICKET' && isFormalTicket" class="water-dispatch-panel ticket-section" :class="{ 'is-empty': !waterDispatch && !waterStatusLoading }">
+          <div class="section-head">
+            <h3 class="section-title">二级办理详情</h3>
             <span v-if="waterDispatch?.updatedAt" class="dispatch-updated">更新 {{ waterDispatch.updatedAt }}</span>
           </div>
           <div v-if="!waterDispatch && !waterStatusLoading" class="dispatch-empty">
@@ -272,8 +302,10 @@
           </el-descriptions>
         </div>
 
-        <div v-if="businessType === 'TICKET' && ticketDetail" class="ticket-process-panel">
-          <div class="section-title">回访信息</div>
+        <div v-if="businessType === 'TICKET' && ticketDetail" class="ticket-process-panel ticket-section">
+          <div class="section-head">
+            <h3 class="section-title">回访信息</h3>
+          </div>
           <el-descriptions class="detail-summary" :column="2" border>
             <el-descriptions-item label="回访方式">{{ visitModeLabel(ticketDetail.visitMode) }}</el-descriptions-item>
             <el-descriptions-item label="回访状态">{{ visitStatusLabel(normalizedVisitStatus) }}</el-descriptions-item>
@@ -295,12 +327,102 @@
           </el-descriptions>
         </div>
 
+        <!-- 工单：跟进 / 通话用 Tab，避免左右一边有数一边空白 -->
+        <div v-if="businessType === 'TICKET'" class="ticket-section ticket-records-panel">
+          <el-tabs v-model="ticketRecordsTab" class="ticket-records-tabs">
+            <el-tab-pane name="process">
+              <template #label>
+                <span class="records-tab-label">
+                  跟进记录
+                  <em>{{ processEvents.length }}</em>
+                </span>
+              </template>
+              <ol v-if="processEvents.length" class="process-log">
+                <li v-for="item in processEvents" :key="String(item.id)" class="process-log__item">
+                  <div class="process-log__rail" aria-hidden="true">
+                    <i class="process-log__dot" />
+                  </div>
+                  <div class="process-log__main">
+                    <time class="process-log__time">{{ item.createTime }}</time>
+                    <div class="process-log__card">
+                      <strong class="process-log__title">{{ chineseProcessEventTitle(item) }}</strong>
+                      <div v-if="processEventFields(item).length" class="process-log__fields">
+                        <span
+                          v-for="field in processEventCompactFields(item)"
+                          :key="`${item.id}-${field.label}`"
+                          class="process-log__chip"
+                          :data-tone="processFieldTone(field.label, field.value)"
+                        >
+                          <em>{{ field.label }}</em>{{ field.value }}
+                        </span>
+                        <p
+                          v-for="field in processEventNoteFields(item)"
+                          :key="`${item.id}-${field.label}`"
+                          class="process-log__note"
+                        >
+                          <em>{{ field.label }}</em>{{ field.value }}
+                        </p>
+                      </div>
+                      <p v-else-if="chineseProcessEventContent(item)" class="process-log__text">
+                        {{ chineseProcessEventContent(item) }}
+                      </p>
+                      <div class="process-log__foot">操作人：{{ chineseOperatorName(item.operatorName) }}</div>
+                    </div>
+                  </div>
+                </li>
+              </ol>
+              <el-empty v-else class="ticket-empty" description="暂无过程/跟进记录" :image-size="56" />
+            </el-tab-pane>
+            <el-tab-pane name="calls">
+              <template #label>
+                <span class="records-tab-label">
+                  通话记录
+                  <em>{{ callRecords.length }}</em>
+                </span>
+              </template>
+              <div ref="callsSectionRef">
+                <div v-if="callRecords.length" class="call-record-list">
+                  <div
+                    v-for="item in callRecords"
+                    :key="String(item.id)"
+                    class="call-record-item"
+                    :class="{ 'is-source': isSourceCallRecord(item) }"
+                  >
+                    <div class="call-record-header">
+                      <div class="call-record-header__tags">
+                        <span
+                          class="call-record-dir"
+                          :data-dir="item.direction === 'INBOUND' ? 'in' : item.direction === 'OUTBOUND' ? 'out' : 'other'"
+                        >{{ directionLabel(item.direction) }}</span>
+                        <span v-if="isSourceCallRecord(item)" class="call-record-source">来源</span>
+                      </div>
+                      <time class="call-record-time">{{ item.startedAt || '-' }}</time>
+                    </div>
+                    <div class="call-record-number">{{ item.callerNumber || '-' }} → {{ item.calledNumber || '-' }}</div>
+                    <dl class="call-record-meta">
+                      <div><dt>坐席分机</dt><dd>{{ item.agentExtension || '-' }}</dd></div>
+                      <div><dt>通话时长</dt><dd>{{ formatDuration(item.billableSeconds) }}</dd></div>
+                      <div><dt>挂断原因</dt><dd>{{ hangupCauseLabel(item.hangupCause) }}</dd></div>
+                    </dl>
+                    <audio v-if="item.recordingUrl" class="call-record-audio" :src="item.recordingUrl" controls preload="metadata" />
+                  </div>
+                </div>
+                <el-empty v-else class="ticket-empty" description="暂无通话记录" :image-size="56" />
+              </div>
+            </el-tab-pane>
+          </el-tabs>
+        </div>
+
       </div>
 
-      <div class="detail-right">
-        <div class="side-panel" :class="{ 'is-scrolling': sidePanelScrolling }" @scroll.capture="handleSideScroll">
+      <div v-if="businessType === 'CUSTOMER'" class="detail-right">
+        <div
+          class="side-panel"
+          :class="{ 'is-scrolling': sidePanelScrolling }"
+          @scroll.capture="handleSideScroll"
+        >
           <el-tabs v-model="activeTab">
-            <el-tab-pane v-if="businessType === 'CUSTOMER' && businessCallId" label="通话辅助" name="assist">
+            <el-tab-pane v-if="businessCallId" label="通话辅助" name="assist">
               <div class="assist-heading">
                 <div>
                   <strong>实时话术辅助</strong>
@@ -468,7 +590,7 @@
                 </div>
               </div>
             </el-tab-pane>
-            <el-tab-pane v-if="businessType === 'CUSTOMER'" label="电话号码" name="phones">
+            <el-tab-pane label="电话号码" name="phones">
               <div class="phone-toolbar">
                 <span class="phone-tip">来电可通过任意启用号码识别客户，外呼默认使用主号码。</span>
                 <el-button type="primary" plain @click="openPhoneDialog()">新增号码</el-button>
@@ -514,42 +636,21 @@
               </el-table>
             </el-tab-pane>
             <el-tab-pane label="跟进记录" name="followUp">
-              <template v-if="businessType === 'CUSTOMER'">
-                <el-input v-model="followUpContent" type="textarea" :rows="3" maxlength="2000" show-word-limit placeholder="填写本次跟进内容" />
-                <div class="follow-up-actions">
-                  <el-button type="primary" :loading="followUpSubmitting" :disabled="!followUpContent.trim()" @click="submitFollowUp">
-                    添加跟进
-                  </el-button>
-                </div>
-                <el-timeline v-if="followUps.length">
-                  <el-timeline-item v-for="item in followUps" :key="String(item.id)" :timestamp="item.followUpTime" placement="top">
-                    <el-card shadow="never">
-                      <div class="follow-up-content">{{ formatFollowUpContent(item.content) }}</div>
-                      <div class="follow-up-user">跟进人：{{ formatFollowUpOperator(item.followUpByName || item.followUpBy) }}</div>
-                    </el-card>
-                  </el-timeline-item>
-                </el-timeline>
-                <el-empty v-else description="暂无跟进记录" :image-size="70" />
-              </template>
-              <div v-else>
-                <el-timeline v-if="processEvents.length">
-                  <el-timeline-item
-                    v-for="item in processEvents"
-                    :key="String(item.id)"
-                    :timestamp="item.createTime"
-                    placement="top"
-                  >
-                    <el-card shadow="never">
-                      <div class="follow-up-content">
-                        <strong>{{ chineseProcessEventTitle(item) }}</strong>
-                        <span v-if="chineseProcessEventContent(item)">：{{ chineseProcessEventContent(item) }}</span>
-                      </div>
-                      <div class="follow-up-user">操作人：{{ chineseOperatorName(item.operatorName) }}</div>
-                    </el-card>
-                  </el-timeline-item>
-                </el-timeline>
-                <el-empty v-else description="暂无过程/跟进记录" :image-size="48" />
+              <el-input v-model="followUpContent" type="textarea" :rows="3" maxlength="2000" show-word-limit placeholder="填写本次跟进内容" />
+              <div class="follow-up-actions">
+                <el-button type="primary" :loading="followUpSubmitting" :disabled="!followUpContent.trim()" @click="submitFollowUp">
+                  添加跟进
+                </el-button>
               </div>
+              <el-timeline v-if="followUps.length">
+                <el-timeline-item v-for="item in followUps" :key="String(item.id)" :timestamp="item.followUpTime" placement="top">
+                  <el-card shadow="never">
+                    <div class="follow-up-content">{{ formatFollowUpContent(item.content) }}</div>
+                    <div class="follow-up-user">跟进人：{{ formatFollowUpOperator(item.followUpByName || item.followUpBy) }}</div>
+                  </el-card>
+                </el-timeline-item>
+              </el-timeline>
+              <el-empty v-else description="暂无跟进记录" :image-size="70" />
             </el-tab-pane>
             <el-tab-pane label="通话记录" name="calls">
               <div v-if="callRecords.length" class="call-record-list">
@@ -725,6 +826,63 @@
       <el-button type="primary" :loading="phoneSubmitting" @click="submitPhone">保存</el-button>
     </template>
   </el-dialog>
+
+  <el-dialog
+    v-model="pushDialogVisible"
+    title="推送二级部门"
+    width="520px"
+    destroy-on-close
+    append-to-body
+    align-center
+    :close-on-click-modal="false"
+    class="ticket-push-dialog"
+  >
+    <p class="push-dialog__tip">将工单推送至二级部门处置，请确认以下信息。</p>
+    <dl class="push-summary">
+      <div class="push-summary__item">
+        <dt>转办部门</dt>
+        <dd>
+          {{ pushDeptLabel }}
+          <span v-if="pushDeptIsSuggested" class="push-summary__tag">建议</span>
+        </dd>
+      </div>
+      <div class="push-summary__item">
+        <dt>紧急程度</dt>
+        <dd>
+          <span
+            class="push-summary__urgency"
+            :style="
+              ticketDetail
+                ? {
+                    color: ticketDetail.urgencyColor || '#909399',
+                    borderColor: `${ticketDetail.urgencyColor || '#909399'}55`,
+                    backgroundColor: `${ticketDetail.urgencyColor || '#909399'}14`
+                  }
+                : undefined
+            "
+          >
+            {{ ticketDetail?.urgencyName || '普通' }}
+          </span>
+        </dd>
+      </div>
+    </dl>
+    <div class="push-field">
+      <label class="push-field__label"><i>*</i>工单内容</label>
+      <el-input
+        v-model="pushIssueText"
+        type="textarea"
+        :rows="5"
+        maxlength="2000"
+        show-word-limit
+        resize="none"
+        placeholder="请核对并完善诉求描述"
+      />
+    </div>
+    <template #footer>
+      <el-button @click="pushDialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="pushBusy" @click="confirmPushToSecondary">确认推送</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
@@ -777,6 +935,7 @@ import {
   callSourceLabel,
   formatProcessEventContent,
   formatProcessEventTitle,
+  parseProcessEventFields,
   visitNeedsFollowUp,
   processEventTypeLabel,
   ticketKindLabel,
@@ -844,6 +1003,17 @@ const waterDispatch = ref<WaterTicketDispatchStatus>();
 const waterStatusLoading = ref(false);
 const waterConfigMode = ref<'MOCK' | 'REAL'>('REAL');
 const pushBusy = ref(false);
+const pushDialogVisible = ref(false);
+const pushIssueText = ref('');
+const pushDeptLabel = computed(() => {
+  const ticket = ticketDetail.value;
+  if (!ticket) return '未指定';
+  return ticket.assignDeptName || ticket.suggestedDeptName || '未指定';
+});
+const pushDeptIsSuggested = computed(() => {
+  const ticket = ticketDetail.value;
+  return !!ticket && !ticket.assignDeptName && !!ticket.suggestedDeptName;
+});
 
 type DispatchAttachmentItem = { url: string; name: string; isImage: boolean };
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i;
@@ -915,6 +1085,8 @@ const followUpContent = ref('');
 const followUpSubmitting = ref(false);
 const callRecords = ref<CallRecordVO[]>([]);
 const activeTab = ref('followUp');
+/** 工单详情：跟进 / 通话 Tab，避免左右对半分一空一满 */
+const ticketRecordsTab = ref<'process' | 'calls'>('process');
 const assistDetail = ref<AgentAssistDetailVO>();
 const assistConnected = ref(false);
 const ticketDraftApproving = ref(false);
@@ -925,7 +1097,27 @@ const ticketDraftTemplate = ref<FormTemplate>();
 const ticketDraftTemplateLoading = ref(false);
 const selectedAssistSegmentId = ref<string | number>();
 const assistTranscriptRef = ref<HTMLElement>();
+const callsSectionRef = ref<HTMLElement>();
 const sidePanelScrolling = ref(false);
+
+const isSourceCallRecord = (item: CallRecordVO) => {
+  const sourceId = String(detail.value?.sourceCallId || '').trim();
+  if (!sourceId) return false;
+  return String(item.businessCallId || '') === sourceId || String(item.id) === sourceId;
+};
+
+const scrollToCalls = () => {
+  if (props.businessType === 'CUSTOMER') {
+    activeTab.value = 'calls';
+    return;
+  }
+  ticketRecordsTab.value = 'calls';
+  // 仅滚动到记录区，不用 start 硬对齐，减少 Tab 切换时整页跳动
+  nextTick(() => {
+    callsSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+};
+
 const phoneDialogVisible = ref(false);
 const phoneSubmitting = ref(false);
 const editingPhone = ref<CustomerPhoneVO>();
@@ -1409,6 +1601,32 @@ const chineseProcessEventTitle = (item?: { title?: string; content?: string; eve
   return processEventTypeLabel(item?.eventType);
 };
 const chineseProcessEventContent = (item?: { content?: string }) => formatProcessEventContent(item?.content);
+const processEventFields = (item?: {
+  content?: string;
+  extraJson?: string;
+  eventType?: string;
+  title?: string;
+}) => parseProcessEventFields(item);
+const processEventCompactFields = (item?: {
+  content?: string;
+  extraJson?: string;
+  eventType?: string;
+  title?: string;
+}) => processEventFields(item).filter((field) => field.label !== '用户意见' && field.label !== '备注');
+const processEventNoteFields = (item?: {
+  content?: string;
+  extraJson?: string;
+  eventType?: string;
+  title?: string;
+}) => processEventFields(item).filter((field) => field.label === '用户意见' || field.label === '备注');
+const processFieldTone = (label: string, value: string) => {
+  if (label !== '满意度') return '';
+  const text = String(value || '');
+  if (text.includes('不满意')) return 'danger';
+  if (text.includes('满意')) return 'success';
+  if (text.includes('一般') || text.includes('未评价')) return 'warn';
+  return '';
+};
 /** 客户跟进同样去掉通话 UUID / ESL 英文等技术字段 */
 const formatFollowUpContent = (content?: string) => formatProcessEventContent(content) || '-';
 const formatFollowUpOperator = (name?: string) => {
@@ -1661,29 +1879,37 @@ const refreshWaterStatus = async () => {
   }
 };
 
-/** 抽屉模式：未推送正式单首次推送（与处理页「推送第三方」一致，需核对内容） */
-const pushToThirdParty = async () => {
+/** 抽屉模式：未推送正式单首次推送（与处理页「推送二级部门」一致，需核对内容） */
+const pushToThirdParty = () => {
   const ticket = ticketDetail.value;
   if (!ticket?.ticketNo || pushBusy.value) return;
   if (ticket.ticketStatus !== 'OPEN') {
     ElMessage.warning('仅待处理正式工单可推送');
     return;
   }
+  if (!ticket.assignDeptName && !ticket.suggestedDeptName) {
+    ElMessage.warning('请先确认或选择转办部门，再推送二级部门');
+    return;
+  }
+  pushIssueText.value = String(ticket.callReason || '').trim();
+  pushDialogVisible.value = true;
+};
+
+const confirmPushToSecondary = async () => {
+  const ticket = ticketDetail.value;
+  if (!ticket?.ticketNo || pushBusy.value) return;
+  const issue = pushIssueText.value.trim();
+  if (!issue) {
+    ElMessage.warning('请填写工单内容');
+    return;
+  }
   pushBusy.value = true;
   try {
-    const answer = await ElMessageBox.prompt('核对工单内容。系统会按已修改的部门或当前建议取第三方编码。', '推送已登记工单', {
-      inputType: 'textarea',
-      inputValue: ticket.callReason || '',
-      inputValidator: (text) => !!text?.trim() || '请填写工单内容',
-      confirmButtonText: '确认推送',
-      cancelButtonText: '取消'
-    }).catch(() => null);
-    if (!answer) return;
     const result = await pushWaterSecondaryTicket({
       ticketNo: ticket.ticketNo,
       callerNumber: ticket.callerNumber || '',
       accountNo: ticket.accountNo,
-      issueDescription: answer.value.trim(),
+      issueDescription: issue,
       urgency: ticket.urgencyName || '普通',
       pushedAt: ''
     });
@@ -1691,7 +1917,8 @@ const pushToThirdParty = async () => {
       ElMessage.info(secondaryPushFriendlyMessage(result.message) || '二级暂未推送成功，可稍后重试');
       return;
     }
-    ElMessage.success('已收到第三方回执');
+    ElMessage.success('已推送二级部门并收到回执');
+    pushDialogVisible.value = false;
     await Promise.all([loadDetail(), refreshWaterStatus()]);
     emit('dispatch-changed', waterDispatch.value?.status || '待签收');
   } catch (error: any) {
@@ -1969,13 +2196,217 @@ defineExpose({
   min-height: 0;
 }
 
-.water-dispatch-panel {
+.ticket-section {
   margin-top: 14px;
-  padding-top: 8px;
 
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.water-dispatch-panel {
   &.is-empty {
     padding-bottom: 2px;
   }
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+
+.section-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #f2f4f7;
+  color: #606266;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.mono-value {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.process-log {
+  margin: 0;
+  padding: 4px 0 0;
+  list-style: none;
+}
+
+.process-log__item {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 10px;
+  position: relative;
+
+  &:not(:last-child) {
+    padding-bottom: 14px;
+
+    .process-log__rail::after {
+      content: '';
+      position: absolute;
+      top: 14px;
+      bottom: 0;
+      left: 6px;
+      width: 1px;
+      background: #e5e7eb;
+    }
+  }
+}
+
+.process-log__rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.process-log__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #c0c4cc;
+  box-sizing: border-box;
+  z-index: 1;
+}
+
+.process-log__item:first-child .process-log__dot {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 14%, #fff);
+}
+
+.process-log__main {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.process-log__time {
+  color: #909399;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.process-log__card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.process-log__title {
+  color: #303133;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.process-log__fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.process-log__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #f5f7fa;
+  border: 1px solid #e4e7ed;
+  color: #303133;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+
+  em {
+    color: #909399;
+    font-style: normal;
+    font-weight: 500;
+  }
+
+  &[data-tone='success'] {
+    background: #f0f9eb;
+    border-color: #e1f3d8;
+    color: #67c23a;
+
+    em {
+      color: #67c23a;
+    }
+  }
+
+  &[data-tone='danger'] {
+    background: #fef0f0;
+    border-color: #fde2e2;
+    color: #f56c6c;
+
+    em {
+      color: #f56c6c;
+    }
+  }
+
+  &[data-tone='warn'] {
+    background: #fdf6ec;
+    border-color: #faecd8;
+    color: #e6a23c;
+
+    em {
+      color: #e6a23c;
+    }
+  }
+}
+
+.process-log__note,
+.process-log__text {
+  margin: 0;
+  color: #606266;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-line;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.process-log__note em {
+  margin-right: 4px;
+  color: #909399;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.process-log__foot {
+  padding-top: 8px;
+  border-top: 1px solid #f2f3f5;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ticket-empty {
+  padding: 8px 0 4px;
 }
 
 .dispatch-empty {
@@ -2603,6 +3034,237 @@ defineExpose({
   }
 }
 
+.ticket-layout {
+  --ticket-ink: #1f2937;
+  --ticket-muted: #64748b;
+  --ticket-line: #ebeef5;
+  --ticket-label: #f7f9fb;
+  --ticket-label-text: #6b7c8f;
+  counter-reset: ticket-section;
+
+  .detail-body {
+    flex-direction: column;
+  }
+
+  .detail-left {
+    width: 100%;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ticket-section {
+    position: relative;
+    margin-top: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--ticket-line);
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.035);
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0;
+    padding: 10px 14px;
+    border-bottom: 1px solid #edf1f6;
+    background: linear-gradient(180deg, #f8fbfe 0%, #ffffff 100%);
+  }
+
+  .section-head__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    color: var(--ticket-ink);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.2;
+
+    &::before {
+      counter-increment: ticket-section;
+      content: counter(ticket-section, decimal-leading-zero);
+      display: inline-grid;
+      place-items: center;
+      min-width: 28px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 6px;
+      background: var(--el-color-primary-light-9);
+      color: var(--el-color-primary-dark-2);
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 18%, transparent);
+    }
+  }
+
+  .section-count {
+    background: var(--el-color-primary-light-9);
+    color: var(--el-color-primary-dark-2);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+  }
+
+  .detail-summary {
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    overflow: hidden;
+    background: transparent;
+
+    :deep(.el-descriptions__body) {
+      padding: 0 12px 12px;
+      background: #fff;
+    }
+
+    :deep(.el-descriptions__body .el-descriptions__table) {
+      border-color: var(--ticket-line);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+  }
+
+  .detail-summary :deep(.el-descriptions__label),
+  .detail-summary :deep(.el-descriptions__cell.is-bordered-label) {
+    width: 104px;
+    min-width: 104px;
+    max-width: 104px;
+    padding: 10px 12px;
+    color: var(--ticket-label-text);
+    font-size: 13px;
+    font-weight: 400;
+    background: var(--ticket-label);
+  }
+
+  .detail-summary :deep(.el-descriptions__content),
+  .detail-summary :deep(.el-descriptions__cell.is-bordered-content) {
+    padding: 10px 14px;
+    color: var(--ticket-ink);
+    font-size: 13px;
+    font-weight: 500;
+    background: #fff;
+  }
+
+  .detail-summary :deep(tr:nth-child(even) .el-descriptions__label),
+  .detail-summary :deep(tr:nth-child(even) .el-descriptions__cell.is-bordered-label) {
+    background: #f5f7fa;
+  }
+
+  .detail-summary :deep(tr:nth-child(even) .el-descriptions__content),
+  .detail-summary :deep(tr:nth-child(even) .el-descriptions__cell.is-bordered-content) {
+    background: #fcfcfd;
+  }
+
+  .desc-multiline--block {
+    display: block;
+    padding: 6px 0;
+    border-radius: 0;
+    background: transparent;
+    border: none;
+    line-height: 1.6;
+  }
+
+  .dispatch-empty {
+    margin: 0 12px 12px;
+    border-color: color-mix(in srgb, var(--el-color-primary-light-5) 45%, #d5dde8);
+    background: var(--ticket-label);
+    color: var(--ticket-muted);
+  }
+
+  .dispatch-empty__dot {
+    background: var(--el-color-primary-light-3);
+  }
+
+  .ticket-records-panel {
+    padding: 8px 14px 14px;
+
+    .ticket-records-tabs :deep(.el-tabs__header) {
+      background: linear-gradient(180deg, #f8fbfe 0%, #ffffff 100%);
+      margin: 0 -14px 12px;
+      padding: 0 14px;
+    }
+  }
+
+  .process-log {
+    padding: 2px 2px 4px;
+  }
+
+  .call-record-list {
+    display: grid;
+    gap: 10px;
+    padding: 2px 0 4px;
+  }
+}
+
+.ticket-records-panel {
+  min-width: 0;
+}
+
+.ticket-records-tabs {
+  :deep(.el-tabs__header) {
+    margin: 0 0 12px;
+  }
+
+  :deep(.el-tabs__nav-wrap::after) {
+    height: 1px;
+    background: #edf1f6;
+  }
+
+  :deep(.el-tabs__item) {
+    height: 40px;
+    font-weight: 650;
+  }
+
+  :deep(.el-tabs__content) {
+    padding: 0;
+    min-height: 120px;
+  }
+
+  :deep(.el-tab-pane) {
+    min-height: 100px;
+  }
+}
+
+.records-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  em {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #eef2f7;
+    color: #64748b;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 1;
+  }
+}
+
+.ticket-records-tabs :deep(.el-tabs__item.is-active) .records-tab-label em {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
 .follow-up-actions {
   margin: 10px 0 18px;
   text-align: right;
@@ -2649,16 +3311,18 @@ defineExpose({
 }
 
 .follow-up-content {
+  margin: 0;
+  color: #4b5563;
+  font-size: 12px;
+  line-height: 1.45;
   white-space: pre-line;
-  line-height: 1.8;
   overflow-wrap: anywhere;
-  color: #303133;
 }
 
 .follow-up-user {
-  margin-top: 8px;
-  font-size: 12px;
   color: #909399;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 :deep(.el-timeline-item__timestamp) {
@@ -2673,43 +3337,123 @@ defineExpose({
 }
 
 .call-record-item {
-  margin-bottom: 12px;
+  margin: 0;
+  padding: 12px 14px;
   border: 1px solid #ebeef5;
   border-radius: 8px;
   background: #fff;
-}
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 
-.call-record-item :deep(.el-card__body) {
-  padding: 14px;
+  &.is-source {
+    border-color: color-mix(in srgb, var(--el-color-warning) 35%, #ebeef5);
+    background: color-mix(in srgb, var(--el-color-warning-light-9) 35%, #fff);
+  }
 }
 
 .call-record-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+}
+
+.call-record-header__tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.call-record-dir {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+
+  &[data-dir='in'] {
+    background: #f0f9eb;
+    color: #67c23a;
+  }
+
+  &[data-dir='out'] {
+    background: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+  }
+
+  &[data-dir='other'] {
+    background: #f4f4f5;
+    color: #909399;
+  }
+}
+
+.call-record-source {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: #fdf6ec;
+  color: #e6a23c;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.call-record-time {
   color: #909399;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .call-record-number {
-  margin: 12px 0;
+  margin: 10px 0 8px;
   color: #303133;
   font-size: 16px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
 }
 
 .call-record-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: #606266;
-  font-size: 13px;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+
+  > div {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+  }
+
+  dt {
+    margin: 0;
+    color: #909399;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  dd {
+    margin: 0;
+    color: #606266;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.5;
+    word-break: break-word;
+  }
 }
 
 .call-record-audio {
   width: 100%;
-  height: 34px;
+  height: 36px;
   margin-top: 12px;
+  border-radius: 6px;
 }
 
 .el-timeline.is-start {
@@ -2725,6 +3469,34 @@ defineExpose({
   .side-panel {
     height: auto !important;
     max-height: 560px;
+  }
+}
+</style>
+
+<style lang="scss">
+/* 推送弹窗：抽屉单独打开时兜底（主样式在 process.vue） */
+.ticket-push-dialog.el-dialog {
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+
+  .el-dialog__header {
+    margin: 0;
+    padding: 16px 20px 0;
+  }
+
+  .el-dialog__title {
+    color: #1f2937;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .el-dialog__body {
+    padding: 12px 20px 4px;
+  }
+
+  .el-dialog__footer {
+    padding: 12px 20px 16px;
   }
 }
 </style>

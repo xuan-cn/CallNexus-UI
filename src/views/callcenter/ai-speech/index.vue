@@ -121,7 +121,7 @@
         </el-tab-pane>
 
         <el-tab-pane label="语音任务" name="task">
-          <el-form :inline="true" :model="taskQuery" class="mb-2">
+          <el-form :inline="true" :model="taskQuery" class="mb-2" :class="{ 'is-search-collapsed': !queryExpanded }">
             <el-form-item label="任务类型">
               <el-select v-model="taskQuery.taskType" clearable style="width: 150px">
                 <el-option label="TTS生成" value="TTS_GENERATE" />
@@ -139,6 +139,7 @@
             <el-form-item>
               <el-button type="primary" icon="Search" @click="loadTasks">查询</el-button>
               <el-button icon="Refresh" @click="resetTaskQuery">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" />
             </el-form-item>
           </el-form>
           <el-table v-loading="taskLoading" :data="tasks">
@@ -274,6 +275,10 @@ import type {
   TtsTestVO
 } from '@/api/callcenter/ai-speech/types';
 import ProviderEditorDrawer from './components/ProviderEditorDrawer.vue';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 

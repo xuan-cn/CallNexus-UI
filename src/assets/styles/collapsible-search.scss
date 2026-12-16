@@ -1,0 +1,20 @@
+/* 列表筛选默认收起：保留前 4 项 + 操作区，其余隐藏 */
+.is-search-collapsed {
+  > .el-form-item:nth-child(n + 5):not(.query-actions):not(.filter-actions),
+  > .el-form > .el-form-item:nth-child(n + 5):not(.query-actions):not(.filter-actions),
+  .ticket-query-form > .el-form-item:nth-child(n + 5):not(.query-actions),
+  .filter-grid > .el-form-item:nth-child(n + 5),
+  .visit-filter-grid > .el-form-item:nth-child(n + 5),
+  .filter-form .filter-grid > .el-form-item:nth-child(n + 5),
+  .el-form--inline > .el-form-item:nth-child(n + 5):not(:last-child) {
+    display: none !important;
+  }
+}
+
+.filter-grid.is-search-collapsed > .el-form-item:nth-child(n + 5),
+.visit-filter-grid.is-search-collapsed > .el-form-item:nth-child(n + 5),
+.ticket-query-form.is-search-collapsed > .el-form-item:nth-child(n + 5):not(.query-actions),
+.el-form.is-search-collapsed > .el-form-item:nth-child(n + 5):not(.query-actions):not(:last-child),
+.el-form--inline.is-search-collapsed > .el-form-item:nth-child(n + 5):not(:last-child) {
+  display: none !important;
+}
