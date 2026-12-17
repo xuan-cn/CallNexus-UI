@@ -38,10 +38,16 @@ export const ticketKindLabel = (kind?: string) => {
   return kind || '正式工单';
 };
 
-export const callSourceLabel = (source?: string) =>
-  ({ USER: '用户来电', GOV_12345: '12345转办', MEDIA: '媒体来电', DEPT: '部门反馈', OTHER: '其他' })[
-    String(source || '').toUpperCase()
-  ] || source || '-';
+export const callSourceLabel = (source?: string) => {
+  const raw = String(source || '').trim();
+  if (!raw) return '-';
+  // 系统码 → 中文；模板自定义文案（用户/市政府等）原样展示
+  return (
+    ({ USER: '用户来电', GOV_12345: '12345转办', MEDIA: '媒体来电', DEPT: '部门反馈', OTHER: '其他' })[
+      raw.toUpperCase()
+    ] || raw
+  );
+};
 
 export const visitModeLabel = (mode?: string) =>
   ({ NONE: '暂不回访', MANUAL: '人工回访', AI: '智能体回访' })[String(mode || '').toUpperCase()] || mode || '-';
@@ -161,8 +167,23 @@ export const formatProcessEventContent = (content?: string) => {
   }
 
   text = text
-    // 坐席侧不展示通话 UUID
+    // 坐席侧不展示通话 UUID（兼容「通话ID:」「通话 ID：」及末尾 UUID）
     .replace(/[，,；;]?\s*(?:业务)?通话\s*ID\s*[=：:]\s*[A-Za-z0-9_-]+/gi, '')
+    .replace(/[，,；;]?\s*(?:业务)?通话\s*编号\s*[=：:]\s*[A-Za-z0-9_-]+/gi, '')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '')
+    .replace(/自动外呼任务/g, '自动回访任务')
+    .replace(/跟进人：自动外呼/g, '跟进人：自动回访')
+    // 话务运维细节 → 业务可懂结论（兼容历史跟进，不暴露密码/节点配置）
+    .replace(
+      /话务服务(?:\s*ESL)?\s*(?:命令执行失败|认证失败)[^。；;]*/gi,
+      '话务服务暂时不可用，请稍后重试或联系管理员'
+    )
+    .replace(/连接话务服务(?:\s*ESL)?\s*失败/gi, '话务服务暂时不可用，请稍后重试或联系管理员')
+    .replace(/请检查话务节点密码配置/g, '请稍后重试或联系管理员')
+    .replace(/[，,；;]?\s*命令\s*[=：:]\s*auth\s*\*+/gi, '')
+    .replace(/[，,；;]?\s*响应\s*[=：:]\s*-?ERR\s+\w+/gi, '')
+    .replace(/\b-ERR\s+invalid\b/gi, '')
+    .replace(/\bESL\b/g, '')
     .replace(/回访方式\s*[=：:]\s*NONE\b/gi, '回访方式：暂不回访')
     .replace(/回访方式\s*[=：:]\s*AI\b/gi, '回访方式：智能体回访')
     .replace(/回访方式\s*[=：:]\s*MANUAL\b/gi, '回访方式：人工回访')
@@ -221,5 +242,75 @@ export const formatProcessEventTitle = (title?: string, content?: string) => {
   return normalizedTitle;
 };
 
+export type ProcessEventField = { label: string; value: string };
+
+/** 跟进时间线办结摘要：只保留主信息，质控细项不铺开 */
+const CLOSE_EXTRA_LABELS: Record<string, string> = {
+  workHours: '工时',
+  satisfaction: '满意度',
+  responsibility: '责任方',
+  userOpinion: '用户意见',
+  remark: '备注'
+};
+
+const CLOSE_CONTENT_PREFIXES = ['用户意见', '备注', '工时', '满意度', '责任方'];
+
+const parseCloseExtraJson = (extraJson?: string): ProcessEventField[] => {
+  if (!extraJson?.trim()) return [];
+  try {
+    const raw = JSON.parse(extraJson) as Record<string, unknown>;
+    const fields: ProcessEventField[] = [];
+    for (const [key, label] of Object.entries(CLOSE_EXTRA_LABELS)) {
+      const value = raw[key];
+      if (value == null || value === '') continue;
+      const text = key === 'workHours' ? `${value}小时` : String(value).trim();
+      if (!text) continue;
+      fields.push({ label, value: text });
+    }
+    return fields;
+  } catch {
+    return [];
+  }
+};
+
+/** 解析「工时1小时；满意度不满意；…」类办结摘要 */
+const parseCloseContentFields = (content?: string): ProcessEventField[] => {
+  const text = formatProcessEventContent(content);
+  if (!text || !/[；;]/.test(text)) return [];
+  const parts = text.split(/[；;]/).map((part) => part.trim()).filter(Boolean);
+  if (parts.length < 2) return [];
+  const fields: ProcessEventField[] = [];
+  for (const part of parts) {
+    const colon = part.match(/^([^：:]{1,8})\s*[：:]\s*(.+)$/);
+    if (colon) {
+      fields.push({ label: colon[1].trim(), value: colon[2].trim() });
+      continue;
+    }
+    const prefix = CLOSE_CONTENT_PREFIXES.find((item) => part.startsWith(item));
+    if (!prefix) continue;
+    const value = part.slice(prefix.length).trim();
+    if (!value) continue;
+    fields.push({ label: prefix, value });
+  }
+  return fields.length >= 2 ? fields : [];
+};
+
+/** 过程记录结构化字段：优先 extraJson，其次解析办结摘要文本 */
+export const parseProcessEventFields = (item?: {
+  content?: string;
+  extraJson?: string;
+  eventType?: string;
+  title?: string;
+}): ProcessEventField[] => {
+  if (!item) return [];
+  const fromExtra = parseCloseExtraJson(item.extraJson);
+  if (fromExtra.length) return fromExtra;
+  const type = String(item.eventType || '').toUpperCase();
+  const title = String(item.title || '');
+  if (type === 'CLOSE' || title.includes('办结')) {
+    return parseCloseContentFields(item.content);
+  }
+  return [];
+};
 
 export const fieldCodeLabel = (code?: string) => FIELD_LABELS[String(code || '')] || code || '-';

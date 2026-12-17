@@ -3,6 +3,12 @@ import request from '@/utils/request';
 export interface VisitConditionItem {
   id?: string;
   text: string;
+  /** 添加人用户 ID */
+  createdBy?: number | string;
+  /** 添加人展示名 */
+  createdByName?: string;
+  /** 添加时间 ISO-8601 */
+  createdAt?: string;
 }
 
 export interface WaterVisitPolicy {
@@ -36,10 +42,21 @@ export interface WaterVisitPolicy {
   simpleReconcileDays?: number;
 }
 
-export type WaterVisitPolicyInput = WaterVisitPolicy;
+/** 回访分流保存：conditions 省略时后端保留原条件池 */
+export type WaterVisitPolicyInput = Omit<WaterVisitPolicy, 'conditions'> & {
+  conditions?: VisitConditionItem[];
+};
+
+export type WaterVisitConditionsInput = {
+  conditions: VisitConditionItem[];
+};
 
 export const getWaterVisitPolicy = () =>
   request<WaterVisitPolicy>({ url: '/api/v1/water/visit-policy', method: 'get' });
 
 export const saveWaterVisitPolicy = (data: WaterVisitPolicyInput) =>
   request<WaterVisitPolicy>({ url: '/api/v1/water/visit-policy', method: 'put', data });
+
+/** 分流条件页：只保存总开关 + 共用条件池 */
+export const saveWaterVisitConditions = (data: WaterVisitConditionsInput) =>
+  request<WaterVisitPolicy>({ url: '/api/v1/water/visit-policy/conditions', method: 'put', data });

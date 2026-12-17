@@ -106,7 +106,9 @@
         </template>
       </el-table-column>
       <el-table-column label="拨打次数" prop="attemptCount" width="85" />
-      <el-table-column label="关联通话编号" prop="businessCallId" min-width="120" show-overflow-tooltip />
+      <el-table-column label="关联通话" min-width="100" align="center">
+        <template #default="{ row }">{{ row.businessCallId ? '已关联' : '-' }}</template>
+      </el-table-column>
       <el-table-column label="说明" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">{{ formatCallbackRemark(row.remark) }}</template>
       </el-table-column>

@@ -2,7 +2,7 @@
   <div class="app-container visit-page">
     <el-card shadow="never" class="visit-panel visit-panel--filter">
       <el-form :model="query" label-width="72px" class="visit-query-form" @submit.prevent>
-        <div class="visit-filter-grid">
+        <div class="visit-filter-grid" :class="{ 'is-search-collapsed': !queryExpanded }">
           <el-form-item label="工单编号" prop="ticketNo">
             <el-input v-model="query.ticketNo" clearable placeholder="工单编号" @keyup.enter="handleSearch" />
           </el-form-item>
@@ -40,6 +40,7 @@
           <div class="visit-filter-actions">
             <el-button type="primary" icon="Search" @click="handleSearch">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <CollapsibleSearchToggle v-model="queryExpanded" />
           </div>
         </div>
       </el-form>
@@ -133,6 +134,10 @@ import {
   visitStatusLabel,
   visitStatusTagType
 } from '@/utils/callcenter/ticketLabels';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 defineOptions({ name: 'TicketVisitList' });
 

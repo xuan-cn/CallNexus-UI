@@ -496,12 +496,14 @@ function resolveBizTarget(metricKey = '', dim = '', dimValue = '') {
       beginDate: beginDate || '',
       endDate: endDate || '',
       fromReport: catalog.value?.id || '',
-      metric: key || ''
+      metric: key || '',
+      visitOnly: '1',
+      ticketKind: 'ALL'
     }
     if (dim === 'dept' || dim === 'assignDeptName') visitQuery.assignDeptName = dimValue
     if (dim === 'category' || dim === 'cat' || dim === 'bizCategory') visitQuery.bizCategory = dimValue
     return {
-      path: '/callcenter/ticket-visit',
+      path: resolveTicketMenuPath('ALL'),
       query: visitQuery
     }
   }
@@ -540,7 +542,28 @@ function resolveBizTarget(metricKey = '', dim = '', dimValue = '') {
     if (String(dimValue).includes('咨询')) query.ticketKind = 'simple'
     if (String(dimValue).includes('流转') || String(dimValue).includes('正式')) query.ticketKind = 'formal'
   }
-  return { path: '/callcenter/ticket', query }
+  // 优先跳到拆分后的工单菜单；找不到再回退隐藏路由 /callcenter/ticket
+  return { path: resolveTicketMenuPath(query.ticketKind), query }
+}
+
+/** 按拆分菜单标题匹配路径：正式/简易/全部/政府工单 */
+function resolveTicketMenuPath(ticketKind) {
+  const titleMap = {
+    formal: ['正式工单'],
+    simple: ['简易工单'],
+    ALL: ['全部工单'],
+    gov: ['政府工单']
+  }
+  const titles = titleMap[ticketKind] || titleMap.ALL
+  const pages = router.getRoutes().filter((route) => {
+    const path = route.path || ''
+    if (!path || path.includes(':') || path.includes('pathMatch')) return false
+    if (route.children?.length) return false
+    if (!route.components?.default) return false
+    return titles.includes(String(route.meta?.title || ''))
+  })
+  const preferred = pages.sort((a, b) => String(b.path).length - String(a.path).length)[0]
+  return preferred?.path || '/callcenter/ticket'
 }
 
 function onKpiClick(k) {

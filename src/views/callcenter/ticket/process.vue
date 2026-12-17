@@ -6,10 +6,10 @@
           <div class="process-banner__nav">
             <el-button class="back-btn" link type="primary" @click="goBack">← {{ backLabel }}</el-button>
             <span class="process-banner__no">{{ ticket?.ticketNo || '加载中…' }}</span>
-            <em v-if="isFormal" class="status-pill">{{ dispatchStatus }}</em>
+            <em v-if="isFormal" class="status-pill" :data-tone="dispatchPillTone">{{ dispatchStatus }}</em>
           </div>
           <div class="process-banner__title-row">
-            <h1>{{ headTitle }}</h1>
+            <h1 class="process-banner__title">{{ headTitle }}</h1>
             <div class="process-banner__meta">
               <span class="chip">{{ ticketKindLabel(ticket?.ticketKind) }}</span>
               <span v-if="ticket" class="chip" :data-tone="ticketStatusTone(ticket.ticketStatus)">
@@ -36,7 +36,7 @@
             type="primary"
             :loading="dispatchSubmitting"
             @click="submitDispatch"
-          >推送第三方</el-button>
+          >推送二级部门</el-button>
           <el-tooltip
             :disabled="canResolve || !isTicketActive"
             content="二级报到「上报」后方可办结"
@@ -53,7 +53,6 @@
               >办结</el-button>
             </span>
           </el-tooltip>
-          <el-button v-if="ticket?.ticketStatus === 'RESOLVED'" size="small" type="success" @click="closeTicketAction">确认关闭</el-button>
           <el-button size="small" type="primary" plain @click="reload">刷新</el-button>
         </div>
       </div>
@@ -64,7 +63,7 @@
           <template v-if="isFormal">
             <span v-if="dispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</span>
             <span v-else-if="dispatchStatus === '未推送'" class="flow-note">
-              未推送 · 先点右上角「推送第三方」
+              未推送 · 先点右上角「推送二级部门」
             </span>
             <ol v-else class="flow-strip" aria-label="办理环节">
               <li
@@ -147,21 +146,24 @@
                   <span v-else-if="!hasVisitPlan" class="ops-locked">未开启自动回访</span>
                 </template>
                 <template v-else-if="!hasVisitPlan">
-                  <el-button
-                    size="small"
-                    type="primary"
-                    plain
-                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                    :loading="visitBusy === 'MANUAL'"
-                    @click="startVisit('MANUAL')"
-                  >人工回访</el-button>
-                  <el-button
-                    size="small"
-                    type="primary"
-                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
-                    :loading="visitBusy === 'AI'"
-                    @click="startVisit('AI')"
-                  >智能体回访</el-button>
+                  <template v-if="canStartFormalVisit">
+                    <el-button
+                      size="small"
+                      type="primary"
+                      plain
+                      :disabled="!!visitBusy"
+                      :loading="visitBusy === 'MANUAL'"
+                      @click="startVisit('MANUAL')"
+                    >人工回访</el-button>
+                    <el-button
+                      size="small"
+                      type="primary"
+                      :disabled="!!visitBusy"
+                      :loading="visitBusy === 'AI'"
+                      @click="startVisit('AI')"
+                    >智能体回访</el-button>
+                  </template>
+                  <span v-else class="ops-locked">正式单应在办结前完成回访</span>
                 </template>
                 <template v-else-if="visitFailed">
                   <el-button size="small" link type="primary" @click="openVisitRecords">查看回访</el-button>
@@ -180,19 +182,19 @@
                     @click="continueAiVisit"
                   >继续回访</el-button>
                   <el-button
-                    v-if="isManualVisit"
+                    v-if="canStartFormalVisit && isManualVisit"
                     size="small"
                     link
                     type="primary"
-                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    :disabled="!!visitBusy"
                     @click="startVisit('AI')"
                   >改智能体</el-button>
                   <el-button
-                    v-else
+                    v-else-if="canStartFormalVisit"
                     size="small"
                     link
                     type="primary"
-                    :disabled="!canVisitOrSatisfaction || !!visitBusy"
+                    :disabled="!!visitBusy"
                     @click="startVisit('MANUAL')"
                   >改人工</el-button>
                 </template>
@@ -202,7 +204,14 @@
                 </template>
                 <template v-else-if="isManualVisit">
                   <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">登记结果</el-button>
-                  <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('AI')">改智能体</el-button>
+                  <el-button
+                    v-if="canStartFormalVisit"
+                    size="small"
+                    link
+                    type="primary"
+                    :disabled="!!visitBusy"
+                    @click="startVisit('AI')"
+                  >改智能体</el-button>
                 </template>
                 <template v-else>
                   <el-tag v-if="visitInFlight" size="small" effect="light" type="warning">回访进行中</el-tag>
@@ -213,7 +222,14 @@
                     :disabled="!canVisitOrSatisfaction || !!visitBusy"
                     @click="continueAiVisit"
                   >继续回访</el-button>
-                  <el-button size="small" link type="primary" :disabled="!canVisitOrSatisfaction || !!visitBusy" @click="startVisit('MANUAL')">改人工</el-button>
+                  <el-button
+                    v-if="canStartFormalVisit"
+                    size="small"
+                    link
+                    type="primary"
+                    :disabled="!!visitBusy"
+                    @click="startVisit('MANUAL')"
+                  >改人工</el-button>
                 </template>
               </span>
             </el-tooltip>
@@ -363,13 +379,61 @@
         </div>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="pushDialogVisible"
+      title="推送二级部门"
+      width="520px"
+      destroy-on-close
+      append-to-body
+      align-center
+      :close-on-click-modal="false"
+      class="ticket-push-dialog"
+    >
+      <p class="push-dialog__tip">将工单推送至二级部门处置，请确认以下信息。</p>
+
+      <dl class="push-summary">
+        <div class="push-summary__item">
+          <dt>转办部门</dt>
+          <dd>
+            {{ pushDeptLabel }}
+            <span v-if="pushDeptIsSuggested" class="push-summary__tag">建议</span>
+          </dd>
+        </div>
+        <div class="push-summary__item">
+          <dt>紧急程度</dt>
+          <dd>
+            <span class="push-summary__urgency" :style="ticket ? urgencyChipStyle(ticket) : undefined">
+              {{ ticket?.urgencyName || '普通' }}
+            </span>
+          </dd>
+        </div>
+      </dl>
+
+      <div class="push-field">
+        <label class="push-field__label"><i>*</i>工单内容</label>
+        <el-input
+          v-model="pushIssueText"
+          type="textarea"
+          :rows="5"
+          maxlength="2000"
+          show-word-limit
+          resize="none"
+          placeholder="请核对并完善诉求描述"
+        />
+      </div>
+
+      <template #footer>
+        <el-button @click="pushDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="dispatchSubmitting" @click="confirmPushDispatch">确认推送</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup name="TicketProcess" lang="ts">
 import {
   applyTicketProcess,
-  closeTicket,
   armSimpleTicketCallback,
   armTicketAiCallback,
   getTicket,
@@ -438,19 +502,29 @@ const canResolve = computed(() => {
   if (!isFormal.value) return true;
   return hasReachedReport.value;
 });
-/** 正式单上报后才可回访/满意度；简易/反馈不限制；办结后仍可补做 */
+/** 正式单上报后才可回访/满意度；简易不限制。正式办结后仅允许补登/查看，不可新建分流 */
 const canVisitOrSatisfaction = computed(() => {
   if (!isFormal.value) return true;
   return hasReachedReport.value;
 });
+/** 正式单：办结前可新建/切换回访分流；办结后只补结果 */
+const canStartFormalVisit = computed(() => isFormal.value && isTicketActive.value && canVisitOrSatisfaction.value);
 const headTitle = computed(() => {
   if (!ticket.value) return '工单处理';
   const parts = [ticket.value.bizCategoryLabel || ticket.value.bizCategory, ticket.value.bizTopicLabel || ticket.value.bizTopic].filter(Boolean);
   return parts.length ? parts.join(' / ') : '工单处理';
 });
-const bannerAccentStyle = computed(() => {
-  const color = ticket.value?.urgencyColor || '#409EFF';
-  return { '--banner-accent': color };
+/** 左侧强调条固定主题蓝，紧急色只落在紧急芯片上，避免整栏发黄发脏 */
+const bannerAccentStyle = computed(() => ({
+  '--banner-accent': 'var(--el-color-primary)'
+}));
+const dispatchPillTone = computed(() => {
+  const status = dispatchStatus.value;
+  if (status === '办结') return 'ok';
+  if (status === '终止') return 'danger';
+  if (status === '未推送' || status === '待签收' || status === '上报') return 'warn';
+  if (status === '—' || !status) return 'muted';
+  return 'info';
 });
 const waterStatusLoading = ref(false);
 const visitBusy = ref<'MANUAL' | 'AI' | false>(false);
@@ -478,7 +552,11 @@ const ticketStatusTone = (status?: string) => {
 };
 const urgencyChipStyle = (row: TicketVO) => {
   const color = row.urgencyColor || '#909399';
-  return { color, borderColor: `${color}55`, backgroundColor: `${color}14` };
+  return {
+    color,
+    borderColor: color,
+    backgroundColor: `${color}18`
+  };
 };
 
 const syncTabTitle = () => {
@@ -512,37 +590,56 @@ const reload = async () => {
 };
 
 const dispatchSubmitting = ref(false);
-const submitDispatch = async () => {
+const pushDialogVisible = ref(false);
+const pushIssueText = ref('');
+const pushDeptLabel = computed(() => {
+  const current = ticket.value;
+  if (!current) return '未指定';
+  return current.assignDeptName || current.suggestedDeptName || '未指定';
+});
+const pushDeptIsSuggested = computed(() => {
+  const current = ticket.value;
+  return !!current && !current.assignDeptName && !!current.suggestedDeptName;
+});
+
+const submitDispatch = () => {
   const current = ticket.value;
   if (!current || dispatchSubmitting.value) return;
+  if (!current.assignDeptName && !current.suggestedDeptName) {
+    ElMessage.warning('请先确认或选择转办部门，再推送二级部门');
+    return;
+  }
+  pushIssueText.value = String(current.callReason || '').trim();
+  pushDialogVisible.value = true;
+};
+
+const confirmPushDispatch = async () => {
+  const current = ticket.value;
+  if (!current || dispatchSubmitting.value) return;
+  const issue = pushIssueText.value.trim();
+  if (!issue) {
+    ElMessage.warning('请填写工单内容');
+    return;
+  }
   dispatchSubmitting.value = true;
   try {
-    const answer = await ElMessageBox.prompt('核对工单内容。系统会按已修改的部门或当前建议取第三方编码。', '推送已登记工单', {
-      inputType: 'textarea',
-      inputValue: current.callReason || '',
-      inputValidator: (text) => !!text?.trim() || '请填写工单内容',
-      confirmButtonText: '确认推送',
-      cancelButtonText: '取消'
-    }).catch(() => null);
-    if (!answer) return;
-    try {
-      const result = await pushWaterSecondaryTicket({
-        ticketNo: current.ticketNo,
-        callerNumber: current.callerNumber || '',
-        accountNo: current.accountNo,
-        issueDescription: answer.value.trim(),
-        urgency: current.urgencyName || '普通',
-        pushedAt: ''
-      });
-      if (!result.accepted || !result.externalTicketNo) {
-        ElMessage.info(secondaryPushFriendlyMessage(result.message));
-        return;
-      }
-      ElMessage.success('已收到第三方回执');
-      await reload();
-    } catch (error: any) {
-      ElMessage.info(secondaryPushFriendlyMessage(error));
+    const result = await pushWaterSecondaryTicket({
+      ticketNo: current.ticketNo,
+      callerNumber: current.callerNumber || '',
+      accountNo: current.accountNo,
+      issueDescription: issue,
+      urgency: current.urgencyName || '普通',
+      pushedAt: ''
+    });
+    if (!result.accepted || !result.externalTicketNo) {
+      ElMessage.info(secondaryPushFriendlyMessage(result.message));
+      return;
     }
+    ElMessage.success('已推送二级部门并收到回执');
+    pushDialogVisible.value = false;
+    await reload();
+  } catch (error: any) {
+    ElMessage.info(secondaryPushFriendlyMessage(error));
   } finally {
     dispatchSubmitting.value = false;
   }
@@ -682,6 +779,11 @@ const consumeVisitAction = async () => {
 
 const startVisit = async (mode: 'MANUAL' | 'AI') => {
   if (!ticket.value?.id || !canVisitOrSatisfaction.value || visitBusy.value) return;
+  // 正式单办结后不允许再新建/切换回访分流
+  if (isFormal.value && ticketResolved.value) {
+    ElMessage.warning('正式工单应在办结前完成回访，办结后仅可查看或补登结果');
+    return;
+  }
   const isManual = mode === 'MANUAL';
   const switching = hasVisitPlan.value && currentVisitMode.value !== mode;
   const title = switching ? (isManual ? '改为人工回访' : '改为智能体回访') : isManual ? '确认人工回访' : '确认智能体回访';
@@ -828,19 +930,6 @@ const submitClose = async () => {
   }
 };
 
-const closeTicketAction = async () => {
-  if (!ticket.value) return;
-  if (!(await assertVisitBeforeClose('确认关闭'))) return;
-  await ElMessageBox.confirm(`确认关闭工单 ${ticket.value.ticketNo} 吗？`, '关闭工单', { type: 'warning' });
-  try {
-    await closeTicket(ticket.value.id);
-    ElMessage.success('工单已关闭');
-    await reload();
-  } catch (error: any) {
-    ElMessage.error(error?.message || '关闭失败');
-  }
-};
-
 watch(ticketId, () => {
   liveDispatchStatus.value = undefined;
   loadTicketMeta();
@@ -867,16 +956,55 @@ watch(ticketId, () => {
   gap: 12px;
   min-height: calc(100vh - 84px);
   padding: 12px 14px 18px;
-  background: #ffffff;
+  font-size: 12px;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 420px at 12% -10%, color-mix(in srgb, var(--brand) 8%, transparent), transparent 60%),
+    linear-gradient(180deg, #f7f9fc 0%, #f3f5f8 100%);
+
+  /* 详情区整体略缩小一档 */
+  :deep(.section-title) {
+    font-size: 13px !important;
+  }
+
+  :deep(.detail-summary .el-descriptions__label),
+  :deep(.detail-summary .el-descriptions__cell.is-bordered-label) {
+    width: 88px !important;
+    min-width: 88px !important;
+    max-width: 88px !important;
+    padding: 7px 10px !important;
+    font-size: 12px !important;
+  }
+
+  :deep(.detail-summary .el-descriptions__content),
+  :deep(.detail-summary .el-descriptions__cell.is-bordered-content) {
+    padding: 7px 12px !important;
+    font-size: 12px !important;
+  }
+
+  :deep(.process-log-card),
+  :deep(.call-record-number),
+  :deep(.timeline-title),
+  :deep(.ticket-flow-block__meta strong) {
+    font-size: 13px !important;
+  }
+
+  :deep(.call-record-meta dt),
+  :deep(.call-record-meta dd),
+  :deep(.call-record-time),
+  :deep(.process-log-meta),
+  :deep(.section-meta) {
+    font-size: 11px !important;
+  }
 }
 
 .process-banner {
   position: relative;
   overflow: hidden;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
+  border: 1px solid #e4e7ed;
+  border-radius: 10px;
   background: #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 
   &::before {
     content: '';
@@ -893,10 +1021,12 @@ watch(ticketId, () => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px 16px;
-  padding: 10px 12px 8px 14px;
+  padding: 12px 14px 10px 16px;
 }
 
 .process-banner__identity {
+  display: grid;
+  gap: 6px;
   min-width: 0;
   flex: 1 1 320px;
 }
@@ -906,7 +1036,7 @@ watch(ticketId, () => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 2px;
+  margin: 0;
 }
 
 .back-btn {
@@ -917,21 +1047,51 @@ watch(ticketId, () => {
 
 .process-banner__no {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: 0.03em;
   font-variant-numeric: tabular-nums;
 }
 
 .status-pill {
   font-style: normal;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--banner-accent, var(--brand)) 18%, #fff);
-  color: var(--banner-accent, var(--brand-deep));
-  border: 1px solid color-mix(in srgb, var(--banner-accent, var(--brand)) 28%, #fff);
-  font-size: 12px;
+  background: #f4f4f5;
+  color: #606266;
+  border: 1px solid #e4e7ed;
+  font-size: 11px;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 18px;
+
+  &[data-tone='info'] {
+    color: var(--brand-deep);
+    border-color: var(--el-color-primary-light-5);
+    background: var(--brand-soft);
+  }
+
+  &[data-tone='warn'] {
+    color: #b88230;
+    border-color: #f3d19a;
+    background: #fdf6ec;
+  }
+
+  &[data-tone='ok'] {
+    color: #529b2e;
+    border-color: #c2e7b0;
+    background: var(--ok-soft);
+  }
+
+  &[data-tone='danger'] {
+    color: #c45656;
+    border-color: #fbc4c4;
+    background: #fef0f0;
+  }
+
+  &[data-tone='muted'] {
+    color: #909399;
+    border-color: #e4e7ed;
+    background: #f4f4f5;
+  }
 }
 
 .process-banner__title-row {
@@ -940,17 +1100,15 @@ watch(ticketId, () => {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  overflow: visible;
 }
 
-.process-banner__identity h1 {
+.process-banner__title {
   margin: 0;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   color: var(--ink);
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 700;
-  line-height: 1.3;
-  white-space: nowrap;
+  line-height: 1.35;
 }
 
 .process-banner__meta {
@@ -959,26 +1117,25 @@ watch(ticketId, () => {
   align-items: center;
   gap: 5px;
   min-width: 0;
-  max-width: 100%;
-  overflow: visible;
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid #ebeef5;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid #e4e7ed;
   border-radius: 999px;
-  background: #fff;
+  background: #fafafa;
   color: #606266;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
 
   &[data-tone='warn'] {
-    color: #b45309;
+    color: #b88230;
     border-color: #f3d19a;
-    background: #fff7e8;
+    background: #fdf6ec;
   }
 
   &[data-tone='info'] {
@@ -993,18 +1150,26 @@ watch(ticketId, () => {
     background: var(--ok-soft);
   }
 
+  &[data-tone='muted'] {
+    color: #909399;
+    border-color: #e4e7ed;
+    background: #f4f4f5;
+  }
+
   &--muted {
     color: #909399;
-    background: #fafafa;
+    border-color: #ebeef5;
+    background: #fff;
+    font-weight: 500;
   }
 }
 
 .process-banner__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   justify-content: flex-end;
-  padding-top: 2px;
+  padding-top: 0;
 
   :deep(.el-button) {
     border-radius: 8px;
@@ -1018,8 +1183,12 @@ watch(ticketId, () => {
   }
 
   :deep(.el-button--warning) {
-    --el-button-bg-color: #e6a23c;
-    --el-button-border-color: #e6a23c;
+    --el-button-bg-color: #fdf6ec;
+    --el-button-text-color: #b88230;
+    --el-button-border-color: #f3d19a;
+    --el-button-hover-text-color: #fff;
+    --el-button-hover-bg-color: #e6a23c;
+    --el-button-hover-border-color: #e6a23c;
   }
 }
 
@@ -1028,9 +1197,9 @@ watch(ticketId, () => {
   flex-wrap: wrap;
   align-items: stretch;
   gap: 8px;
-  padding: 8px 10px 10px 12px;
-  border-top: 1px solid #f0f0f0;
-  background: #fafafa;
+  padding: 8px 12px 10px 14px;
+  border-top: 1px solid #eef0f3;
+  background: linear-gradient(180deg, #fbfcfd 0%, #f6f8fa 100%);
 }
 
 .process-banner__flow,
@@ -1049,7 +1218,7 @@ watch(ticketId, () => {
 
 .process-banner__flow {
   flex: 0 1 auto;
-  border: 1px solid #e1f3d8;
+  border: 1px solid #ebeef5;
   background: #fff;
 }
 
@@ -1104,7 +1273,7 @@ watch(ticketId, () => {
   flex: 0 1 auto;
   min-width: 0;
   color: #909399;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -1139,7 +1308,7 @@ watch(ticketId, () => {
 
 .flow-note {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
 
   &--warn {
     color: #b45309;
@@ -1246,11 +1415,12 @@ watch(ticketId, () => {
 
 :deep(.detail-body) {
   flex: 1;
-  padding: 14px 16px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 :deep(.detail-container.is-page) {
@@ -1258,27 +1428,22 @@ watch(ticketId, () => {
 }
 
 :deep(.detail-summary) {
-  --el-descriptions-item-bordered-label-background: #fafafa;
+  --el-descriptions-item-bordered-label-background: #f7f8fa;
 }
 
-:deep(.detail-left .section-title) {
-  color: #303133;
+:deep(.ticket-layout .detail-body) {
+  flex-direction: column;
 }
 
-:deep(.water-dispatch-panel),
-:deep(.ticket-process-panel),
-:deep(.custom-detail) {
-  border: 1px solid #ebeef5 !important;
-  border-radius: 8px;
-  background: #fff !important;
-  padding: 10px 12px;
+:deep(.ticket-layout .detail-left) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
 }
 
-:deep(.side-panel) {
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  background: #fff;
-  padding: 8px 10px;
+:deep(.ticket-layout .detail-summary) {
+  --el-descriptions-item-bordered-label-background: #f7f9fb;
 }
 
 :deep(.el-tabs__item.is-active) {
@@ -1334,6 +1499,129 @@ watch(ticketId, () => {
     border-top: 1px solid var(--close-line);
     background: #fff;
   }
+}
+
+.ticket-push-dialog.el-dialog {
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+
+  .el-dialog__header {
+    margin: 0;
+    padding: 16px 20px 0;
+  }
+
+  .el-dialog__title {
+    color: #1f2937;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .el-dialog__body {
+    padding: 12px 20px 4px;
+  }
+
+  .el-dialog__footer {
+    padding: 12px 20px 16px;
+  }
+}
+
+.push-dialog__tip {
+  margin: 0 0 14px;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.push-summary {
+  display: grid;
+  gap: 0;
+  margin: 0 0 16px;
+  padding: 4px 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.push-summary__item {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #eef0f3;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  dt {
+    margin: 0;
+    color: #9ca3af;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #111827;
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.35;
+    word-break: break-all;
+  }
+}
+
+.push-summary__tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.push-summary__urgency {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.push-field {
+  margin-bottom: 4px;
+}
+
+.push-field__label {
+  display: block;
+  margin-bottom: 8px;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 650;
+
+  i {
+    margin-right: 4px;
+    color: #ef4444;
+    font-style: normal;
+  }
+}
+
+.push-field .el-textarea__inner {
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .close-dialog__head {

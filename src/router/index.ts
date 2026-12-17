@@ -236,6 +236,12 @@ export const constantRoutes: RouteRecordRaw[] = [
         meta: { title: '回访分流' }
       },
       {
+        path: 'visit-conditions',
+        redirect: '/callcenter/water-visit-conditions',
+        hidden: true,
+        meta: { title: '分流条件' }
+      },
+      {
         path: 'water-integration',
         redirect: '/callcenter/water-integration',
         hidden: true,
@@ -333,7 +339,7 @@ export const constantRoutes: RouteRecordRaw[] = [
         path: '',
         component: () => import('@/views/callcenter/ticket/index.vue'),
         name: 'TicketWorkflowForm',
-        meta: { title: '工单办理', activeMenu: '/callcenter/callcenter-operation/ticket' }
+        meta: { title: '正式工单', activeMenu: '/callcenter/callcenter-operation/ticket' }
       },
       {
         path: 'process/:id',
@@ -404,6 +410,18 @@ export const constantRoutes: RouteRecordRaw[] = [
     ]
   },
   {
+    path: '/callcenter/water-visit-conditions',
+    component: Layout,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/callcenter/water-visit-conditions/index.vue'),
+        name: 'WaterVisitConditions',
+        meta: { title: '分流条件', icon: 'list' }
+      }
+    ]
+  },
+  {
     path: '/callcenter/water-outage',
     component: Layout,
     children: [
@@ -451,6 +469,16 @@ export const constantRoutes: RouteRecordRaw[] = [
   {
     path: '/water-hotline/business-config',
     redirect: '/callcenter/water-business-config',
+    hidden: true
+  },
+  {
+    path: '/water-hotline/visit-conditions',
+    redirect: '/callcenter/water-visit-conditions',
+    hidden: true
+  },
+  {
+    path: '/water-manage/visit-conditions',
+    redirect: '/callcenter/water-visit-conditions',
     hidden: true
   },
   {

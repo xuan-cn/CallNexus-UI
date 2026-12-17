@@ -177,7 +177,7 @@ const { sys_normal_disable } = toRefs<any>(proxy?.useDict('sys_normal_disable'))
 
 const postList = ref<PostVO[]>([]);
 const loading = ref(true);
-const showSearch = ref(true);
+const showSearch = ref(false);
 const ids = ref<Array<number | string>>([]);
 const single = ref(true);
 const multiple = ref(true);

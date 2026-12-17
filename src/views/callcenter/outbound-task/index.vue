@@ -15,7 +15,7 @@
     </div>
 
     <el-card shadow="never" class="filter-card">
-      <el-form :model="query" inline @submit.prevent>
+      <el-form :model="query" inline :class="{ 'is-search-collapsed': !queryExpanded }" @submit.prevent>
         <el-form-item label="客户"><el-input v-model="query.keyword" clearable placeholder="姓名或电话号码" @keyup.enter="search" /></el-form-item>
         <el-form-item label="客户类型"><el-input v-model="query.customerType" clearable /></el-form-item>
         <el-form-item label="来源渠道"><el-input v-model="query.sourceChannel" clearable /></el-form-item>
@@ -36,7 +36,8 @@
         </el-form-item>
         <el-form-item
           ><el-button type="primary" icon="Search" @click="search">查询</el-button
-          ><el-button icon="Refresh" @click="reset">重置</el-button></el-form-item
+          ><el-button icon="Refresh" @click="reset">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" /></el-form-item
         >
       </el-form>
     </el-card>
@@ -199,6 +200,10 @@ import type {
   CompleteClickDialForm,
   CustomerDialAttemptVO
 } from '@/api/callcenter/click-dial/types';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 const router = useRouter();
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;

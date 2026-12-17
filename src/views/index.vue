@@ -6,7 +6,7 @@
       <div class="page-head-copy">
         <div class="eyebrow"><span class="live-dot"></span>{{ periodKicker }}</div>
         <h1>智能客服业务看板</h1>
-        <p>待办 / 未分配看当前存量；时段切换只影响新增与话务发生量。</p>
+        <p>电话与智能体跟所选时段；工单看当前存量。</p>
       </div>
       <div class="page-head-aside">
         <div class="page-head-meta">
@@ -64,23 +64,56 @@
       <article class="panel overview-panel">
         <div class="panel-header">
           <div class="panel-title">
-            <h2>工单概况</h2>
-            <span class="panel-scope">当前状态 · 不受时段影响</span>
+            <h2>工单 · 按节点</h2>
+            <span class="panel-scope">只统计在办环节</span>
           </div>
           <div class="panel-header-aside">
-            <span class="panel-meta">{{ periodPrefix }}新建 {{ overview?.ticketPeriodNew || 0 }}</span>
-            <el-button text type="primary" @click="openTicket">查看工单</el-button>
+            <span class="panel-meta">在办 {{ ticketActiveTotal }} · 办结 {{ ticketResolvedTotal }}</span>
+            <el-button text type="primary" @click="openTicket({ ticketKind: 'formal' })">正式工单</el-button>
           </div>
         </div>
+        <div class="overview-body overview-body--nodes">
+          <div ref="ticketChartRef" class="overview-chart overview-chart--nodes" />
+          <div class="node-list">
+            <button
+              v-for="item in ticketActiveBars"
+              :key="item.label"
+              type="button"
+              class="node-row"
+              :class="{ 'is-attention': item.warn }"
+              @click="openTicketByNode(item.node)"
+            >
+              <span class="node-row__name">
+                <i class="stat-dot" :style="{ background: item.color }" />
+                {{ item.label }}
+              </span>
+              <span class="node-row__bar" aria-hidden="true">
+                <i :style="{ width: nodeShare(item.value), background: item.color }" />
+              </span>
+              <strong class="node-row__num">{{ item.value }}</strong>
+            </button>
+            <p v-if="!ticketActiveBars.length" class="node-empty">当前无在办工单</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel overview-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <h2>智能体状态</h2>
+            <span class="panel-scope">{{ periodPrefix }}发生量</span>
+          </div>
+          <el-button text type="primary" @click="openAiTickets">智能体工单</el-button>
+        </div>
         <div class="overview-body">
-          <div ref="ticketChartRef" class="overview-chart" />
+          <div ref="aiChartRef" class="overview-chart" />
           <div class="overview-legend">
             <button
-              v-for="item in ticketBars"
+              v-for="item in aiBars"
               :key="item.label"
               type="button"
               class="legend-row"
-              @click="openTicketByStatus(item.status)"
+              @click="item.onClick()"
             >
               <span class="legend-label">
                 <i class="stat-dot" :style="{ background: item.color }" />
@@ -91,58 +124,14 @@
           </div>
         </div>
       </article>
-
-      <article class="panel overview-panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <h2>客户概况</h2>
-            <span class="panel-scope">总量/分配为当前 · 新增跟时段</span>
-          </div>
-          <el-button text type="primary" @click="openCustomer">查看客户</el-button>
-        </div>
-        <div class="overview-body">
-          <div ref="customerChartRef" class="overview-chart" />
-          <div class="overview-legend">
-            <button type="button" class="legend-row" @click="openCustomer">
-              <span class="legend-label">
-                <i class="stat-dot" style="background: #94a3b8" />
-                当前总量
-              </span>
-              <strong>{{ overview?.customerTotal || 0 }}</strong>
-            </button>
-            <button type="button" class="legend-row" @click="openPeriodNewCustomer">
-              <span class="legend-label">
-                <i class="stat-dot" style="background: #2563eb" />
-                {{ periodPrefix }}新增
-              </span>
-              <strong>{{ overview?.customerPeriodNew || 0 }}</strong>
-            </button>
-            <button type="button" class="legend-row is-warn" @click="openUnassignedCustomer">
-              <span class="legend-label">
-                <i class="stat-dot" style="background: #6366f1" />
-                当前未分配
-              </span>
-              <strong>{{ overview?.customerUnassigned || 0 }}</strong>
-            </button>
-            <button type="button" class="legend-row" @click="openAssignedCustomer">
-              <span class="legend-label">
-                <i class="stat-dot" style="background: #0ea5e9" />
-                当前已分配
-              </span>
-              <strong>{{ customerAssigned }}</strong>
-            </button>
-          </div>
-        </div>
-      </article>
     </section>
 
     <section class="panel traffic-panel">
       <div class="panel-header">
         <div class="panel-title">
-          <h2>话务与任务</h2>
-          <span class="panel-scope">{{ periodPrefix }}发生量 · 留言为当前待办</span>
+          <h2>{{ periodPrefix }}呼入</h2>
+          <span class="panel-scope">智能体 / 人工 / 自动回访</span>
         </div>
-        <el-button text type="primary" @click="openCallRecord()">通话记录</el-button>
       </div>
       <div class="traffic-strip">
         <div
@@ -196,27 +185,28 @@
         </div>
       </article>
 
-      <article class="panel panel-fill">
+      <article class="panel panel-fill quick-entry">
         <div class="panel-header">
           <div class="panel-title">
             <h2>快捷入口</h2>
           </div>
-          <span class="panel-meta">常用功能</span>
+          <span class="quick-entry__badge">常用功能</span>
         </div>
-        <div class="quick-grid">
+        <div class="quick-entry__grid">
           <button
             v-for="action in quickActions"
             :key="action.label"
             type="button"
-            :class="`tone-${action.tone}`"
+            class="quick-tile"
+            :class="`is-${action.tone}`"
             @click="handleQuickAction(action)"
           >
-            <span class="quick-icon" :class="action.tone"><el-icon><component :is="action.icon" /></el-icon></span>
-            <div class="quick-copy">
-              <strong>{{ action.label }}</strong>
-              <small>{{ action.desc }}</small>
-            </div>
-            <el-icon class="quick-arrow"><ArrowRight /></el-icon>
+            <span class="quick-tile__icon"><el-icon><component :is="action.icon" /></el-icon></span>
+            <span class="quick-tile__text">
+              <span class="quick-tile__title">{{ action.label }}</span>
+              <span class="quick-tile__desc">{{ action.desc }}</span>
+            </span>
+            <el-icon class="quick-tile__arrow"><ArrowRight /></el-icon>
           </button>
         </div>
       </article>
@@ -227,16 +217,16 @@
 <script setup name="Index" lang="ts">
 import {
   ArrowRight,
-  Bell,
-  CircleCheck,
+  Cpu,
   DataAnalysis,
   Document,
+  Headset,
+  Monitor,
   Phone,
-  PhoneFilled,
   Refresh,
+  Share,
   Tickets,
-  User,
-  UserFilled
+  Warning
 } from '@element-plus/icons-vue';
 import { getHomeBusinessOverview, type HomeBusinessOverview } from '@/api/callcenter/home-overview';
 import { ElMessage } from 'element-plus';
@@ -324,98 +314,132 @@ const syncPeriodModeByRange = () => {
   periodMode.value = 'day';
 };
 
-const ticketPending = computed(
-  () => Number(overview.value?.ticketOpen || 0) + Number(overview.value?.ticketProcessing || 0)
-);
-
-const navigateDashboard = (key: DashboardLinkKey, query?: Record<string, string>) => {
-  const path = resolveDashboardPath(key);
-  if (!path || !isNavigablePath(path)) return;
-  void router.push(query ? { path, query } : path);
-};
-
 const periodQuery = () => {
   const { beginDate, endDate } = periodRange.value;
   return { beginDate, endDate };
 };
 
-const openCustomer = () => navigateDashboard('customer');
-const openTicket = () => navigateDashboard('ticket');
-// 工单概况/待办是「当前状态存量」，不按创建日切；话务类才带时段
-const openTicketByStatus = (ticketStatus: string) =>
-  navigateDashboard('ticket', { ticketKind: 'ALL', ticketStatus });
-const openTicketTodo = () =>
-  navigateDashboard('ticket', { ticketKind: 'ALL', todo: '1' });
-const openCallRecord = (extra?: Record<string, string>) =>
-  navigateDashboard('callRecord', { ...periodQuery(), ...extra });
-const openOutboundTask = () => navigateDashboard('outboundTask', periodQuery());
-const openUnassignedCustomer = () => navigateDashboard('customer', { assignmentState: 'UNASSIGNED' });
-const openAssignedCustomer = () => navigateDashboard('customer', { assignmentState: 'ASSIGNED' });
-const openPeriodNewCustomer = () => navigateDashboard('customer', { periodNew: '1', ...periodQuery() });
-const openVoicemail = () => navigateDashboard('voicemail', { status: 'UNHANDLED' });
-
-const customerAssigned = computed(() =>
-  Math.max(0, Number(overview.value?.customerTotal || 0) - Number(overview.value?.customerUnassigned || 0))
-);
-
 const metrics = computed(() => [
   {
-    label: '当前待办工单',
-    value: ticketPending.value,
+    label: '工单总量',
+    value: overview.value?.ticketTotal || 0,
     suffix: '',
-    change: `当前工单总量 ${overview.value?.ticketTotal || 0}`,
-    positive: ticketPending.value === 0,
-    alert: ticketPending.value > 0,
+    change: '当前存量',
+    positive: true,
+    alert: false,
     tone: 'blue',
     icon: Tickets,
-    onClick: openTicketTodo
+    onClick: () => openTicket()
   },
   {
-    label: '当前未分配客户',
-    value: overview.value?.customerUnassigned || 0,
+    label: '简易工单',
+    value: overview.value?.ticketSimple || 0,
     suffix: '',
-    change: `当前客户总量 ${overview.value?.customerTotal || 0}`,
-    positive: (overview.value?.customerUnassigned || 0) === 0,
-    alert: (overview.value?.customerUnassigned || 0) > 0,
-    tone: 'blue',
-    icon: UserFilled,
-    onClick: openUnassignedCustomer
-  },
-  {
-    label: `${periodPrefix.value}新增客户`,
-    value: overview.value?.customerPeriodNew || 0,
-    suffix: '',
-    change: `跟时段 · 客户池 ${overview.value?.customerTotal || 0}`,
-    positive: (overview.value?.customerPeriodNew || 0) > 0,
+    change: '当前存量',
+    positive: true,
     alert: false,
     tone: 'blue',
-    icon: User,
-    onClick: openPeriodNewCustomer
+    icon: Document,
+    onClick: () => openTicketByKind('simple')
   },
   {
-    label: `${periodPrefix.value}接通率`,
-    value: overview.value?.answerRate || 0,
-    suffix: '%',
-    change: `跟时段 · 呼入 ${overview.value?.inboundCount || 0} · 呼出 ${overview.value?.outboundCount || 0}`,
-    positive: (overview.value?.answerRate || 0) >= 80,
+    label: '正式工单',
+    value: overview.value?.ticketFormal || 0,
+    suffix: '',
+    change: '当前存量',
+    positive: true,
+    alert: false,
+    tone: 'blue',
+    icon: Tickets,
+    onClick: () => openTicketByKind('formal')
+  },
+  {
+    label: '政府工单',
+    value: overview.value?.ticketGov || 0,
+    suffix: '',
+    change: '来源 12345',
+    positive: true,
     alert: false,
     tone: 'green',
-    icon: Phone,
+    icon: Share,
+    onClick: () => openTicket({ ticketKind: 'ALL', callSource: 'GOV' })
+  }
+]);
+
+const TICKET_NODE_COLORS: Record<string, string> = {
+  未推送: '#94a3b8',
+  待签收: '#f59e0b',
+  已签收: '#3b82f6',
+  派工: '#6366f1',
+  进场: '#8b5cf6',
+  处理中: '#2563eb',
+  上报: '#f97316',
+  办结: '#10b981',
+  终止: '#94a3b8'
+};
+
+const ticketBars = computed(() => {
+  const nodes = overview.value?.ticketNodes;
+  if (nodes?.length) {
+    return nodes.map((item) => ({
+      label: item.node,
+      node: item.node,
+      value: Number(item.count || 0),
+      color: TICKET_NODE_COLORS[item.node] || '#64748b',
+      warn: item.node === '未推送' || item.node === '待签收' || item.node === '上报'
+    }));
+  }
+  // 后端未返回节点时，回退工单状态（兼容旧接口）
+  return [
+    { label: '待处理', node: '', value: Number(overview.value?.ticketOpen || 0), color: '#818cf8', warn: true },
+    { label: '处理中', node: '', value: Number(overview.value?.ticketProcessing || 0), color: '#2563eb', warn: false },
+    { label: '已办结', node: '', value: Number(overview.value?.ticketResolved || 0), color: '#0ea5e9', warn: false },
+    { label: '已关闭', node: '', value: Number(overview.value?.ticketClosed || 0), color: '#94a3b8', warn: false }
+  ];
+});
+
+/** 终态节点：办结量过大，不进环图，避免把在办挤没 */
+const TICKET_SETTLED_NODES = new Set(['办结', '终止', '已办结', '已关闭']);
+const ticketActiveBars = computed(() =>
+  ticketBars.value
+    .filter((item) => !TICKET_SETTLED_NODES.has(item.label) && item.value > 0)
+    .sort((a, b) => b.value - a.value)
+);
+const ticketActiveTotal = computed(() => ticketActiveBars.value.reduce((sum, item) => sum + item.value, 0));
+const ticketResolvedTotal = computed(() => {
+  const hit = ticketBars.value.find((item) => item.label === '办结' || item.label === '已办结');
+  return hit?.value || Number(overview.value?.ticketResolved || 0);
+});
+const nodeShare = (value: number) => {
+  const total = ticketActiveTotal.value || 1;
+  return `${Math.max(4, Math.round((value / total) * 100))}%`;
+};
+
+const aiBars = computed(() => [
+  {
+    label: '智能接听',
+    value: Number(overview.value?.aiAnswerCount || 0),
+    color: '#2563eb',
+    onClick: () => openCallRecord({ direction: 'INBOUND' })
+  },
+  {
+    label: '生成工单',
+    value: Number(overview.value?.aiTicketCount || 0),
+    color: '#0ea5e9',
+    onClick: () => openAiTickets()
+  },
+  {
+    label: '转人工',
+    value: Number(overview.value?.aiTransferCount || 0),
+    color: '#818cf8',
     onClick: () => openCallRecord()
   }
 ]);
 
-const ticketBars = computed(() => [
-  { label: '待处理', value: Number(overview.value?.ticketOpen || 0), color: '#818cf8', status: 'OPEN' },
-  { label: '处理中', value: Number(overview.value?.ticketProcessing || 0), color: '#2563eb', status: 'PROCESSING' },
-  { label: '已解决', value: Number(overview.value?.ticketResolved || 0), color: '#0ea5e9', status: 'RESOLVED' },
-  { label: '已关闭', value: Number(overview.value?.ticketClosed || 0), color: '#94a3b8', status: 'CLOSED' }
-]);
-
 const ticketChartRef = ref<HTMLDivElement>();
-const customerChartRef = ref<HTMLDivElement>();
+const aiChartRef = ref<HTMLDivElement>();
 let ticketChart: echarts.ECharts | undefined;
-let customerChart: echarts.ECharts | undefined;
+let aiChart: echarts.ECharts | undefined;
 
 const doughnutOption = (data: Array<{ name: string; value: number; color: string }>, emptyText: string) => {
   const total = data.reduce((sum, item) => sum + item.value, 0);
@@ -466,23 +490,20 @@ const renderTicketChart = () => {
   ticketChart ||= echarts.init(ticketChartRef.value);
   ticketChart.setOption(
     doughnutOption(
-      ticketBars.value.map((item) => ({ name: item.label, value: item.value, color: item.color })),
-      '当前工单'
+      ticketActiveBars.value.map((item) => ({ name: item.label, value: item.value, color: item.color })),
+      '在办'
     ),
     true
   );
 };
 
-const renderCustomerChart = () => {
-  if (!customerChartRef.value) return;
-  customerChart ||= echarts.init(customerChartRef.value);
-  customerChart.setOption(
+const renderAiChart = () => {
+  if (!aiChartRef.value) return;
+  aiChart ||= echarts.init(aiChartRef.value);
+  aiChart.setOption(
     doughnutOption(
-      [
-        { name: '未分配', value: Number(overview.value?.customerUnassigned || 0), color: '#6366f1' },
-        { name: '已分配', value: customerAssigned.value, color: '#0ea5e9' }
-      ],
-      '客户'
+      aiBars.value.map((item) => ({ name: item.label, value: item.value, color: item.color })),
+      '智能体'
     ),
     true
   );
@@ -491,66 +512,42 @@ const renderCustomerChart = () => {
 const renderOverviewCharts = async () => {
   await nextTick();
   renderTicketChart();
-  renderCustomerChart();
+  renderAiChart();
 };
 
 const resizeOverviewCharts = () => {
   ticketChart?.resize();
-  customerChart?.resize();
+  aiChart?.resize();
 };
 
 const trafficStats = computed(() => [
   {
-    label: `${periodPrefix.value}呼入`,
-    value: overview.value?.inboundCount || 0,
+    label: '智能体接待',
+    value: overview.value?.aiAnswerCount || 0,
     suffix: '',
     warn: false,
-    icon: PhoneFilled,
+    icon: Cpu,
     onClick: () => openCallRecord({ direction: 'INBOUND' })
   },
   {
-    label: `${periodPrefix.value}呼出`,
-    value: overview.value?.outboundCount || 0,
+    label: '人工接待',
+    value: overview.value?.agentAnswerCount || 0,
     suffix: '',
     warn: false,
-    icon: Phone,
-    onClick: () => openCallRecord({ direction: 'OUTBOUND' })
+    icon: Headset,
+    onClick: () => openCallRecord({ direction: 'INBOUND' })
   },
   {
-    label: `${periodPrefix.value}接通`,
-    value: overview.value?.answeredCount || 0,
+    label: '自动回访',
+    value: overview.value?.autoCallbackCount || 0,
     suffix: '',
     warn: false,
-    icon: CircleCheck,
-    onClick: () => openCallRecord({ answerResult: 'ANSWERED' })
-  },
-  {
-    label: `${periodPrefix.value}接通率`,
-    value: overview.value?.answerRate || 0,
-    suffix: '%',
-    warn: false,
-    icon: DataAnalysis,
-    onClick: () => openCallRecord()
-  },
-  {
-    label: '外呼完成率',
-    value: overview.value?.outboundCompletionRate || 0,
-    suffix: '%',
-    warn: false,
-    icon: Document,
-    onClick: () => openOutboundTask()
-  },
-  {
-    label: '当前未处理留言',
-    value: overview.value?.voicemailPending || 0,
-    suffix: '',
-    warn: Number(overview.value?.voicemailPending || 0) > 0,
-    icon: Bell,
-    onClick: () => openVoicemail()
+    icon: Share,
+    onClick: () => openTicket({ ...periodQuery(), visitMode: 'AI' })
   }
 ]);
 
-type TodoAction = 'TICKET' | 'CUSTOMER' | 'CALL' | 'VOICEMAIL' | 'OUTBOUND';
+type TodoAction = 'VISIT' | 'FLOW' | 'RESOLVE';
 type TodoItem = {
   title: string;
   description: string;
@@ -564,50 +561,47 @@ type TodoItem = {
 
 const todos = computed<TodoItem[]>(() => [
   {
-    title: '当前待办工单',
-    description: ticketPending.value > 0 ? '当前待处理/处理中工单' : '暂无待办工单',
-    count: `${ticketPending.value} 单`,
+    title: '待回访客户',
+    description: (overview.value?.ticketVisitPending || 0) > 0 ? '人工 / 智能体待回访' : '暂无待回访',
+    count: `${overview.value?.ticketVisitPending || 0} 单`,
+    tone: 'blue',
+    tagType: 'warning',
+    icon: Share,
+    urgent: (overview.value?.ticketVisitPending || 0) > 0,
+    action: 'VISIT'
+  },
+  {
+    title: '待流转工单',
+    description: (overview.value?.ticketFlowPending || 0) > 0 ? '正式单待处理' : '暂无待流转',
+    count: `${overview.value?.ticketFlowPending || 0} 单`,
     tone: 'blue',
     tagType: 'info',
+    icon: Document,
+    urgent: (overview.value?.ticketFlowPending || 0) > 0,
+    action: 'FLOW'
+  },
+  {
+    title: '待办结工单',
+    description: (overview.value?.ticketResolvePending || 0) > 0 ? '处理中待办结' : '暂无待办结',
+    count: `${overview.value?.ticketResolvePending || 0} 单`,
+    tone: 'green',
+    tagType: 'success',
     icon: Tickets,
-    urgent: ticketPending.value > 0,
-    action: 'TICKET'
-  },
-  {
-    title: '当前未分配客户',
-    description: (overview.value?.customerUnassigned || 0) > 0 ? '客户资料待分配跟进' : '客户均已分配',
-    count: `${overview.value?.customerUnassigned || 0} 位`,
-    tone: 'blue',
-    tagType: 'info',
-    icon: UserFilled,
-    urgent: (overview.value?.customerUnassigned || 0) > 0,
-    action: 'CUSTOMER'
-  },
-  {
-    title: '当前未处理留言',
-    description: (overview.value?.voicemailPending || 0) > 0 ? '客户留言需要回访' : '暂无待处理留言',
-    count: `${overview.value?.voicemailPending || 0} 条`,
-    tone: 'blue',
-    tagType: 'info',
-    icon: Bell,
-    urgent: (overview.value?.voicemailPending || 0) > 0,
-    action: 'VOICEMAIL'
-  },
-  {
-    title: `${periodPrefix.value}呼入 / 呼出`,
-    description: `时段发生量 · 接通率 ${overview.value?.answerRate || 0}%`,
-    count: `${overview.value?.inboundCount || 0} / ${overview.value?.outboundCount || 0}`,
-    tone: 'blue',
-    tagType: 'info',
-    icon: Phone,
-    urgent: false,
-    action: 'CALL'
+    urgent: (overview.value?.ticketResolvePending || 0) > 0,
+    action: 'RESOLVE'
   }
 ]);
 
 const activeTodoCount = computed(() => todos.value.filter((item) => item.urgent).length);
 
-type DashboardLinkKey = 'customer' | 'ticket' | 'callRecord' | 'outboundTask' | 'screenHome' | 'voicemail';
+type DashboardLinkKey =
+  | 'ticket'
+  | 'callRecord'
+  | 'workspace'
+  | 'report'
+  | 'screenHome'
+  | 'outage'
+  | 'ticketVisit';
 type QuickAction = {
   label: string;
   desc: string;
@@ -624,51 +618,65 @@ type DashboardRouteTarget = {
 };
 
 const dashboardRouteTargets: Record<DashboardLinkKey, DashboardRouteTarget> = {
-  customer: {
-    titles: ['客户列表', '客户', '客户管理'],
-    names: ['Customer', 'customer'],
-    pathEnds: ['/customer/customer', '/biz-center/customer', '/callcenter/customer', '/customer'],
-    fallbacks: ['/customer/customer', '/biz-center/customer', '/callcenter/customer']
-  },
   ticket: {
-    titles: ['工单列表', '工单', '工单管理'],
+    titles: ['正式工单', '工单列表', '工单', '工单管理', '全部工单', '政府工单'],
     names: ['Ticket', 'ticket'],
-    pathEnds: ['/ticket/ticket', '/biz-center/ticket', '/callcenter/ticket', '/ticket'],
-    fallbacks: ['/ticket/ticket', '/biz-center/ticket', '/callcenter/ticket']
+    pathEnds: [
+      '/ticket/ticket',
+      '/biz-center/ticket',
+      '/callcenter/ticket',
+      '/ticket-all',
+      '/ticket-simple',
+      '/ticket-gov',
+      '/ticket'
+    ],
+    fallbacks: ['/callcenter/ticket', '/ticket/ticket']
   },
   callRecord: {
     titles: ['通话记录'],
     names: ['call-record', 'CallRecord'],
     pathEnds: ['/call-record', '/callcenter/call-record'],
-    fallbacks: ['/call-record', '/callcenter/call-record']
+    fallbacks: ['/callcenter/call-record', '/call-record']
   },
-  outboundTask: {
-    titles: ['外呼任务'],
-    names: ['outbound-task', 'OutboundTask'],
-    pathEnds: ['/outbound-task', '/callcenter/outbound-task'],
-    fallbacks: ['/outbound-task', '/callcenter/outbound-task']
+  workspace: {
+    titles: ['坐席工作台', '工作台'],
+    names: ['agent-workspace', 'AgentWorkspace'],
+    pathEnds: ['/callcenter/agent-workspace', '/agent-workspace'],
+    fallbacks: ['/callcenter/agent-workspace']
+  },
+  report: {
+    titles: ['话务量一览', '客服业务报表', '统计报表'],
+    names: ['traffic', 'Traffic'],
+    pathEnds: ['/water-report/legacy/traffic', '/report/traffic'],
+    fallbacks: ['/water-report/legacy/traffic']
   },
   screenHome: {
-    titles: ['首页大屏'],
+    titles: ['热线数据大屏', '首页大屏'],
     names: ['ScreenHomeMenu', 'ScreenHome'],
-    pathEnds: ['/screen/home', '/data-screen/home'],
-    fallbacks: ['/screen/home', '/data-screen/home']
+    pathEnds: ['/water-hotline-screen', '/screen/home', '/data-screen/home'],
+    fallbacks: ['/water-hotline-screen', '/screen/home']
   },
-  voicemail: {
-    titles: ['语音留言'],
-    names: ['voicemail', 'Voicemail'],
-    pathEnds: ['/voicemail', '/callcenter/voicemail'],
-    fallbacks: ['/voicemail', '/callcenter/voicemail']
+  outage: {
+    titles: ['停水管理'],
+    names: ['water-outage', 'WaterOutage'],
+    pathEnds: ['/callcenter/water-outage', '/water-outage'],
+    fallbacks: ['/callcenter/water-outage']
+  },
+  ticketVisit: {
+    titles: ['全部工单', '正式工单', '回访管理', '工单回访'],
+    names: ['ticket-all', 'TicketAll', 'ticket-visit', 'TicketVisit'],
+    pathEnds: ['/ticket-all', '/callcenter/ticket-visit', '/ticket-visit'],
+    fallbacks: ['/callcenter/ticket']
   }
 };
 
 const quickActions: QuickAction[] = [
-  { label: '客户管理', desc: '客户资料与跟进', tone: 'blue', icon: User, routeKey: 'customer' },
-  { label: '工单管理', desc: '服务闭环处理', tone: 'blue', icon: Tickets, routeKey: 'ticket' },
-  { label: '通话记录', desc: '呼入呼出明细', tone: 'blue', icon: Document, routeKey: 'callRecord' },
-  { label: '外呼任务', desc: '任务进度跟踪', tone: 'green', icon: Phone, routeKey: 'outboundTask' },
-  { label: '首页大屏', desc: '现场实时监控', tone: 'green', icon: DataAnalysis, routeKey: 'screenHome' },
-  { label: '未分配客户', desc: '待分配线索', tone: 'blue', icon: UserFilled, routeKey: 'customer' }
+  { label: '工作台', desc: '坐席接听处理', tone: 'blue', icon: Headset, routeKey: 'workspace' },
+  { label: '工单管理', desc: '工单闭环处理', tone: 'blue', icon: Tickets, routeKey: 'ticket' },
+  { label: '通话记录', desc: '呼入呼出明细', tone: 'blue', icon: Phone, routeKey: 'callRecord' },
+  { label: '报表', desc: '话务与业务统计', tone: 'green', icon: DataAnalysis, routeKey: 'report' },
+  { label: '大屏', desc: '现场实时监控', tone: 'green', icon: Monitor, routeKey: 'screenHome' },
+  { label: '停水管理', desc: '停水计划发布', tone: 'blue', icon: Warning, routeKey: 'outage' }
 ];
 
 const EXCLUDED_DASHBOARD_ROUTE_NAMES = new Set(['TicketWorkflowForm', 'CustomerDetailWorkspace']);
@@ -770,19 +778,69 @@ const refreshDashboard = async () => {
   ElMessage.success('首页数据已刷新');
 };
 
+const navigateDashboard = (key: DashboardLinkKey, query?: Record<string, string>) => {
+  const path = resolveDashboardPath(key);
+  if (!path || !isNavigablePath(path)) return;
+  if (key === 'screenHome' && (path.includes('water-hotline-screen') || path.includes('/screen/'))) {
+    window.open(path, '_blank');
+    return;
+  }
+  void router.push(query ? { path, query } : path);
+};
+
+const resolveTicketPathByKind = (ticketKind?: string, callSource?: string) => {
+  const source = String(callSource || '').toUpperCase();
+  const kind =
+    source === 'GOV' || source === 'GOVERNMENT' || source === 'GOV_12345' ? 'gov' : String(ticketKind || 'ALL');
+  const titleMap: Record<string, string[]> = {
+    formal: ['正式工单'],
+    simple: ['简易工单'],
+    ALL: ['全部工单', '正式工单'],
+    gov: ['政府工单'],
+    aiDrafts: ['智能体草稿']
+  };
+  const titles = titleMap[kind] || titleMap.ALL;
+  const pages = router.getRoutes().filter(isDashboardPageRoute);
+  const byTitle = pickBestPath(
+    pages.filter((route) => titles.includes(String(route.meta?.title || ''))).map((route) => route.path)
+  );
+  if (byTitle) return byTitle;
+  return resolveDashboardPath('ticket');
+};
+
+const openTicket = (query: Record<string, string> = {}) => {
+  const kind = query.ticketKind || 'ALL';
+  const path = resolveTicketPathByKind(kind, query.callSource);
+  if (!path || !isNavigablePath(path)) return;
+  const nextQuery = { ticketKind: 'ALL', ...query };
+  if (String(nextQuery.callSource || '').toUpperCase() === 'GOV_12345') {
+    nextQuery.callSource = 'GOV';
+  }
+  void router.push({ path, query: nextQuery });
+};
+const openTicketByKind = (ticketKind: string) => openTicket({ ticketKind });
+const openTicketByNode = (dispatchStatus?: string) => {
+  if (!dispatchStatus) {
+    openTicket({ ticketKind: 'formal' });
+    return;
+  }
+  openTicket({ ticketKind: 'formal', dispatchStatus });
+};
+const openCallRecord = (extra?: Record<string, string>) =>
+  navigateDashboard('callRecord', { ...periodQuery(), ...extra });
+const openAiTickets = () => openTicket({ ...periodQuery(), ticketKind: 'ALL', aiSource: '1' });
+const openTicketVisit = () => {
+  // 回访入口统一落到工单列表（带 visitOnly），不再依赖独立回访菜单
+  openTicket({ visitOnly: '1', ticketKind: 'ALL' });
+};
+
 const handleTodo = (todo: TodoItem) => {
-  if (todo.action === 'TICKET') openTicketTodo();
-  if (todo.action === 'CUSTOMER') openUnassignedCustomer();
-  if (todo.action === 'CALL') openCallRecord();
-  if (todo.action === 'VOICEMAIL') openVoicemail();
-  if (todo.action === 'OUTBOUND') openOutboundTask();
+  if (todo.action === 'VISIT') openTicketVisit();
+  if (todo.action === 'FLOW') openTicket({ ticketKind: 'formal', ticketStatus: 'OPEN' });
+  if (todo.action === 'RESOLVE') openTicket({ ticketStatus: 'PROCESSING' });
 };
 
 const handleQuickAction = (action: QuickAction) => {
-  if (action.label === '未分配客户') {
-    openUnassignedCustomer();
-    return;
-  }
   navigateDashboard(action.routeKey);
 };
 
@@ -802,9 +860,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resizeOverviewCharts);
   ticketChart?.dispose();
-  customerChart?.dispose();
+  aiChart?.dispose();
   ticketChart = undefined;
-  customerChart = undefined;
+  aiChart = undefined;
 });
 </script>
 
@@ -1223,7 +1281,7 @@ onBeforeUnmount(() => {
 }
 
 .bottom-grid {
-  grid-template-columns: 1.1fr 1fr;
+  grid-template-columns: 1.05fr 1fr;
   align-items: stretch;
 }
 
@@ -1306,10 +1364,20 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+.overview-body--nodes {
+  align-items: center;
+  grid-template-columns: minmax(132px, 0.85fr) minmax(200px, 1.25fr);
+  gap: 8px 18px;
+}
+
 .overview-chart {
   width: 100%;
   height: 176px;
   min-width: 0;
+}
+
+.overview-chart--nodes {
+  height: 168px;
 }
 
 .overview-legend {
@@ -1317,6 +1385,81 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+
+.node-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.node-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: var(--soft);
+  }
+
+  &.is-attention .node-row__num {
+    color: #c2410c;
+  }
+}
+
+.node-row__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.node-row__bar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eef2f7;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    opacity: 0.85;
+  }
+}
+
+.node-row__num {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  line-height: 1;
+}
+
+.node-empty {
+  margin: 0;
+  padding: 12px 4px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .legend-row {
@@ -1373,6 +1516,16 @@ onBeforeUnmount(() => {
       background: #f5f3ff;
     }
   }
+
+  &.legend-row--compact {
+    min-height: 34px;
+    padding: 6px 10px;
+    border-radius: 8px;
+
+    strong {
+      font-size: 15px;
+    }
+  }
 }
 
 .legend-label {
@@ -1398,7 +1551,7 @@ onBeforeUnmount(() => {
 
 .traffic-strip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   width: 100%;
 }
@@ -1604,56 +1757,68 @@ onBeforeUnmount(() => {
   transition: color 0.18s ease, transform 0.18s ease;
 }
 
-.quick-grid {
+.quick-entry {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.quick-entry__badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.quick-entry__grid {
   display: grid;
   flex: 1;
-  grid-template-columns: 1fr 1fr;
-  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(58px, 1fr);
   gap: 8px;
+  align-content: stretch;
   min-height: 0;
+}
 
-  button {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 58px;
-    padding: 11px 12px;
-    overflow: hidden;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
-    box-sizing: border-box;
-    transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+.quick-tile {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 58px;
+  padding: 11px 12px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
+  box-sizing: border-box;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 
-    &::after {
-      display: none;
-    }
-  }
-
-  button:hover {
+  &:hover {
     border-color: rgba(37, 99, 235, 0.22);
     background: #fff;
     transform: translateY(-1px);
     box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
 
-    .quick-arrow {
+    .quick-tile__arrow {
       color: #64748b;
       transform: translateX(3px);
     }
 
-    .quick-icon {
+    .quick-tile__icon {
       transform: scale(1.05);
     }
   }
 }
 
-.quick-icon {
+.quick-tile__icon {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -1664,29 +1829,45 @@ onBeforeUnmount(() => {
   transition: transform 0.18s ease;
 }
 
-.quick-copy {
-  position: relative;
-  z-index: 1;
+.quick-tile.is-blue .quick-tile__icon {
+  color: #2563eb;
+  background: rgba(37, 99, 235, 0.1);
+}
+
+.quick-tile.is-green .quick-tile__icon {
+  color: #0f766e;
+  background: rgba(15, 118, 110, 0.12);
+}
+
+.quick-tile__text {
   display: grid;
   flex: 1;
   gap: 2px;
   min-width: 0;
-
-  strong {
-    color: var(--ink);
-    font-size: 13px;
-    font-weight: 700;
-  }
-
-  small {
-    color: var(--muted);
-    font-size: 11px;
-  }
 }
 
-.quick-arrow {
-  position: relative;
-  z-index: 1;
+.quick-tile__title,
+.quick-tile__desc {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: horizontal-tb;
+  letter-spacing: normal;
+}
+
+.quick-tile__title {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.quick-tile__desc {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.quick-tile__arrow {
   flex: 0 0 auto;
   color: #cbd5e1;
   font-size: 14px;
@@ -1706,12 +1887,21 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
-  .overview-body {
+  .overview-body,
+  .overview-body--nodes {
     grid-template-columns: 1fr;
   }
 
   .overview-chart {
     height: 150px;
+  }
+
+  .overview-chart--nodes {
+    height: 140px;
+  }
+
+  .node-row {
+    grid-template-columns: 68px minmax(0, 1fr) 36px;
   }
 }
 
@@ -1738,7 +1928,7 @@ onBeforeUnmount(() => {
     width: 100%;
   }
 
-  .quick-grid {
+  .quick-entry__grid {
     grid-template-columns: 1fr;
   }
 }

@@ -9,7 +9,7 @@
         label-width="68px"
         @submit.prevent
       >
-        <div class="filter-grid">
+        <div class="filter-grid" :class="{ 'is-search-collapsed': !queryExpanded }">
           <el-form-item label="主叫号码" prop="callerNumber">
             <el-input v-model="queryParams.callerNumber" clearable placeholder="主叫号码" @keyup.enter="handleQuery" />
           </el-form-item>
@@ -59,6 +59,7 @@
           <div class="filter-actions">
             <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <CollapsibleSearchToggle v-model="queryExpanded" />
           </div>
         </div>
       </el-form>
@@ -708,6 +709,9 @@ import { checkPermi } from '@/utils/permission';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ArrowDown, ArrowRight, Connection, Bell, CircleCheck, SwitchButton, Download, Upload, Warning, CircleClose } from '@element-plus/icons-vue';
 import FileSaver from 'file-saver';
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 /** 通话详情里拉转写 / SSE 需要 AI 语音查询权限，与 call-record:query 分离 */
 const canViewTranscript = () => checkPermi(['callcenter:ai-speech:list']);

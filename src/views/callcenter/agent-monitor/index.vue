@@ -21,7 +21,14 @@
     </el-card>
 
     <el-card class="list-card" shadow="never">
-      <el-form ref="queryFormRef" :model="queryParams" inline class="query-form" @submit.prevent>
+      <el-form
+        ref="queryFormRef"
+        :model="queryParams"
+        inline
+        class="query-form"
+        :class="{ 'is-search-collapsed': !queryExpanded }"
+        @submit.prevent
+      >
         <el-form-item label="统计日期">
           <el-date-picker
             v-model="dateRange"
@@ -60,6 +67,7 @@
         <el-form-item>
           <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
           <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" />
         </el-form-item>
       </el-form>
 
@@ -223,6 +231,10 @@ import type {
   AgentMonitorStatus,
   AgentMonitorVO
 } from '@/api/callcenter/agent-monitor/types';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 const initialLoading = ref(false);
 const manualRefreshing = ref(false);

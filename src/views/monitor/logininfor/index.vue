@@ -115,7 +115,7 @@ const { sys_common_status } = toRefs<any>(proxy?.useDict('sys_common_status'));
 
 const loginInfoList = ref<LoginInfoVO[]>([]);
 const loading = ref(true);
-const showSearch = ref(true);
+const showSearch = ref(false);
 const ids = ref<Array<number | string>>([]);
 const single = ref(true);
 const multiple = ref(true);

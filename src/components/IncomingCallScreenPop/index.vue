@@ -30,12 +30,11 @@
               <RecentCallerTags :phone="phone" />
               <span v-if="numberLocationText" class="bar-meta">{{ numberLocationText }}</span>
               <span v-if="durationText" class="bar-meta">{{ durationText }}</span>
-              <span v-if="intake.callSource && intake.callSource !== 'USER'" class="bar-meta">{{ formatCallSource(intake.callSource) }}</span>
+              <span v-if="intake.callSource && !isDefaultUserCallSource(intake.callSource)" class="bar-meta">{{ formatCallSource(intake.callSource) }}</span>
               <span v-if="handoff?.forceHuman" class="force-tag">强制人工</span>
               <span class="bar-stats">
                 <button type="button" class="meta-jump" @click="jumpHistory('calls')">通{{ callTotal }}</button>
                 <button type="button" class="meta-jump" @click="jumpHistory('tickets')">单{{ ticketTotal }}</button>
-                <button type="button" class="meta-jump" @click="jumpHistory('followUps')">跟{{ followUpTotal }}</button>
               </span>
             </div>
             <div class="bar-actions">
@@ -54,8 +53,6 @@
               <button type="button" class="soft-toggle" @click="jumpHistory('users')">查用户</button>
               <button type="button" class="soft-toggle" @click="jumpHistory('water')">缴费/停水</button>
               <el-button size="small" :disabled="!phone" @click="copyPhone">复制</el-button>
-              <el-button size="small" v-hasPermi="['callcenter:customer:sms']" :disabled="!customer?.id" @click="smsVisible = true">短信</el-button>
-              <el-button size="small" :disabled="!phone" @click="dialCustomer">外呼</el-button>
               <el-button size="small" type="primary" :loading="savingCustomer" @click="saveCustomerInfo">保存</el-button>
               <el-button v-if="!props.customerView" size="small" plain @click="handleClosed">返回</el-button>
             </div>
@@ -135,11 +132,13 @@
               </el-col>
               <el-col :xs="24" :sm="12">
                 <el-form-item label="工单来源" required>
-                  <el-select v-model="intake.callSource" style="width: 100%" @change="applySourceUrgency">
-                    <el-option label="用户来电" value="USER" />
-                    <el-option label="12345转办" value="GOV_12345" />
-                    <el-option label="媒体来电" value="MEDIA" />
-                    <el-option label="部门反馈" value="DEPT" />
+                  <el-select v-model="intake.callSource" style="width: 100%" placeholder="请选择" @change="applySourceUrgency">
+                    <el-option
+                      v-for="item in callSourceOptions"
+                      :key="item.value"
+                      :label="item.label"
+                      :value="item.value"
+                    />
                   </el-select>
                 </el-form-item>
               </el-col>
@@ -409,47 +408,6 @@
                 </template>
               </div>
             </el-tab-pane>
-            <el-tab-pane name="followUps">
-              <template #label>
-                <span class="tab-label">跟进 <em>{{ followUpTotal }}</em></span>
-              </template>
-              <div v-loading="followUpHistoryLoading" class="history-pane" :class="{ 'is-empty': !followUps.length }">
-                <div v-if="customer?.id" class="follow-editor flat">
-                  <el-input v-model="followUpContent" type="textarea" :rows="2" maxlength="2000" show-word-limit placeholder="补充本次跟进" />
-                  <el-button type="primary" plain :loading="savingFollowUp" :disabled="!followUpContent.trim()" @click="addFollowUp">
-                    添加跟进
-                  </el-button>
-                </div>
-                <template v-if="!followUps.length && !followUpHistoryLoading">
-                  <div class="history-empty compact">
-                    <strong>暂无跟进记录</strong>
-                  </div>
-                </template>
-                <template v-else>
-                  <div class="follow-list">
-                    <article v-for="row in followUps" :key="String(row.id)" class="follow-item">
-                      <div class="follow-item-head">
-                        <strong>{{ row.followUpByName || row.followUpBy || '跟进人' }}</strong>
-                        <span>{{ row.followUpTime }}</span>
-                      </div>
-                      <p>{{ row.content }}</p>
-                    </article>
-                  </div>
-                  <el-pagination
-                    v-if="followUpTotal > 0"
-                    v-model:current-page="followUpPageNum"
-                    v-model:page-size="followUpPageSize"
-                    class="history-pagination"
-                    small
-                    background
-                    layout="total, prev, pager, next"
-                    :total="followUpTotal"
-                    @current-change="loadFollowUpHistory"
-                    @size-change="handleFollowUpPageSizeChange"
-                  />
-                </template>
-              </div>
-            </el-tab-pane>
             <el-tab-pane name="water">
               <template #label>
                 <span class="tab-label">缴费/停水</span>
@@ -471,7 +429,6 @@
       </section>
     </div>
 
-    <SendSmsDrawer v-model="smsVisible" :customer-id="customer?.id" />
     <CallRecordDetailDrawer
       v-model="callDetailVisible"
       :session-id="callDetailSessionId"
@@ -485,19 +442,14 @@ import { EditPen } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox, type InputInstance } from 'element-plus';
 import AgentAssistPanel from '@/components/AgentAssistPanel/index.vue';
 import WaterAccountPanel from '@/components/WaterAccountPanel/index.vue';
-import SendSmsDrawer from '@/components/BusinessSms/SendSmsDrawer.vue';
 import CallRecordDetailDrawer from '@/components/CallRecordDetailDrawer/index.vue';
 import { generateAgentAssistTicketDraft, getAgentAssist, summarizeAgentAssistCustomer } from '@/api/callcenter/agent-assist';
-import { useAgentDialBus } from '@/composables/useAgentDial';
 import {
-  addCustomerFollowUp,
   claimCustomerForCurrentAgent,
   createCustomer,
-  CustomerFollowUpVO,
   CustomerVO,
   getCustomer,
   getCustomerByPhone,
-  pageCustomerFollowUps,
   updateCustomer
 } from '@/api/callcenter/customer';
 import { listCallRecords } from '@/api/callcenter/call-record';
@@ -574,14 +526,12 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ saved: []; closed: [] }>();
-const agentDialBus = useAgentDialBus();
 
 const booting = ref(false);
 const phone = ref('');
 const previewPhone = ref('');
 const customerName = ref('');
 const customer = ref<CustomerVO>();
-const smsVisible = ref(false);
 const callDetailVisible = ref(false);
 const callDetailSessionId = ref<string | number>();
 const callDetailBusinessCallId = ref('');
@@ -721,8 +671,8 @@ const findUrgencyByName = (...names: string[]) =>
   waterUrgencyLevels.value.find((item) => names.some((name) => item.levelName.includes(name))) ||
   urgencyLevels.value.find((item) => names.some((name) => item.levelName.includes(name)));
 const applySourceUrgency = () => {
-  // 12345 / 媒体：默认非常紧急；普通用户来电默认紧急
-  if (intake.callSource === 'GOV_12345' || intake.callSource === 'MEDIA') {
+  // 12345 / 媒体 / 市政府等：默认非常紧急；普通来源默认紧急
+  if (isPriorityCallSource(intake.callSource)) {
     const level = findUrgencyByName('非常紧急', '特急') || findUrgencyByName('紧急');
     if (level) intake.urgencyLevelId = level.id;
     return;
@@ -748,7 +698,7 @@ watch(willCreateTicket, (on) => {
 const resetIntake = () => {
   willCreateTicket.value = false;
   ticketDispatchAt.value = formatDispatchNow();
-  intake.callSource = 'USER';
+  intake.callSource = defaultCallSourceValue();
   intake.sourceRefNo = '';
   intake.callReason = '';
   intake.bizCategory = '';
@@ -1007,12 +957,9 @@ const assistEnabled = ref(false);
 const ticketSectionExpanded = ref(true);
 /** 默认收起查阅记录，把高度留给上方业务受理 */
 const historyOpen = ref(false);
-const savingFollowUp = ref(false);
-const followUpContent = ref('');
 const historyTab = ref('calls');
 const callRecords = ref<CallRecordVO[]>([]);
 const tickets = ref<TicketVO[]>([]);
-const followUps = ref<CustomerFollowUpVO[]>([]);
 const userSearchQuery = reactive({
   phone: '',
   accountName: '',
@@ -1023,21 +970,44 @@ const userSearchRows = ref<WaterAccountSearchRow[]>([]);
 const userSearchLoading = ref(false);
 const callHistoryLoading = ref(false);
 const ticketHistoryLoading = ref(false);
-const followUpHistoryLoading = ref(false);
 const callPageNum = ref(1);
 const callPageSize = ref(5);
 const callTotal = ref(0);
 const ticketPageNum = ref(1);
 const ticketPageSize = ref(5);
 const ticketTotal = ref(0);
-const followUpPageNum = ref(1);
-const followUpPageSize = ref(5);
-const followUpTotal = ref(0);
 const editingName = ref(false);
 const nameInputRef = ref<InputInstance>();
 
 const selectedCustomerTemplate = computed(() => customerTemplates.value.find((item) => String(item.id) === String(customerTemplateId.value)));
 const selectedTicketTemplate = computed(() => ticketTemplates.value.find((item) => String(item.id) === String(ticketTemplateId.value)));
+/** 弹屏「工单来源」只展示受理模板自定义字段里的选项，不另起一套 */
+const findCallSourceField = () => {
+  const fields = selectedTicketTemplate.value?.fields || [];
+  return fields.find((field) => {
+    if (field.enabled === false) return false;
+    const code = String(field.fieldCode || '').trim();
+    const name = String(field.fieldName || '').trim();
+    return code === 'callSource' || code === 'sourceChannel' || name === '工单来源' || name.endsWith('来源');
+  });
+};
+const callSourceOptions = computed(() => {
+  const field = findCallSourceField();
+  return (field?.options || [])
+    .map((item: any) => ({
+      label: String(item?.label ?? item?.optionLabel ?? '').trim(),
+      value: String(item?.value ?? item?.optionValue ?? '').trim()
+    }))
+    .filter((item) => item.value);
+});
+const defaultCallSourceValue = () => callSourceOptions.value[0]?.value || '';
+const isDefaultUserCallSource = (value?: string) => {
+  const raw = String(value || '').trim();
+  if (!raw) return true;
+  return /^(USER|用户)$/i.test(raw);
+};
+const isPriorityCallSource = (value?: string) =>
+  /GOV_12345|MEDIA|12345|媒体|市政|政府/i.test(String(value || '').trim());
 const avatarText = computed(() => (customerName.value || customer.value?.customerName || phone.value || '客').slice(0, 1));
 const effectiveCallId = computed(() => props.callId || '');
 const canShowAssistPanel = computed(() => Boolean(effectiveCallId.value) && !props.customerView);
@@ -1077,10 +1047,9 @@ watch(
     if (!levels.length) return;
     const stillValid = levels.some((item) => String(item.id) === String(intake.urgencyLevelId));
     if (!stillValid) {
-      const preferred =
-        intake.callSource === 'GOV_12345' || intake.callSource === 'MEDIA'
-          ? findUrgencyByName('非常紧急') || levels[levels.length - 1]
-          : findUrgencyByName('紧急') || levels[0];
+      const preferred = isPriorityCallSource(intake.callSource)
+        ? findUrgencyByName('非常紧急') || levels[levels.length - 1]
+        : findUrgencyByName('紧急') || levels[0];
       if (preferred) intake.urgencyLevelId = preferred.id;
     }
   },
@@ -1131,17 +1100,7 @@ const copyPhone = async () => {
   }
 };
 
-const dialCustomer = () => {
-  const destination = phone.value.trim();
-  if (!destination) return;
-  agentDialBus.emit({
-    destination,
-    customerId: customer.value?.id,
-    source: 'CUSTOMER_DETAIL'
-  });
-};
-
-const jumpHistory = async (tab: 'calls' | 'tickets' | 'followUps' | 'water' | 'users') => {
+const jumpHistory = async (tab: 'calls' | 'tickets' | 'water' | 'users') => {
   historyTab.value = tab === 'water' ? 'water' : tab;
   historyOpen.value = true;
   if (tab === 'users' || tab === 'water') {
@@ -1232,12 +1191,6 @@ const buildTicketTemplateFormData = (values: {
   const fields = (template?.fields || []).filter((f) => f.enabled !== false);
   const byName = new Map(fields.map((f) => [String(f.fieldName || '').trim(), f]));
   const byCode = new Map(fields.map((f) => [f.fieldCode, f]));
-  const callSourceLabel: Record<string, string> = {
-    USER: '用户来电',
-    GOV_12345: '12345转办',
-    MEDIA: '媒体来电',
-    DEPT: '部门反馈'
-  };
   // 模板字段选项在前端是 label/value；兼容后端 optionLabel/optionValue
   const optLabel = (o: any) => String(o?.label ?? o?.optionLabel ?? '').trim();
   const optValue = (o: any) => String(o?.value ?? o?.optionValue ?? '').trim();
@@ -1305,9 +1258,6 @@ const buildTicketTemplateFormData = (values: {
   const put = (names: string[], value?: string) => {
     let text = String(value || '').trim();
     if (!text) return;
-    if (names.includes('callSource') || names.includes('工单来源')) {
-      text = callSourceLabel[text] || text;
-    }
     for (const name of names) {
       const field = byName.get(name) || byCode.get(name);
       if (!field) continue;
@@ -1339,6 +1289,54 @@ const populateFormData = (target: Record<string, any>, template?: FormTemplate, 
     const existingValue = source?.[field.fieldCode];
     target[field.fieldCode] = existingValue ?? (field.fieldType === 'CHECKBOX' || field.fieldType === 'MULTI_SELECT' ? [] : field.defaultValue || '');
   });
+};
+
+/** AI 推荐问题描述：summary（图2总结）> formData 问题描述类字段 */
+const pickAiIssueDescription = (draft?: {
+  summary?: string;
+  formData?: Record<string, unknown>;
+}) => {
+  const summary = String(draft?.summary || '').trim();
+  if (summary) return summary;
+  const data = draft?.formData || {};
+  const keys = [
+    'issueDescription',
+    'callReason',
+    'description',
+    '问题描述',
+    '来电原因',
+    '受理内容'
+  ];
+  for (const key of keys) {
+    const text = String(data[key] ?? '').trim();
+    if (text) return text;
+  }
+  const template = selectedTicketTemplate.value;
+  for (const field of template?.fields || []) {
+    const name = String(field.fieldName || '');
+    if (!/问题描述|来电原因|受理内容/.test(name)) continue;
+    const text = String(data[field.fieldCode] ?? '').trim();
+    if (text) return text;
+  }
+  return '';
+};
+
+const syncIssueDescriptionToTicketForm = (issue: string) => {
+  const text = String(issue || '').trim();
+  if (!text) return;
+  const codes = ['issueDescription', 'callReason', 'description', '问题描述', '来电原因', '受理内容'];
+  for (const code of codes) {
+    if (code in ticketFormData && !String(ticketFormData[code] ?? '').trim()) {
+      ticketFormData[code] = text;
+    }
+  }
+  for (const field of selectedTicketTemplate.value?.fields || []) {
+    const name = String(field.fieldName || '');
+    if (!/问题描述|来电原因|受理内容/.test(name)) continue;
+    if (!String(ticketFormData[field.fieldCode] ?? '').trim()) {
+      ticketFormData[field.fieldCode] = text;
+    }
+  }
 };
 
 const formatDuration = (seconds?: number) => {
@@ -1391,27 +1389,8 @@ const loadTicketHistory = async () => {
   }
 };
 
-const loadFollowUpHistory = async () => {
-  if (!customer.value?.id) {
-    followUps.value = [];
-    followUpTotal.value = 0;
-    return;
-  }
-  followUpHistoryLoading.value = true;
-  try {
-    const response = await pageCustomerFollowUps(customer.value.id, {
-      pageNum: followUpPageNum.value,
-      pageSize: followUpPageSize.value
-    });
-    followUps.value = response.rows || [];
-    followUpTotal.value = Number(response.total || 0);
-  } finally {
-    followUpHistoryLoading.value = false;
-  }
-};
-
 const loadHistory = async () => {
-  await Promise.all([loadCallHistory(), loadTicketHistory(), loadFollowUpHistory()]);
+  await Promise.all([loadCallHistory(), loadTicketHistory()]);
 };
 
 const handleCallPageSizeChange = () => {
@@ -1422,11 +1401,6 @@ const handleCallPageSizeChange = () => {
 const handleTicketPageSizeChange = () => {
   ticketPageNum.value = 1;
   void loadTicketHistory();
-};
-
-const handleFollowUpPageSizeChange = () => {
-  followUpPageNum.value = 1;
-  void loadFollowUpHistory();
 };
 
 const bootstrapFromPhone = async (overridePhone?: string) => {
@@ -1440,12 +1414,10 @@ const bootstrapFromPhone = async (overridePhone?: string) => {
     customerName.value = '';
     assistEnabled.value = false;
     customer.value = undefined;
-    followUpContent.value = '';
     ticketSectionExpanded.value = true;
     historyTab.value = 'calls';
     callPageNum.value = 1;
     ticketPageNum.value = 1;
-    followUpPageNum.value = 1;
     const [customerTplRes, ticketTplRes, assistRes, visitPolicyRes] = await Promise.all([
       listFormTemplates('CUSTOMER'),
       listFormTemplates('TICKET'),
@@ -1504,6 +1476,17 @@ watch(selectedCustomerTemplate, (template) => {
   populateFormData(customerFormData, template, customer.value?.formData);
 });
 
+watch(
+  callSourceOptions,
+  (opts) => {
+    if (!opts.length) return;
+    if (!opts.some((item) => item.value === intake.callSource)) {
+      intake.callSource = defaultCallSourceValue();
+      applySourceUrgency();
+    }
+  },
+  { immediate: true }
+);
 watch(selectedTicketTemplate, (template) => {
   populateFormData(ticketFormData, template);
 });
@@ -1610,7 +1593,14 @@ const generateTicketDraft = async () => {
     ticketTemplateId.value = draft.ticketTemplateId;
     await nextTick();
     populateFormData(ticketFormData, selectedTicketTemplate.value, draft.formData);
-    if (draft.summary && !intake.callReason) intake.callReason = draft.summary;
+    // 问题描述优先用 AI 草稿 summary（审核页「问题摘要」同字段），再回退 formData 里的问题描述类字段
+    const aiIssue = pickAiIssueDescription(draft);
+    if (aiIssue && !String(intake.callReason || '').trim()) {
+      intake.callReason = aiIssue;
+    }
+    if (aiIssue) {
+      syncIssueDescriptionToTicketForm(aiIssue);
+    }
     if (draft.formData?.bizCategory) intake.bizCategory = String(draft.formData.bizCategory);
     if (draft.formData?.bizTopic) intake.bizTopic = String(draft.formData.bizTopic);
     await applyAiDeptSuggestion({
@@ -1802,20 +1792,6 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
     emit('saved');
   } finally {
     savingTicket.value = false;
-  }
-};
-
-const addFollowUp = async () => {
-  if (!customer.value?.id || !followUpContent.value.trim()) return;
-  savingFollowUp.value = true;
-  try {
-    await addCustomerFollowUp(customer.value.id, followUpContent.value.trim());
-    followUpContent.value = '';
-    followUpPageNum.value = 1;
-    await loadFollowUpHistory();
-    ElMessage.success('跟进已添加');
-  } finally {
-    savingFollowUp.value = false;
   }
 };
 

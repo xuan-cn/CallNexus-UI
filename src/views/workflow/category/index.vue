@@ -103,7 +103,7 @@ const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const categoryList = ref<CategoryVO[]>([]);
 const categoryOptions = ref<CategoryOption[]>([]);
 const buttonLoading = ref(false);
-const showSearch = ref(true);
+const showSearch = ref(false);
 const isExpandAll = ref(true);
 const loading = ref(false);
 

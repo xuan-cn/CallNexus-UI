@@ -127,7 +127,7 @@ const { sys_notice_status, sys_notice_type } = toRefs<any>(proxy?.useDict('sys_n
 
 const noticeList = ref<NoticeVO[]>([]);
 const loading = ref(true);
-const showSearch = ref(true);
+const showSearch = ref(false);
 const ids = ref<Array<string | number>>([]);
 const single = ref(true);
 const multiple = ref(true);

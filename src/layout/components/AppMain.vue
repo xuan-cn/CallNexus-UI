@@ -54,6 +54,8 @@ function addIframe() {
   position: relative;
   overflow-x: hidden;
   overflow-y: auto;
+  /* 预留滚动条槽，避免内容高矮切换时整页左右跳 */
+  scrollbar-gutter: stable;
   background: #ffffff !important;
 }
 

@@ -10,7 +10,7 @@
           <p>查看质检覆盖、评分趋势以及坐席和技能组表现</p>
         </div>
       </div>
-      <el-form class="filter-form" :inline="true" size="small" @submit.prevent>
+      <el-form class="filter-form" :class="{ 'is-search-collapsed': !queryExpanded }" :inline="true" size="small" @submit.prevent>
         <el-form-item label="统计日期">
           <el-date-picker
             v-model="dateRange"
@@ -43,7 +43,8 @@
             <el-option v-for="item in options.agents" :key="String(item.id)" :label="item.name" :value="item.id" />
           </el-select>
         </el-form-item>
-        <el-form-item><el-button type="primary" :loading="loading" @click="load">查询</el-button></el-form-item>
+        <el-form-item><el-button type="primary" :loading="loading" @click="load">查询</el-button>
+          <CollapsibleSearchToggle v-model="queryExpanded" /></el-form-item>
       </el-form>
     </section>
 
@@ -299,6 +300,10 @@ import type {
   QualityReportTrendVO
 } from '@/api/callcenter/quality/types';
 import CallRecordDetailDrawer from '@/components/CallRecordDetailDrawer/index.vue';
+
+import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
+
+const queryExpanded = ref(false);
 
 const formatDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const today = new Date();

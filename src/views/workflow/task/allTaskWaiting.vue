@@ -146,7 +146,7 @@ const single = ref(true);
 const multiple = ref(true);
 const userMultiple = ref(false);
 // 显示搜索条件
-const showSearch = ref(true);
+const showSearch = ref(false);
 // 总条数
 const total = ref(0);
 // 模型定义表格数据

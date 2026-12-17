@@ -152,6 +152,10 @@ export interface TicketQuery extends PageQuery {
   district?: string;
   /** 转办部门名称（报表下钻） */
   assignDeptName?: string;
+  /** 来电来源：USER | GOV_12345 | MEDIA | DEPT | 自定义文案；GOV=政府类汇总 */
+  callSource?: string;
+  /** true=仅智能体生成工单 */
+  aiSource?: boolean | string;
   /**
    * 二级当前节点：未推送|待签收|…|上报|办结|终止；
    * READY_CLOSE_VISIT=上报及以后（可办结/回访）
