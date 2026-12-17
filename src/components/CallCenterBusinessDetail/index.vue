@@ -224,24 +224,24 @@
               </div>
             </div>
             <el-descriptions class="detail-summary" :column="2" border>
-              <el-descriptions-item v-if="hasDisplayText(intakeCallSourceDisplay())" label="工单来源">{{ intakeCallSourceDisplay() }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(ticketDetail.callerNumber)" label="来电号码">{{ ticketDetail.callerNumber }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(detail.createTime)" label="来电时间">
-                <span class="mono-value">{{ detail.createTime }}</span>
+              <el-descriptions-item label="工单来源">{{ displayOrDash(intakeCallSourceDisplay()) }}</el-descriptions-item>
+              <el-descriptions-item label="来电号码">{{ displayOrDash(ticketDetail.callerNumber) }}</el-descriptions-item>
+              <el-descriptions-item label="来电时间">
+                <span class="mono-value">{{ displayOrDash(detail.createTime) }}</span>
               </el-descriptions-item>
               <el-descriptions-item v-if="hasDisplayText(intakeAccountNo)" label="户号">{{ intakeAccountNo }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(intakeContactName)" label="联系人">{{ intakeContactName }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(intakeContactPhone)" label="联系电话">{{ intakeContactPhone }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(intakeAddress)" label="地址" :span="2">{{ intakeAddress }}</el-descriptions-item>
+              <el-descriptions-item label="联系人">{{ displayOrDash(intakeContactName) }}</el-descriptions-item>
+              <el-descriptions-item label="联系电话">{{ displayOrDash(intakeContactPhone) }}</el-descriptions-item>
+              <el-descriptions-item label="地址" :span="2">{{ displayOrDash(intakeAddress) }}</el-descriptions-item>
               <el-descriptions-item
                 v-if="hasDisplayText(intakeCommunity) && intakeCommunity !== intakeAddress"
                 label="小区名称"
               >{{ intakeCommunity }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(intakeDistrict)" label="区域">{{ intakeDistrict }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(intakeBizCategory)" label="工单类型">{{ intakeBizCategory }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(intakeBizTopic)" label="业务主题" :span="2">{{ intakeBizTopic }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(intakeProblem)" label="问题描述" :span="2">
-                <span class="desc-multiline desc-multiline--block">{{ intakeProblem }}</span>
+              <el-descriptions-item label="所属区域">{{ displayOrDash(intakeDistrict) }}</el-descriptions-item>
+              <el-descriptions-item label="工单类型">{{ displayOrDash(intakeBizCategory) }}</el-descriptions-item>
+              <el-descriptions-item label="业务主题" :span="2">{{ displayOrDash(intakeBizTopic) }}</el-descriptions-item>
+              <el-descriptions-item label="问题描述" :span="2">
+                <span class="desc-multiline desc-multiline--block">{{ displayOrDash(intakeProblem) }}</span>
               </el-descriptions-item>
             </el-descriptions>
           </div>
@@ -1653,6 +1653,8 @@ const hasDisplayText = (value?: unknown) => {
   const text = value == null ? '' : String(value).trim();
   return Boolean(text && text !== '-' && text !== '—');
 };
+/** 关键字段始终占位展示，空值用 -，避免整行消失 */
+const displayOrDash = (value?: unknown) => (hasDisplayText(value) ? String(value).trim() : '-');
 const intakeDisplay = (codes: string[], labels: string[] = []) => {
   const hit = customFields.value.find(
     (field) => codes.includes(field.code) || labels.includes(field.label)
