@@ -30,7 +30,7 @@
               <RecentCallerTags :phone="phone" />
               <span v-if="numberLocationText" class="bar-meta">{{ numberLocationText }}</span>
               <span v-if="durationText" class="bar-meta">{{ durationText }}</span>
-              <span v-if="intake.callSource && !isDefaultUserCallSource(intake.callSource)" class="bar-meta">{{ formatCallSource(intake.callSource) }}</span>
+              <span v-if="callSourceDisplay" class="bar-meta">{{ callSourceDisplay }}</span>
               <span v-if="handoff?.forceHuman" class="force-tag">强制人工</span>
               <span class="bar-stats">
                 <button type="button" class="meta-jump" @click="jumpHistory('calls')">通{{ callTotal }}</button>
@@ -1039,6 +1039,17 @@ const isDefaultUserCallSource = (value?: string) => {
   if (!raw) return true;
   return /^(USER|user|用户)$/i.test(raw);
 };
+/** 客户条只展示中文：优先模板选项 label，避免露出 internalStaff 等英文码 */
+const callSourceDisplay = computed(() => {
+  const raw = String(intake.callSource || '').trim();
+  if (!raw || isDefaultUserCallSource(raw)) return '';
+  const opt = callSourceOptions.value.find(
+    (item) => item.value === raw || item.value.toLowerCase() === raw.toLowerCase() || item.label === raw
+  );
+  if (opt?.label) return opt.label;
+  const labeled = formatCallSource(raw);
+  return labeled === raw && /^[A-Za-z][A-Za-z0-9_]*$/.test(raw) ? '' : labeled;
+});
 const isPriorityCallSource = (value?: string) =>
   /GOV_12345|MEDIA|12345|媒体|市政|政府/i.test(String(value || '').trim());
 const avatarText = computed(() => (customerName.value || customer.value?.customerName || phone.value || '客').slice(0, 1));

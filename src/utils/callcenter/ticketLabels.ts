@@ -41,11 +41,21 @@ export const ticketKindLabel = (kind?: string) => {
 export const callSourceLabel = (source?: string) => {
   const raw = String(source || '').trim();
   if (!raw) return '-';
-  // 系统码 → 中文；模板自定义文案（用户/市政府等）原样展示
+  // camelCase / snake / 纯大写统一后再查表；模板自定义中文文案原样展示
+  const key = raw
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toUpperCase();
   return (
-    ({ USER: '用户来电', GOV_12345: '12345转办', MEDIA: '媒体来电', DEPT: '部门反馈', OTHER: '其他' })[
-      raw.toUpperCase()
-    ] || raw
+    ({
+      USER: '用户来电',
+      GOV_12345: '12345转办',
+      GOV: '政府工单',
+      MEDIA: '媒体来电',
+      DEPT: '部门反馈',
+      INTERNAL_STAFF: '内部人员',
+      OTHER: '其他'
+    })[key] || raw
   );
 };
 
