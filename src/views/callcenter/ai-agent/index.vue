@@ -752,7 +752,7 @@
           <p class="app-hint mb-2">留空沿用系统默认口径，可载入默认内容后微调。</p>
           <el-button v-if="defaultBusinessPrompt" link type="primary" class="mb-2"
             @click="promptEditor.guidedBusinessPrompt = defaultBusinessPrompt">载入系统默认</el-button>
-          <el-input v-model="promptEditor.guidedBusinessPrompt" type="textarea" :rows="10" maxlength="4000" show-word-limit
+          <el-input v-model="promptEditor.guidedBusinessPrompt" type="textarea" :rows="10"
             placeholder="例如：先区分咨询和报修；客户已提供的小区不重复问；仅缺关键事实时追问。" />
         </el-tab-pane>
         <el-tab-pane label="语义转人工" name="handoff">
@@ -940,7 +940,7 @@ const controlTextVariables = [
 const endingScenes = [
   { key: 'consultation', label: '普通咨询答复后' },
   { key: 'query', label: '子流程查询成功后' },
-  { key: 'ticket', label: '工单创建成功后' }
+  { key: 'ticket', label: '确认后建单或保存待审核草稿' }
 ] as const;
 const callPolicyDefaults = (): NonNullable<AiAgentForm['guidedCallPolicy']> => ({
   protect: true, maxQuestions: 2, handoffOnLimit: false, autoEnd: false,
