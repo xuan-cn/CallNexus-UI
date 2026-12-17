@@ -1113,19 +1113,66 @@ const remove = async (row: AiAgentVO) => {
 onMounted(load);
 </script>
 <style scoped lang="scss">
+:global(.ai-agent-edit-drawer .el-drawer__header) {
+  margin-bottom: 0;
+  padding: 14px 20px 10px;
+}
+
+:global(.ai-agent-edit-drawer .el-drawer__title) {
+  color: #303133;
+  font-size: 15px;
+  font-weight: 500;
+}
+
 :global(.ai-agent-edit-drawer .el-drawer__body) {
-  padding: 16px 20px 8px;
-  background: #f5f7fa;
+  padding: 10px 18px 8px;
+  background: #f7f8fa;
+  font-size: 12px;
+}
+
+:global(.ai-agent-edit-drawer .el-drawer__footer) {
+  padding: 10px 18px 14px;
 }
 
 .agent-edit-form {
   min-height: 100%;
+  font-size: 12px;
+
+  :deep(.el-form-item) {
+    margin-bottom: 14px;
+  }
+
+  :deep(.el-form-item__label) {
+    color: #606266;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 32px;
+  }
+
+  :deep(.el-input__inner),
+  :deep(.el-textarea__inner),
+  :deep(.el-select__selected-item),
+  :deep(.el-select__placeholder) {
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  :deep(.el-switch__label) {
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  :deep(.el-radio__label),
+  :deep(.el-checkbox__label) {
+    font-size: 12px;
+    font-weight: 400;
+  }
 }
 
 .agent-config-tabs {
   :deep(.el-tabs__header) {
-    margin: 0 0 16px;
-    padding: 0 4px;
+    margin: 0 0 12px;
+    padding: 0 2px;
   }
 
   :deep(.el-tabs__nav-wrap::after) {
@@ -1134,13 +1181,16 @@ onMounted(load);
   }
 
   :deep(.el-tabs__item) {
-    height: 42px;
+    height: 36px;
+    padding: 0 14px;
     color: #909399;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 400;
   }
 
   :deep(.el-tabs__item.is-active) {
     color: var(--el-color-primary);
+    font-weight: 500;
   }
 
   :deep(.el-tabs__content) {
@@ -1149,38 +1199,38 @@ onMounted(load);
 }
 
 .edit-section {
-  margin-bottom: 14px;
-  padding: 16px 18px 6px;
-  border: 1px solid #e4ecf6;
-  border-radius: 14px;
-  background: linear-gradient(180deg, #ffffff, #ffffff);
+  margin-bottom: 12px;
+  padding: 12px 14px 4px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
 }
 
 .edit-section-title {
-  margin-bottom: 12px;
-  color: #303133;
-  font-size: 14px;
-  font-weight: 700;
+  margin-bottom: 10px;
+  color: #606266;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .guided-settings { container-type: inline-size; }
 .guided-tabs > :deep(.el-tabs__header) { margin: 0 0 12px; padding: 0 10px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--el-bg-color); }
-.guided-tabs > :deep(.el-tabs__header .el-tabs__item) { height: 36px; font-size: 13px; }
+.guided-tabs > :deep(.el-tabs__header .el-tabs__item) { height: 34px; font-size: 12px; font-weight: 400; }
 .guided-tabs > :deep(.el-tabs__header .el-tabs__item.is-disabled) { color: var(--el-text-color-disabled); }
 .guided-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-.guided-card.edit-section { margin-bottom: 12px; padding: 14px 16px; background: var(--el-bg-color); }
+.guided-card.edit-section { margin-bottom: 12px; padding: 12px 14px; background: var(--el-bg-color); }
 .guided-card :deep(.el-form-item) { margin-top: 10px; margin-bottom: 0; }
 .guided-card :deep(.el-select) { width: 100%; }
 .guided-toggle { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .guided-toggle :deep(.el-switch) { flex-shrink: 0; height: 22px; }
-.guided-title, .guided-subtitle { margin: 0; color: var(--el-text-color-primary); font-size: 14px; font-weight: 600; line-height: 22px; }
-.guided-subtitle { font-size: 13px; }
-.guided-note { margin: 4px 0 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+.guided-title, .guided-subtitle { margin: 0; color: var(--el-text-color-primary); font-size: 13px; font-weight: 500; line-height: 20px; }
+.guided-subtitle { font-size: 12px; }
+.guided-note { margin: 4px 0 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.55; }
 .guided-prompt-button, .guided-ticket-grid { margin-top: 12px; }
-.guided-rule { min-width: 0; padding: 11px 12px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--el-fill-color-lighter); }
+.guided-rule { min-width: 0; padding: 10px 12px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--el-fill-color-lighter); }
 .guided-capability-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 10px 0 0; }
 .guided-capability-list > div { min-width: 0; padding: 7px 10px; border-radius: 6px; background: var(--el-fill-color-lighter); }
-.guided-capability-list dt { color: var(--el-text-color-primary); font-size: 13px; font-weight: 600; }
+.guided-capability-list dt { color: var(--el-text-color-primary); font-size: 12px; font-weight: 500; }
 .guided-capability-list dd { margin: 2px 0 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.55; }
 @container (max-width: 620px) {
   .guided-grid, .guided-capability-list { grid-template-columns: minmax(0, 1fr); }
@@ -1195,10 +1245,11 @@ onMounted(load);
 }
 
 .field-hint {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   color: #909399;
-  font-size: 12px;
-  line-height: 1.65;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.55;
 }
 
 .workflow-binding-row {
