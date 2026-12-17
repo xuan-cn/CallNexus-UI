@@ -485,6 +485,8 @@ import {
   WATER_BIZ_CATEGORY_OPTIONS,
   WATER_BIZ_CATEGORY_TOPIC_MAP,
   defaultTicketKindByCategory,
+  resolveWaterBizCategory,
+  resolveWaterBizTopic,
   specialRuleTip
 } from '@/utils/callcenter/water-taxonomy';
 import { getCollectSchema, missingCollectFields } from '@/utils/callcenter/water-collect-schema';
@@ -739,11 +741,24 @@ const maybeRefreshDeptSuggestion = () => {
     void applyAiDeptSuggestion();
   }, 450);
 };
+const applyIntakeBizFields = (category?: string, topic?: string) => {
+  if (category) {
+    intake.bizCategory = resolveWaterBizCategory(category);
+  }
+  if (topic) {
+    intake.bizTopic = resolveWaterBizTopic(topic);
+  }
+  // 二级不属于当前一级时清空，避免下拉仍挂着编码
+  if (intake.bizTopic && !bizTopicOptions.value.includes(intake.bizTopic)) {
+    const resolved = resolveWaterBizTopic(intake.bizTopic);
+    intake.bizTopic = bizTopicOptions.value.includes(resolved) ? resolved : '';
+  }
+  syncCollectNodeKeys();
+};
 const applyHandoffToIntake = (ctx: WaterCallHandoffContext) => {
-  if (ctx.callSource) intake.callSource = String(ctx.callSource);
+  if (ctx.callSource) intake.callSource = resolveCallSourceValue(ctx.callSource);
   if (ctx.sourceRefNo) intake.sourceRefNo = ctx.sourceRefNo;
-  if (ctx.suggestedBizCategory) intake.bizCategory = ctx.suggestedBizCategory;
-  if (ctx.suggestedBizTopic) intake.bizTopic = ctx.suggestedBizTopic;
+  applyIntakeBizFields(ctx.suggestedBizCategory, ctx.suggestedBizTopic);
   if (ctx.summary && !intake.callReason) intake.callReason = ctx.summary;
   applySourceUrgency();
   if (ctx.suggestedUrgency) {
@@ -1001,10 +1016,28 @@ const callSourceOptions = computed(() => {
     .filter((item) => item.value);
 });
 const defaultCallSourceValue = () => callSourceOptions.value[0]?.value || '';
+/** 智能体/系统码（USER）对齐模板选项（user / 用户），避免下拉露出英文 */
+const resolveCallSourceValue = (raw?: string) => {
+  const text = String(raw || '').trim();
+  if (!text) return defaultCallSourceValue();
+  const opts = callSourceOptions.value;
+  const exact = opts.find((o) => o.value === text || o.label === text);
+  if (exact) return exact.value;
+  const lower = text.toLowerCase();
+  const ci = opts.find((o) => o.value.toLowerCase() === lower || o.label.toLowerCase() === lower);
+  if (ci) return ci.value;
+  if (/^(USER|用户|用户来电)$/i.test(text)) {
+    const user = opts.find(
+      (o) => /^(user|用户)$/i.test(o.value) || /用户/.test(o.label)
+    );
+    if (user) return user.value;
+  }
+  return text;
+};
 const isDefaultUserCallSource = (value?: string) => {
   const raw = String(value || '').trim();
   if (!raw) return true;
-  return /^(USER|用户)$/i.test(raw);
+  return /^(USER|user|用户)$/i.test(raw);
 };
 const isPriorityCallSource = (value?: string) =>
   /GOV_12345|MEDIA|12345|媒体|市政|政府/i.test(String(value || '').trim());
@@ -1601,8 +1634,15 @@ const generateTicketDraft = async () => {
     if (aiIssue) {
       syncIssueDescriptionToTicketForm(aiIssue);
     }
-    if (draft.formData?.bizCategory) intake.bizCategory = String(draft.formData.bizCategory);
-    if (draft.formData?.bizTopic) intake.bizTopic = String(draft.formData.bizTopic);
+    applyIntakeBizFields(
+      draft.formData?.bizCategory != null ? String(draft.formData.bizCategory) : undefined,
+      draft.formData?.bizTopic != null ? String(draft.formData.bizTopic) : undefined
+    );
+    const draftSource = draft.formData?.callSource ?? draft.formData?.sourceChannel;
+    if (draftSource != null && String(draftSource).trim()) {
+      intake.callSource = resolveCallSourceValue(String(draftSource));
+      applySourceUrgency();
+    }
     await applyAiDeptSuggestion({
       ...draft.formData,
       summary: draft.summary,
