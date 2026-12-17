@@ -48,8 +48,9 @@ const getTableData = async () => {
 //点击消息，写入已读
 const onNewsClick = (item: any) => {
   newsList.value[item].read = true;
-  //并且写入pinia
+  //并且写入pinia + 本地持久化，避免刷新后丢失已读状态
   noticeStore.state.notices = newsList.value;
+  noticeStore.persist?.();
   if (newsList.value[item].path) {
     void router.push(newsList.value[item].path);
   }

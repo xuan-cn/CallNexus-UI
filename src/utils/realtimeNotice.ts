@@ -7,11 +7,29 @@ type RealtimeNotice = {
   type?: string;
   eventId?: string;
   ticketId?: string | number;
+  ticketNo?: string;
+  ticketKind?: string;
   draftId?: string | number;
   title?: string;
   createBy?: string | number;
   message?: string;
+  overdue?: boolean;
 };
+
+/** 已知业务通知优先用前端中文拼文案，避免后端源文件编码导致铃铛乱码。 */
+function looksMojibake(text: string): boolean {
+  if (!text) return true;
+  // 典型乱码：锟斤拷 / Â / Ã / ä¸ / æ–° 等
+  return /锟斤拷|Ã.|Â.|æ.|å.|ä¸|ç.|é.|å/.test(text) || /[\u00c0-\u00ff]{2,}/.test(text);
+}
+
+function ticketKindLabel(kind?: string): string {
+  const key = String(kind || '')
+    .trim()
+    .toLowerCase();
+  if (key === 'simple' || key === 'feedback') return '简易工单';
+  return '正式工单';
+}
 
 /** 解析业务站内通知（工单创建/时限等），写入铃铛并弹出提示。 */
 export function ingestRealtimeNotice(raw: string, source = 'Realtime'): boolean {
@@ -37,35 +55,47 @@ export function ingestRealtimeNotice(raw: string, source = 'Realtime'): boolean 
         return true;
       }
       eventId = typeof event.eventId === 'string' ? event.eventId : `ticket-created:${event.ticketId}`;
-      noticeMessage = typeof event.message === 'string' && event.message.trim() ? event.message : `新工单 ${event.ticketId}`;
+      const ticketNo = String(event.ticketNo || event.ticketId);
+      const built = `新工单 ${ticketNo}（${ticketKindLabel(event.ticketKind)}）`;
+      const serverMsg = typeof event.message === 'string' ? event.message.trim() : '';
+      noticeMessage = serverMsg && !looksMojibake(serverMsg) ? serverMsg : built;
       noticePath = `/callcenter/ticket/process/${encodeURIComponent(String(event.ticketId))}`;
       title = '新工单通知（点击查看）';
       duration = 6000;
     } else if (event.type === 'TICKET_DEADLINE_REMINDER' && event.ticketId) {
       eventId = typeof event.eventId === 'string' ? event.eventId : undefined;
-      noticeMessage = typeof event.message === 'string' ? event.message : raw;
-      noticePath = `/callcenter/ticket?id=${encodeURIComponent(String(event.ticketId))}`;
+      const ticketNo = String(event.ticketNo || event.ticketId);
+      const built = event.overdue
+        ? `工单【${ticketNo}】已超过办结时限，请尽快处理。`
+        : `工单【${ticketNo}】即将到期，请及时处理。`;
+      const serverMsg = typeof event.message === 'string' ? event.message.trim() : '';
+      noticeMessage = serverMsg && !looksMojibake(serverMsg) ? serverMsg : built;
+      noticePath = `/callcenter/ticket/process/${encodeURIComponent(String(event.ticketId))}`;
       title = '工单时限提醒（点击查看）';
       duration = 8000;
     } else if (event.type === 'AI_TICKET_DRAFT_READY' && event.draftId) {
       eventId = typeof event.eventId === 'string' ? event.eventId : `ai-draft-ready:${event.draftId}`;
-      noticeMessage =
-        typeof event.message === 'string' && event.message.trim()
-          ? event.message
-          : `新智能体草稿待处理：${event.title || event.draftId}`;
-      noticePath = `/callcenter/ticket-ai-drafts?status=PENDING_REVIEW`;
+      const draftTitle = typeof event.title === 'string' && event.title.trim() ? event.title.trim() : String(event.draftId);
+      const built = `新智能体草稿待处理：${draftTitle}`;
+      const serverMsg = typeof event.message === 'string' ? event.message.trim() : '';
+      noticeMessage = serverMsg && !looksMojibake(serverMsg) ? serverMsg : built;
+      // 走静态路由 /callcenter/ticket，避免动态菜单父路径差异导致 404
+      noticePath = `/callcenter/ticket?ticketKind=aiDrafts`;
       title = '智能体草稿待审（点击处理）';
       duration = 8000;
     } else if (typeof event.message === 'string' && event.message.trim()) {
       // 兼容其它 JSON 通知：只展示中文 message，避免铃铛露出整段 JSON
       eventId = typeof event.eventId === 'string' ? event.eventId : undefined;
-      noticeMessage = event.message;
+      noticeMessage = looksMojibake(event.message) ? '收到一条新消息' : event.message;
       if (event.ticketId) {
         noticePath = `/callcenter/ticket/process/${encodeURIComponent(String(event.ticketId))}`;
       }
     }
   } catch {
     // 非 JSON 继续按普通文本通知
+    if (looksMojibake(noticeMessage)) {
+      noticeMessage = '收到一条新消息';
+    }
   }
 
   const noticeStore = useNoticeStore();
