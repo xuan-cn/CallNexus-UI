@@ -111,6 +111,14 @@ export interface TicketVO {
   deadlineStatus?: TicketDeadlineStatus;
   remainingSeconds?: number;
   createTime: string;
+  /** 认领人用户ID */
+  claimUserId?: string | number;
+  /** 认领人姓名 */
+  claimUserName?: string;
+  /** 认领时间 */
+  claimAt?: string;
+  /** 当前用户是否为认领人 */
+  claimedByMe?: boolean;
   formData?: Record<string, unknown>;
   /** 模板 fieldCode → 系统投影列（转派策略） */
   fieldMapping?: {
@@ -179,6 +187,19 @@ export const exportTickets = (data: TicketQuery) =>
   });
 
 export const getTicket = (id: string | number) => request<TicketVO>({ url: `/api/v1/tickets/${id}`, method: 'get' });
+
+/** 进处理页自动认领：无人则占用；已被他人认领则返回占用信息 */
+export const claimTicket = (id: string | number) =>
+  request<TicketVO>({ url: `/api/v1/tickets/${id}/claim`, method: 'post' });
+
+/** 工单详情 PDF 导出（预留能力） */
+export const exportTicketPdf = (id: string | number) =>
+  request({
+    url: `/api/v1/tickets/${id}/export-pdf`,
+    method: 'get',
+    responseType: 'blob',
+    headers: { repeatSubmit: false }
+  });
 
 export const createTicket = (data: CreateTicketForm) => request({ url: '/api/v1/tickets', method: 'post', data });
 

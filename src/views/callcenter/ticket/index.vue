@@ -69,12 +69,6 @@
               class="query-date-range"
             />
           </el-form-item>
-          <!-- 仅多模板时露出；单模板（如西宁供水）后台静默用，避免座席再选一次 -->
-          <el-form-item v-if="showTemplateFilter" label="模板">
-            <el-select v-model="query.templateId" clearable filterable placeholder="可选" @change="handleTemplateChange">
-              <el-option v-for="template in ticketTemplates" :key="template.id" :label="template.templateName" :value="template.id" />
-            </el-select>
-          </el-form-item>
           <DynamicQueryFields v-model="dynamicQueryValues" :fields="querySchemaFields" @search="handleSearch" />
         </template>
         <el-form-item class="query-actions">
@@ -288,8 +282,6 @@ let loadSeq = 0;
 const ticketTemplates = ref<FormTemplate[]>([]);
 const querySchemaFields = ref<FormQueryField[]>([]);
 const dynamicQueryValues = ref<Record<string, unknown>>({});
-/** 只有 1 个工单模板时不展示「模板」下拉 */
-const showTemplateFilter = computed(() => ticketTemplates.value.length > 1);
 const activeListTemplate = computed(() => {
   if (query.templateId) {
     return ticketTemplates.value.find((template) => String(template.id) === String(query.templateId));
@@ -443,14 +435,6 @@ const exportCurrentTickets = async () => {
 const handleSearch = () => {
   query.pageNum = 1;
   load();
-};
-const handleTemplateChange = async () => {
-  querySchemaFields.value = [];
-  dynamicQueryValues.value = {};
-  if (query.templateId) {
-    querySchemaFields.value = (await getFormQuerySchema(query.templateId)).data?.fields || [];
-  }
-  handleSearch();
 };
 const resetQuery = () => {
   query.pageNum = 1;

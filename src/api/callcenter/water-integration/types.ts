@@ -298,18 +298,32 @@ export const WATER_DISPATCH_STEPS: Exclude<WaterDispatchStatus, '终止'>[] = [
   '办结'
 ];
 
+export interface WaterDispatchFollowUp {
+  content?: string;
+  operatedAt?: string;
+  operatorName?: string;
+  deptName?: string;
+  attachments?: string;
+}
+
 export interface WaterTicketDispatchStatus {
   externalTicketNo: string;
   ticketNo: string;
   status: WaterDispatchStatus;
+  /** 未签收部门 */
+  pendingSignDept?: string;
   signDept?: string;
   signPerson?: string;
   signTime?: string;
+  /** 派工部门 */
+  assignDept?: string;
   assignTime?: string;
   responsiblePerson?: string;
   responsiblePhone?: string;
   expectedArrivalTime?: string;
   expectedArrivalNote?: string;
+  /** 预计进场系统时间 */
+  expectedArrivalSystemTime?: string;
   actualArrivalTime?: string;
   actualArrivalSystemTime?: string;
   eventCause?: string;
@@ -334,6 +348,8 @@ export interface WaterTicketDispatchStatus {
   userOpinion?: string;
   remark?: string;
   updatedAt?: string;
+  /** 二级跟进列表（对齐客户 PDF） */
+  followUps?: WaterDispatchFollowUp[];
 }
 
 export interface WaterProbeResult {

@@ -1051,7 +1051,20 @@ const callSourceDisplay = computed(() => {
   return labeled === raw && /^[A-Za-z][A-Za-z0-9_]*$/.test(raw) ? '' : labeled;
 });
 const isPriorityCallSource = (value?: string) =>
-  /GOV_12345|MEDIA|12345|媒体|市政|政府/i.test(String(value || '').trim());
+  /GOV_12345|MEDIA|12345|媒体|市政|政府|MUNICIPAL|GOVERNMENT/i.test(String(value || '').trim());
+/** 写入主表/列表筛选用：优先来源尽量带中文可检索文案 */
+const resolvePersistCallSource = (raw?: string) => {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  const opt = callSourceOptions.value.find(
+    (item) => item.value === text || item.value.toLowerCase() === text.toLowerCase() || item.label === text
+  );
+  if (opt && isPriorityCallSource(opt.label) && !isPriorityCallSource(opt.value)) {
+    return opt.label;
+  }
+  if (opt && isPriorityCallSource(opt.label)) return opt.label;
+  return text;
+};
 const avatarText = computed(() => (customerName.value || customer.value?.customerName || phone.value || '客').slice(0, 1));
 const effectiveCallId = computed(() => props.callId || '');
 const canShowAssistPanel = computed(() => Boolean(effectiveCallId.value) && !props.customerView);
@@ -1673,12 +1686,7 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
       ticketFormData['户号'] ||
       ''
   ).trim();
-  // 主表单必填：户号、联系电话、工单来源、所属区域、工单类型、业务主题、问题描述
-  if (!accountNoForCreate) {
-    ElMessage.warning('请填写户号');
-    ticketSectionExpanded.value = true;
-    return;
-  }
+  // 主表单必填：联系电话、工单来源、所属区域、工单类型、业务主题、问题描述（户号选填）
   if (!String(phone.value || '').trim()) {
     ElMessage.warning('请填写联系电话');
     ticketSectionExpanded.value = true;
@@ -1777,7 +1785,7 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
       accountNo,
       contactName: customerName.value,
       contactPhone: phone.value,
-      callSource: intake.callSource,
+      callSource: resolvePersistCallSource(intake.callSource) || intake.callSource,
       bizCategory: intake.bizCategory,
       bizTopic: intake.bizTopic,
       district: intake.region || linkedProfile.value?.region,
@@ -1800,7 +1808,8 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
       assignDeptName: kind === 'formal' ? suggestedDeptName.value || undefined : undefined,
       district: intake.region || linkedProfile.value?.region || undefined,
       outageHit: linkedOutage.value?.hasOutage === true,
-      callSource: intake.callSource || undefined,
+      // 政府/媒体等：优先落可检索中文（市政府），避免选项 value 英文码导致政府工单列表查不到
+      callSource: resolvePersistCallSource(intake.callSource) || undefined,
       sourceRefNo: intake.sourceRefNo || undefined,
       callReason: intake.callReason || undefined,
       formData

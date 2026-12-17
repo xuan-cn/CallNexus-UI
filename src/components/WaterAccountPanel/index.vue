@@ -21,10 +21,10 @@
 
     <el-form :label-position="compact ? 'left' : 'top'" :label-width="compact ? '48px' : undefined" class="bind-form" @submit.prevent>
       <div class="bind-row" :class="{ compact }">
-        <el-form-item label="户号" required class="account-item" :class="{ 'need-fill': compact && !profile && !accountNoInput }">
+        <el-form-item label="户号" class="account-item">
           <el-input
             v-model="accountNoInput"
-            :placeholder="profile ? '已关联，可改号重绑' : '请填写户号'"
+            :placeholder="profile ? '已关联，可改号重绑' : '户号选填，有则关联'"
             clearable
             @keyup.enter="bindAccount"
           />

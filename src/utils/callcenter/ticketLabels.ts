@@ -5,6 +5,49 @@ export const ticketStatusLabel = (status?: string) =>
   status ||
   '-';
 
+/** 片区码 / 简称 → 中文（表单存 westDistrict 等时展示用） */
+const DISTRICT_LABELS: Record<string, string> = {
+  eastDistrict: '城东区',
+  east_district: '城东区',
+  east: '城东区',
+  westDistrict: '城西区',
+  west_district: '城西区',
+  west: '城西区',
+  northDistrict: '城北区',
+  north_district: '城北区',
+  north: '城北区',
+  southDistrict: '城南新区',
+  south_district: '城南新区',
+  southNewDistrict: '城南新区',
+  south_new_district: '城南新区',
+  south: '城南新区',
+  haihuNewDistrict: '海湖新区',
+  haihu_new_district: '海湖新区',
+  economicDevelopmentZone: '经开区',
+  economic_development_zone: '经开区',
+  biotechPark: '生物园区',
+  biotech_park: '生物园区',
+  equipmentPark: '装备园区',
+  equipment_park: '装备园区',
+  duoba: '多巴',
+  other: '其他',
+  东区: '城东区',
+  西区: '城西区',
+  北区: '城北区',
+  南区: '城南新区'
+};
+
+export const districtLabel = (district?: string) => {
+  const raw = String(district || '').trim();
+  if (!raw || raw === '-') return '-';
+  if (DISTRICT_LABELS[raw]) return DISTRICT_LABELS[raw];
+  const camel = raw.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+  if (DISTRICT_LABELS[camel]) return DISTRICT_LABELS[camel];
+  const lower = raw.toLowerCase();
+  const hit = Object.entries(DISTRICT_LABELS).find(([k]) => k.toLowerCase() === lower);
+  return hit?.[1] || raw;
+};
+
 /** 工单节点/流程状态展示（英文码转中文；已是中文则原样返回） */
 export const ticketNodeLabel = (node?: string) => {
   const raw = String(node || '').trim();
