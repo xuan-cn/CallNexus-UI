@@ -3,11 +3,15 @@
     <el-card shadow="never"
       ><div class="mb-3"><el-button type="primary" plain icon="Plus" @click="edit()">新增智能体</el-button></div>
       <el-table :data="agents"
-        ><el-table-column
-          label="名称"
-          prop="agentName"
-          min-width="150"
-        /><el-table-column label="Chat模型" prop="chatModelName" min-width="160" /><el-table-column label="绑定知识库" min-width="230"
+        ><el-table-column label="名称" prop="agentName" min-width="150" /><el-table-column
+          label="实时决策模型"
+          prop="chatModelName"
+          min-width="160"
+        />
+        <el-table-column label="工单分析模型" min-width="160">
+          <template #default="{ row }">{{ row.ticketAnalysisModelId ? row.ticketAnalysisModelName || '模型不可用' : '跟随实时决策模型' }}</template>
+        </el-table-column>
+        <el-table-column label="绑定知识库" min-width="230"
           ><template #default="{ row }"
             ><el-tag v-for="name in row.knowledgeBaseNames" :key="name" class="mr-1">{{ name }}</el-tag
             ><span v-if="!row.knowledgeBaseNames.length">未绑定</span></template
@@ -62,10 +66,25 @@
           <el-tab-pane label="对话设置" name="conversation">
             <section class="edit-section">
               <div class="edit-section-title">模型与提示词</div>
-              <el-form-item label="Chat模型">
-                <el-select v-model="form.chatModelId" style="width: 100%">
+              <el-form-item label="实时决策模型">
+                <el-select v-model="form.chatModelId" filterable style="width: 100%">
                   <el-option v-for="m in chatModels" :key="m.id" :label="`${m.modelName}（${m.providerName}）`" :value="m.id" />
                 </el-select>
+                <p class="field-hint">用于实时对话、办事决策和子流程参数提取。</p>
+              </el-form-item>
+              <el-form-item label="工单分析模型">
+                <el-select v-model="form.ticketAnalysisModelId" clearable filterable placeholder="跟随实时决策模型" style="width: 100%">
+                  <el-option v-for="m in chatModels" :key="m.id" :label="`${m.modelName}（${m.providerName}）`" :value="m.id" />
+                </el-select>
+                <p class="field-hint">用于根据通话转写生成工单草稿和坐席客户总结。对话办事直接留单、样本分类及部门推荐不额外调用此模型。</p>
+              </el-form-item>
+              <el-form-item label="分析输出上限">
+                <el-input-number v-model="form.ticketAnalysisMaxTokens" :min="1" :max="32768" :precision="0" placeholder="跟随生成参数" />
+                <span class="ml-2">Token</span>
+              </el-form-item>
+              <el-form-item v-if="form.ticketAnalysisModelId && String(form.ticketAnalysisModelId) !== String(form.chatModelId)" label="分析失败重试">
+                <el-switch v-model="form.ticketAnalysisFallback" />
+                <span class="ml-2">调用失败时，将同一份通话内容交给实时决策模型重试一次。</span>
               </el-form-item>
               <el-form-item label="系统提示词">
                 <el-button @click="openPromptEditor('system')">维护提示词</el-button>
@@ -206,9 +225,9 @@
                   <el-col :span="8">
                     <el-form-item label="环境模式">
                       <el-select v-model="form.bargeInMode" style="width: 100%">
-                        <el-option label="灵敏：安静环境" value="SENSITIVE" />
-                        <el-option label="标准：普通办公环境" value="STANDARD" />
-                        <el-option label="抗噪：嘈杂环境" value="NOISY" />
+                        <el-option label="灵敏：检测到声音即打断" value="SENSITIVE" />
+                        <el-option label="标准：识别到文字再打断" value="STANDARD" />
+                        <el-option label="抗噪：提高音量门槛，识别到文字再打断" value="NOISY" />
                       </el-select>
                     </el-form-item>
                   </el-col>
@@ -345,6 +364,75 @@
                         placeholder="每行一句，例如：请帮我联系值班人员" />
                       <p class="guided-note">「转人工」「我要找人工」已内置。补充话术按整句匹配，单独出现「投诉」不会触发转接。</p>
                     </el-form-item>
+                  </section>
+                </el-tab-pane>
+                <el-tab-pane label="采集保护" name="collection" :disabled="!form.guidedServiceEnabled">
+                  <section v-if="form.guidedCallPolicy" class="edit-section guided-card">
+                    <h3 class="guided-title">重复追问保护</h3>
+                    <el-form-item label="开启采集保护">
+                      <el-switch v-model="form.guidedCallPolicy.protect" />
+                    </el-form-item>
+                    <p class="guided-note">已填写的字段不重复询问。用户主动更正时仍可更新，超限的非必填项自动跳过。</p>
+                    <template v-if="form.guidedCallPolicy.protect">
+                      <el-form-item label="单字段最多询问（次）" label-position="top">
+                        <el-input-number v-model="form.guidedCallPolicy.maxQuestions" :min="1" :max="5" :precision="0" />
+                        <p class="guided-note">含首次询问。例如设置 2 次，最多再澄清一次。</p>
+                      </el-form-item>
+                      <el-form-item label="必填项超限后" label-position="top">
+                        <el-radio-group v-model="form.guidedCallPolicy.handoffOnLimit">
+                          <el-radio-button :value="false">保留草稿</el-radio-button>
+                          <el-radio-button :value="true">转人工</el-radio-button>
+                        </el-radio-group>
+                      </el-form-item>
+                    </template>
+                  </section>
+                </el-tab-pane>
+                <el-tab-pane label="通话结束" name="ending" :disabled="!form.guidedServiceEnabled">
+                  <section v-if="form.guidedCallPolicy" class="edit-section guided-card">
+                    <h3 class="guided-title">智能挂断</h3>
+                    <el-form-item label="开启智能挂断">
+                      <el-switch v-model="form.guidedCallPolicy.autoEnd" />
+                    </el-form-item>
+                    <p class="guided-note">仅在对话办事中生效。等待补参、登记确认或转人工期间不自动结束。客户明确告别时，播完结束语再挂断。</p>
+                    <template v-if="form.guidedCallPolicy.autoEnd">
+                      <div class="ending-grid">
+                        <el-form-item v-for="scene in endingScenes" :key="scene.key" :label="scene.label" label-position="top">
+                          <el-select v-model="form.guidedCallPolicy[scene.key]">
+                            <el-option label="询问其他需求" value="ASK" />
+                            <el-option label="播完结束语挂断" value="DIRECT" />
+                            <el-option v-if="scene.key === 'consultation'" label="智能判断" value="SMART" />
+                            <el-option label="保持通话" value="OFF" />
+                          </el-select>
+                        </el-form-item>
+                      </div>
+                      <p v-if="form.guidedCallPolicy.consultation === 'SMART'" class="guided-note">模型判断咨询已答复且无需继续时直接播放结束语，否则询问其他需求。</p>
+                      <el-form-item label="结束询问" label-position="top" required>
+                        <el-input v-model="form.guidedCallPolicy.question" maxlength="150" />
+                      </el-form-item>
+                      <div class="ending-grid">
+                        <el-form-item label="等待回答（秒）" label-position="top">
+                          <el-input-number v-model="form.guidedCallPolicy.waitSeconds" :min="2" :max="30" :precision="0" />
+                        </el-form-item>
+                        <el-form-item label="沉默后重复询问（次）" label-position="top">
+                          <el-input-number v-model="form.guidedCallPolicy.retries" :min="0" :max="2" :precision="0" />
+                        </el-form-item>
+                        <el-form-item label="结束语允许打断" label-position="top">
+                          <el-switch v-model="form.guidedCallPolicy.interruptible" />
+                        </el-form-item>
+                      </div>
+                      <el-form-item label="结束媒体" label-position="top">
+                        <el-select v-model="form.guidedCallPolicy.mediaId" clearable filterable placeholder="不选择时使用文字合成">
+                          <el-option v-for="media in guidedHandoffMediaOptions" :key="media.id" :label="media.assetName" :value="String(media.id)" />
+                        </el-select>
+                      </el-form-item>
+                      <el-form-item label="文字结束语（未选媒体或媒体不可用时）" label-position="top" required>
+                        <el-input v-model="form.guidedCallPolicy.farewell" maxlength="200" />
+                      </el-form-item>
+                      <el-form-item label="结束判断提示词" label-position="top">
+                        <el-input v-model="form.guidedCallPolicy.guidance" type="textarea" :rows="4"
+                          placeholder="可补充本业务的结束条件。确认信息、感谢和提出新需求均不等于结束通话。" />
+                      </el-form-item>
+                    </template>
                   </section>
                 </el-tab-pane>
                 <el-tab-pane label="办事提示词" name="prompts" :disabled="!form.guidedServiceEnabled">
@@ -849,11 +937,24 @@ const controlTextVariables = [
   { value: 'task.name', description: '当前外呼任务名称' },
   { value: 'call.direction', description: '通话方向：INBOUND 或 OUTBOUND' }
 ];
+const endingScenes = [
+  { key: 'consultation', label: '普通咨询答复后' },
+  { key: 'query', label: '子流程查询成功后' },
+  { key: 'ticket', label: '工单创建成功后' }
+] as const;
+const callPolicyDefaults = (): NonNullable<AiAgentForm['guidedCallPolicy']> => ({
+  protect: true, maxQuestions: 2, handoffOnLimit: false, autoEnd: false,
+  consultation: 'ASK', query: 'ASK', ticket: 'ASK', waitSeconds: 5, retries: 0, interruptible: true,
+  question: '请问还有其他需要帮助的吗？', farewell: '感谢您的来电，再见！', guidance: ''
+});
 const defaults = (): AiAgentForm => ({
   agentCode: '',
   agentName: '',
   description: '',
   chatModelId: '',
+  ticketAnalysisModelId: undefined,
+  ticketAnalysisMaxTokens: undefined,
+  ticketAnalysisFallback: false,
   systemPrompt: `你是 CallNexus智能体。请依据知识库准确回答，不要编造。
 工作规则：
 1. 优先根据系统提供的知识库内容回答。
@@ -882,6 +983,7 @@ const defaults = (): AiAgentForm => ({
   guidedConsultationTemplateId: 0,
   guidedHandoffQueueCode: '',
   guidedFaultHandoffTimeoutSeconds: 5,
+  guidedCallPolicy: callPolicyDefaults(),
   guidedHandoffPhrases: '',
   guidedHandoffGuidance: '',
   bargeInEnabled: false,
@@ -933,6 +1035,7 @@ const edit = async (row?: AiAgentVO) => {
         temperature: numericValue(row.temperature, 0.2),
         guidedFaultHandoffTimeoutSeconds: numericValue(row.guidedFaultHandoffTimeoutSeconds, 5),
         guidedHandoffMediaId: row.guidedHandoffMediaId && String(row.guidedHandoffMediaId) !== '0' ? String(row.guidedHandoffMediaId) : undefined,
+        guidedCallPolicy: { ...callPolicyDefaults(), ...row.guidedCallPolicy },
         bargeInEnabled: Boolean(row.bargeInEnabled),
         openingBargeInEnabled: Boolean(row.openingBargeInEnabled),
         bargeInMode: row.bargeInMode || 'STANDARD',
@@ -1073,8 +1176,19 @@ const testSaved = async (savedAgent: AiAgentVO) => {
   await load();
 };
 const save = async () => {
+  const policy = form.value.guidedCallPolicy;
+  if (form.value.guidedServiceEnabled && policy?.autoEnd && (!policy.question.trim() || !policy.farewell.trim())) {
+    activeTab.value = 'guided';
+    guidedTab.value = 'ending';
+    proxy?.$modal.msgWarning('请填写结束询问和文字结束语');
+    return;
+  }
   const payload: AiAgentForm = {
     ...form.value,
+    ticketAnalysisModelId: form.value.ticketAnalysisModelId || undefined,
+    ticketAnalysisFallback: Boolean(
+      form.value.ticketAnalysisModelId && String(form.value.ticketAnalysisModelId) !== String(form.value.chatModelId) && form.value.ticketAnalysisFallback
+    ),
     scoreThreshold: numericValue(form.value.scoreThreshold, 0.5),
     faqScoreThreshold: numericValue(form.value.faqScoreThreshold, 0.8),
     temperature: numericValue(form.value.temperature, 0.2),
@@ -1214,6 +1328,7 @@ onMounted(load);
 }
 
 .guided-settings { container-type: inline-size; }
+.ending-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 0 16px; }
 .guided-tabs > :deep(.el-tabs__header) { margin: 0 0 12px; padding: 0 10px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--el-bg-color); }
 .guided-tabs > :deep(.el-tabs__header .el-tabs__item) { height: 34px; font-size: 12px; font-weight: 400; }
 .guided-tabs > :deep(.el-tabs__header .el-tabs__item.is-disabled) { color: var(--el-text-color-disabled); }
