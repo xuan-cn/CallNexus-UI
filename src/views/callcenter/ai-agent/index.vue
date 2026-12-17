@@ -76,7 +76,7 @@
                 <el-select v-model="form.ticketAnalysisModelId" clearable filterable placeholder="跟随实时决策模型" style="width: 100%">
                   <el-option v-for="m in chatModels" :key="m.id" :label="`${m.modelName}（${m.providerName}）`" :value="m.id" />
                 </el-select>
-                <p class="field-hint">用于根据通话转写生成工单草稿和坐席客户总结。对话办事直接留单、样本分类及部门推荐不额外调用此模型。</p>
+                <p class="field-hint">用于转写生成工单草稿和坐席客户总结。选定后，对话办事先保存草稿，通话结束后异步分析，再按原策略建单。留空则对话办事不额外分析。</p>
               </el-form-item>
               <el-form-item label="分析输出上限">
                 <el-input-number v-model="form.ticketAnalysisMaxTokens" :min="1" :max="32768" :precision="0" placeholder="跟随生成参数" />

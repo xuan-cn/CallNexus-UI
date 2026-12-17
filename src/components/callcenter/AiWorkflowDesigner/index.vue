@@ -1114,6 +1114,8 @@ const builtInVariableOptions = [
   { label: '本次提取字段数', value: 'slot.extractedCount' },
   { label: '是否已更新客户', value: 'customer.updated' },
   { label: '是否已生成工单', value: 'ticket.created' },
+  { label: '回访工单标题', value: 'callback.title' },
+  { label: '回访工单问题描述（注意隐私）', value: 'callback.content' },
   { label: '工单 ID', value: 'ticket.id' },
   { label: '工单登记失败原因', value: 'ticket.error' },
   { label: '当前客户回答', value: 'conversation.currentInput' },
