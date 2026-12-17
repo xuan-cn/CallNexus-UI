@@ -194,6 +194,23 @@ export interface FaqCandidateForm {
   version?: number;
 }
 
+export interface GuidedCallPolicy {
+  protect: boolean;
+  maxQuestions: number;
+  handoffOnLimit: boolean;
+  autoEnd: boolean;
+  consultation: 'ASK' | 'DIRECT' | 'SMART' | 'OFF';
+  query: GuidedCallPolicy['consultation'];
+  ticket: GuidedCallPolicy['consultation'];
+  waitSeconds: number;
+  retries: number;
+  interruptible: boolean;
+  question: string;
+  farewell: string;
+  mediaId?: string;
+  guidance?: string;
+}
+
 export interface AiAgentVO {
   id: Id;
   agentCode: string;
@@ -201,6 +218,10 @@ export interface AiAgentVO {
   description?: string;
   chatModelId: Id;
   chatModelName?: string;
+  ticketAnalysisModelId?: Id;
+  ticketAnalysisModelName?: string;
+  ticketAnalysisMaxTokens?: number;
+  ticketAnalysisFallback?: boolean;
   systemPrompt?: string;
   welcomeMessage?: string;
   retrievalMode: string;
@@ -221,6 +242,7 @@ export interface AiAgentVO {
   guidedServiceEnabled?: boolean;
   guidedHandoffQueueCode?: string;
   guidedFaultHandoffTimeoutSeconds?: number;
+  guidedCallPolicy?: GuidedCallPolicy;
   guidedHandoffMediaId?: Id;
   guidedHandoffPhrases?: string;
   guidedHandoffGuidance?: string;
@@ -242,7 +264,7 @@ export interface AiAgentVO {
   knowledgeBaseIds: Id[];
   knowledgeBaseNames: string[];
 }
-export interface AiAgentForm extends Omit<AiAgentVO, 'id' | 'chatModelName' | 'knowledgeBaseNames'> {
+export interface AiAgentForm extends Omit<AiAgentVO, 'id' | 'chatModelName' | 'ticketAnalysisModelName' | 'knowledgeBaseNames'> {
   id?: Id;
 }
 export interface AiTicketPolicyVO {

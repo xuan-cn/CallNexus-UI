@@ -50,6 +50,25 @@
         </el-row>
       </template>
 
+      <template v-if="form.providerType === 'CUSTOM_HTTP'">
+        <el-form-item label="合成地址" required>
+          <el-input v-model="form.endpointUrl" placeholder="填写后端可访问的完整 HTTP/HTTPS 合成地址" />
+        </el-form-item>
+        <el-form-item label="默认用途">
+          <el-button type="primary" plain @click="useLocalTts">同时设为普通和实时默认</el-button>
+          <span class="model-hint">保存后生效。实时合成失败时使用本服务的普通合成地址。</span>
+        </el-form-item>
+        <el-form-item v-if="form.streamingTtsEnabled" label="实时音频">
+          <el-radio-group v-model="pcmStream">
+            <el-radio-button :value="false">整句 WAV</el-radio-button>
+            <el-radio-button :value="true">流式 PCM</el-radio-button>
+          </el-radio-group>
+          <span v-if="pcmStream" class="ml-2">源采样率（Hz）</span>
+          <el-input-number v-if="pcmStream" v-model="pcmRate" :min="8000" :max="48000" :step="1000" :precision="0" />
+        </el-form-item>
+        <el-alert v-if="form.streamingTtsEnabled" :closable="false" type="info"
+          :title="pcmStream ? '实时接口须分块返回单声道 PCM16 小端音频，采样率与上方一致。可在高级配置指定独立地址。' : '沿用普通合成地址，收到整句 WAV 后转换为通话音频。无需部署 WebSocket 服务。'" />
+      </template>
       <div class="capability-title">
         <span>能力配置</span>
         <div v-if="form.id" class="catalog-status">
@@ -62,7 +81,14 @@
           <div class="capability-header">
             <div>
               <strong>{{ item.label }}</strong>
-              <span>{{ capabilityDescription[item.capability] }}</span>
+              <span v-if="form.providerType === 'FUNASR' && item.capability === 'STREAMING_ASR'">
+                {{ funAsrWs ? 'WebSocket 2pass：边说边识别，使用二次校正结果。' : 'HTTP 整句：仅 UniMRCP，停说后提交识别。真正流式请在高级配置填写 WS/WSS 实时地址。' }}
+                勾选默认使用后，IVR 智能体通话才会选用该服务。
+              </span>
+              <span v-else-if="form.providerType === 'CUSTOM_HTTP' && item.capability === 'STREAMING_TTS'">
+                用于智能体通话，当前为{{ pcmStream ? '分块 PCM' : '整句 WAV' }}
+              </span>
+              <span v-else>{{ capabilityDescription[item.capability] }}</span>
             </div>
             <div class="capability-actions">
               <el-checkbox
@@ -78,7 +104,9 @@
           <el-row v-if="dynamicForm[capabilityBinding[item.capability].enabled]" :gutter="16" class="capability-fields">
             <el-col :span="item.supportsVoiceList ? 12 : 24">
               <el-form-item label="模型" label-width="58px">
-                <el-select
+                <el-input v-if="form.providerType === 'FUNASR' && item.capability === 'STREAMING_ASR' && funAsrWs"
+                  model-value="FunASR 2pass（模型由 WebSocket 服务端指定）" disabled />
+                <el-select v-else
                   v-model="dynamicForm[capabilityBinding[item.capability].model]"
                   filterable
                   allow-create
@@ -126,10 +154,10 @@
       <el-collapse class="advanced-collapse">
         <el-collapse-item title="高级配置" name="advanced">
           <el-alert title="只有私有化部署、代理转发或厂商地址变化时才需要自定义接口地址。" type="warning" :closable="false" show-icon />
-          <div v-for="item in enabledCapabilities" :key="item.capability" class="endpoint-row">
+          <div v-for="item in endpointCapabilities" :key="item.capability" class="endpoint-row">
             <span>{{ item.label }}</span>
             <el-radio-group v-model="dynamicForm[capabilityBinding[item.capability].mode]" size="small">
-              <el-radio-button value="AUTO">系统默认</el-radio-button>
+              <el-radio-button value="AUTO">{{ form.providerType === 'CUSTOM_HTTP' ? '沿用普通合成地址' : '系统默认' }}</el-radio-button>
               <el-radio-button value="CUSTOM">自定义</el-radio-button>
             </el-radio-group>
             <el-input
@@ -199,6 +227,9 @@ const catalogLoading = ref(false);
 const previewing = ref<SpeechCapability>();
 const catalog = ref<SpeechProviderCatalogVO>();
 const credentials = reactive<Record<string, any>>({});
+const funAsrWs = computed(() => /^wss?:\/\//i.test(String(
+  form.value.streamingAsrEndpointMode === 'CUSTOM' ? form.value.streamingAsrEndpointUrl : credentials.serviceUrl
+).trim()));
 
 const visible = computed({ get: () => props.modelValue, set: (value) => emit('update:modelValue', value) });
 const definition = computed(() => props.definitions.find((item) => item.providerType === form.value.providerType));
@@ -282,6 +313,30 @@ const emptyForm = (): AiSpeechProviderForm => ({
   streamingAsrEndpointMode: 'AUTO'
 });
 const form = ref<AiSpeechProviderForm>(emptyForm());
+const endpointCapabilities = computed(() => enabledCapabilities.value.filter(
+  (item) => form.value.providerType !== 'CUSTOM_HTTP' || item.capability !== 'TTS'
+));
+const pcmStream = ref(false);
+const pcmRate = ref(24000);
+const useLocalTts = () => {
+  Object.assign(form.value, {
+    enabled: true, ttsEnabled: true, streamingTtsEnabled: true, defaultTts: true, defaultStreamingTts: true,
+    ttsEndpointMode: 'CUSTOM', streamingTtsEndpointMode: 'AUTO'
+  });
+};
+const resetHttpTts = () => {
+  pcmStream.value = false;
+  pcmRate.value = 24000;
+  if (form.value.providerType !== 'CUSTOM_HTTP') return;
+  form.value.ttsEndpointMode = 'CUSTOM';
+  try {
+    const opts = JSON.parse(form.value.streamingTtsOptionsJson || '{}');
+    pcmStream.value = opts.pcmStream === true;
+    pcmRate.value = Number(opts.sourceSampleRate) || 24000;
+  } catch {
+    proxy?.$modal.msgWarning('实时音频参数无效，请重新选择格式和采样率');
+  }
+};
 const dynamicForm = computed(() => form.value as unknown as Record<string, any>);
 
 const applyDefinitionDefaults = (selected?: SpeechProviderDefinitionVO, initializeCapabilities = true) => {
@@ -305,6 +360,7 @@ const reset = () => {
   form.value = props.provider ? { ...emptyForm(), ...props.provider, credentials: {} } : emptyForm();
   Object.assign(credentials, props.provider?.credentialValues || {});
   applyDefinitionDefaults(definition.value, !props.provider);
+  resetHttpTts();
   if (form.value.id) void loadCatalog(false);
 };
 
@@ -377,6 +433,7 @@ const changeProvider = () => {
   form.value = { ...emptyForm(), providerType: type };
   Object.keys(credentials).forEach((key) => delete credentials[key]);
   applyDefinitionDefaults(definition.value);
+  resetHttpTts();
 };
 
 const changeCapability = (capability: SpeechCapability, enabled: boolean) => {
@@ -389,6 +446,15 @@ const secretPlaceholder = (field: SpeechFieldDefinitionVO) => {
 };
 
 const validateConfiguration = () => {
+  if (form.value.providerType === 'CUSTOM_HTTP') {
+    if (!form.value.ttsEnabled) throw new Error('请启用普通合成，供实时合成失败时回退');
+    if (!form.value.endpointUrl?.trim()) throw new Error('请填写普通合成地址');
+    form.value.streamingTtsOptionsJson = JSON.stringify(pcmStream.value ? { pcmStream: true, sourceSampleRate: pcmRate.value } : {});
+  }
+  if (form.value.providerType === 'FUNASR' && form.value.streamingAsrEnabled) {
+    if (funAsrWs.value) form.value.streamingAsrModel = '2pass';
+    else if (form.value.streamingAsrModel === '2pass') throw new Error('HTTP 整句识别请选择实际模型，2pass 需要 WS/WSS 地址');
+  }
   if (!enabledCapabilities.value.length) throw new Error('请至少启用一项语音能力');
   for (const field of definition.value?.credentialFields || []) {
     const configured = props.provider?.configuredSecretFields?.includes(field.key);

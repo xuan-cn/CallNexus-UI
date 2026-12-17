@@ -23,7 +23,10 @@
                   <el-tooltip v-if="row.recordingAsrEnabled" content="录音识别（ASR）：识别上传的录音或完整音频片段。" placement="top">
                     <el-tag size="small" type="info" effect="plain">录音识别</el-tag>
                   </el-tooltip>
-                  <el-tooltip v-if="row.streamingAsrEnabled" content="实时语音识别：持续接收音频流并输出识别结果。" placement="top">
+                  <el-tooltip v-if="row.streamingAsrEnabled && row.providerType === 'FUNASR'" content="通话识别模式由实时接口地址决定。HTTP 整句仅适用于 UniMRCP。" placement="top">
+                    <el-tag size="small" type="info" effect="plain">{{ /^wss?:/i.test(row.streamingAsrEndpointUrl || '') ? 'WS 流式' : 'HTTP 整句' }}</el-tag>
+                  </el-tooltip>
+                  <el-tooltip v-else-if="row.streamingAsrEnabled" content="实时语音识别：持续接收音频流并输出识别结果。" placement="top">
                     <el-tag size="small" type="info" effect="plain">实时识别</el-tag>
                   </el-tooltip>
                   <span v-if="!row.ttsEnabled && !row.streamingTtsEnabled && !row.recordingAsrEnabled && !row.streamingAsrEnabled" class="purpose-empty">未开启</span>
@@ -42,7 +45,7 @@
                   <el-tooltip v-if="row.defaultRecordingAsr" content="默认录音识别服务：未指定服务商时，用于录音及音频片段识别。" placement="top">
                     <el-tag size="small" effect="light">录音识别</el-tag>
                   </el-tooltip>
-                  <el-tooltip v-if="row.defaultStreamingAsr" content="默认实时语音识别服务：未指定服务商时，用于流式音频识别。" placement="top">
+                  <el-tooltip v-if="row.defaultStreamingAsr" content="默认通话识别服务：UniMRCP 智能体通话使用此服务。" placement="top">
                     <el-tag size="small" effect="light">实时识别</el-tag>
                   </el-tooltip>
                   <span v-if="!row.defaultTts && !row.defaultStreamingTts && !row.defaultRecordingAsr && !row.defaultStreamingAsr" class="purpose-empty">未设默认</span>
@@ -82,8 +85,8 @@
                         <el-dropdown-item command="connection">连接检查</el-dropdown-item>
                         <el-dropdown-item v-if="row.ttsEnabled" command="tts">普通 TTS</el-dropdown-item>
                         <el-dropdown-item v-if="row.recordingAsrEnabled" command="asr">录音 ASR</el-dropdown-item>
-                        <el-dropdown-item v-if="row.streamingTtsEnabled" command="streamingTts">实时 TTS 握手</el-dropdown-item>
-                        <el-dropdown-item v-if="row.streamingAsrEnabled" command="streamingAsr">实时 ASR 握手</el-dropdown-item>
+                        <el-dropdown-item v-if="row.streamingTtsEnabled" command="streamingTts">实时 TTS 连接测试</el-dropdown-item>
+                        <el-dropdown-item v-if="row.streamingAsrEnabled" command="streamingAsr">实时 ASR 连接测试</el-dropdown-item>
                       </el-dropdown-menu>
                     </template>
                   </el-dropdown>
