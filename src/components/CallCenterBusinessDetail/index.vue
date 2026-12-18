@@ -1195,9 +1195,25 @@
         <el-form-item v-if="processDialogAction !== 'REDISPATCH'" label="来电号码">
           <el-input v-model="processForm.callerNumber" clearable placeholder="再次来电号码（可选）" />
         </el-form-item>
-        <!-- 建议单位仅二级重发有意义；内部改派请用顶部「改派」 -->
-        <el-form-item v-if="processDialogAction === 'RESEND' && !isInternalTicket" label="建议单位">
+        <el-form-item v-if="processDialogAction === 'RESEND'" :label="isInternalTicket ? '转办部门' : '建议单位'">
+          <el-select
+            v-if="isInternalTicket"
+            v-model="processForm.suggestedDeptCode"
+            filterable
+            clearable
+            style="width: 100%"
+            placeholder="可改内部部门；不可选管网管理部"
+            @change="onResendDeptChange"
+          >
+            <el-option
+              v-for="item in resendDeptOptions"
+              :key="String(item.deptId)"
+              :label="item.deptName"
+              :value="String(item.deptId)"
+            />
+          </el-select>
           <el-input
+            v-else
             v-model="processForm.suggestedDeptName"
             clearable
             placeholder="改派时填写建议处置单位，不改派可空"
@@ -1419,9 +1435,12 @@ import {
 import {
   INTERNAL_DISPATCH_STEPS,
   isInternalHandlePath,
+  isPipeNetworkDept,
   normalizeInternalNode
 } from '@/utils/callcenter/ticketHandlePath';
 import { useDict } from '@/utils/dict';
+import { listDept } from '@/api/system/dept';
+import type { DeptVO } from '@/api/system/dept/types';
 
 const props = withDefaults(
   defineProps<{
@@ -1434,7 +1453,10 @@ const props = withDefaults(
   { presentation: 'drawer' }
 );
 const visible = defineModel<boolean>({ default: false });
-const emit = defineEmits<{ (e: 'dispatch-changed', status?: string): void }>();
+const emit = defineEmits<{
+  (e: 'dispatch-changed', status?: string): void;
+  (e: 'process-done', payload?: { ticket?: TicketVO; action?: TicketProcessAction }): void;
+}>();
 const isPage = computed(() => props.presentation === 'page');
 const shellBind = computed(() => {
   if (isPage.value) {
@@ -1544,6 +1566,37 @@ const processForm = reactive({
   suggestedDeptName: '',
   suggestedDeptCode: ''
 });
+const resendDeptOptions = ref<DeptVO[]>([]);
+const loadResendDepartments = async () => {
+  try {
+    const { data } = await listDept();
+    const rows = Array.isArray(data) ? data : [];
+    // Internal resend: only internal depts (exclude 管网管理部)
+    resendDeptOptions.value = rows.filter(
+      (item) => String(item.status ?? '0') === '0' && !isPipeNetworkDept(item.deptName)
+    );
+  } catch {
+    resendDeptOptions.value = [];
+  }
+};
+const onResendDeptChange = (deptId?: string) => {
+  if (!deptId) {
+    processForm.suggestedDeptCode = '';
+    processForm.suggestedDeptName = '';
+    return;
+  }
+  const hit = resendDeptOptions.value.find((item) => String(item.deptId) === String(deptId));
+  if (hit && isPipeNetworkDept(hit.deptName)) {
+    ElMessage.warning('内部工单重发只能改内部部门，不能选择管网管理部');
+    processForm.suggestedDeptCode = ticketDetail.value?.assignDeptCode
+      ? String(ticketDetail.value.assignDeptCode)
+      : '';
+    processForm.suggestedDeptName = ticketDetail.value?.assignDeptName || '';
+    return;
+  }
+  processForm.suggestedDeptCode = String(deptId);
+  processForm.suggestedDeptName = hit?.deptName || '';
+};
 getWaterRuntimeMode()
   .then((mode) => {
     waterConfigMode.value = mode;
@@ -1611,7 +1664,11 @@ const isFormalTicket = computed(() => {
   const kind = ticketDetail.value?.ticketKind;
   return !kind || kind === 'formal';
 });
-const isInternalTicket = computed(() => isInternalHandlePath(ticketDetail.value?.handlePath));
+/** 管网/二级不走内部签收派工；仅非管网 INTERNAL 才算内部单 */
+const isInternalTicket = computed(() => {
+  if (isPipeNetworkDept(ticketDetail.value?.assignDeptName)) return false;
+  return isInternalHandlePath(ticketDetail.value?.handlePath);
+});
 const isSecondaryFormalTicket = computed(() => isFormalTicket.value && !isInternalTicket.value);
 const formatInternalTime = (value?: string) => {
   const text = String(value || '').trim();
@@ -1848,7 +1905,7 @@ const processDialogSub = computed(() => {
   }
   if (isInternalTicket.value) {
     if (processDialogAction.value === 'URGE') return '本系统记催办，不推二级';
-    if (processDialogAction.value === 'RESEND') return '本系统补记说明，办理环节不变';
+    if (processDialogAction.value === 'RESEND') return '退回待签收，可改转办部门后重新办理';
     if (processDialogAction.value === 'TERMINATE') return '本系统终止关单';
     if (processDialogAction.value === 'FOLLOW') return '追加跟进记录（过程跟进请用顶部入口）';
   }
@@ -1869,7 +1926,7 @@ const secondaryOpHint = computed(() => {
       return '用户再来电催进度时使用。记催办标记与过程记录，责任人继续按当前环节办理。';
     }
     if (processDialogAction.value === 'RESEND') {
-      return '办理不正确时补记重发说明与标记。需要换人请用顶部「改派」，不会推二级。';
+      return '办理不正确时重发：退回「待签收」，可改内部转办部门（不可选管网）；清空进度并通知目标部门后将返回列表。';
     }
     if (processDialogAction.value === 'FOLLOW') {
       return '用户再来电提出新诉求时追加记录。';
@@ -2394,18 +2451,27 @@ const loadCallRecords = async () => {
     callRecords.value = [];
     return;
   }
-  // 工单：只展示已关联通话（ticketId / sourceCallId），禁止按号码兜底拉全历史
+  // 工单：只展示已关联通话（真实 ticketId / sourceCallId），禁止按号码或坐席近期通话兜底
   if (props.businessType === 'TICKET') {
-    const byTicket = (await listCallRecords({ pageNum: 1, pageSize: 100, ticketId: props.businessId })).rows || [];
+    const ticketKey = String(props.businessId);
+    const byTicketRaw =
+      (await listCallRecords({ pageNum: 1, pageSize: 100, ticketId: ticketKey })).rows || [];
     if (request !== callRecordRequest) return;
+    // 后端若未带上 ticketId 条件会返回坐席可见全量；前端再按真实关联收紧
+    const byTicket = byTicketRaw.filter((record) => String(record.ticketId ?? '') === ticketKey);
     const sourceCallId = String(ticketDetail.value?.sourceCallId || detail.value?.sourceCallId || '').trim();
     let bySource: CallRecordVO[] = [];
     if (sourceCallId) {
-      bySource = (await listCallRecords({ pageNum: 1, pageSize: 20, businessCallId: sourceCallId })).rows || [];
+      const sourceRaw =
+        (await listCallRecords({ pageNum: 1, pageSize: 20, businessCallId: sourceCallId })).rows || [];
       if (request !== callRecordRequest) return;
+      bySource = sourceRaw.filter(
+        (record) =>
+          String(record.businessCallId || '') === sourceCallId || String(record.id) === sourceCallId
+      );
     }
-    callRecords.value = [...new Map([...byTicket, ...bySource].map((record) => [String(record.id), record])).values()].sort((left, right) =>
-      String(right.startedAt || '').localeCompare(String(left.startedAt || ''))
+    callRecords.value = [...new Map([...byTicket, ...bySource].map((record) => [String(record.id), record])).values()].sort(
+      (left, right) => String(right.startedAt || '').localeCompare(String(left.startedAt || ''))
     );
     return;
   }
@@ -2574,7 +2640,10 @@ const openProcessDialog = (
   processForm.district = ticketDetail.value?.district || '';
   processForm.callReason = '';
   processForm.suggestedDeptName = ticketDetail.value?.assignDeptName || '';
-  processForm.suggestedDeptCode = ticketDetail.value?.assignDeptCode || '';
+  processForm.suggestedDeptCode = ticketDetail.value?.assignDeptCode ? String(ticketDetail.value.assignDeptCode) : '';
+  if (action === 'RESEND' && isInternalTicket.value) {
+    void loadResendDepartments();
+  }
   if (action === 'SATISFACTION') {
     const status = String(options?.visitStatus || ticketDetail.value?.visitStatus || '')
       .trim()
@@ -2729,8 +2798,15 @@ const submitProcessAction = async () => {
     const { data } = await applyTicketProcess(props.businessId, payload);
     detail.value = data;
     processDialogVisible.value = false;
+    const node = data?.dispatchStatus || data?.currentNodeName;
+    emit('dispatch-changed', node);
+    emit('process-done', { ticket: data, action });
+    if (action === 'RESEND' && isInternalTicket.value) {
+      // Parent closes process page; skip local reload/toast
+      return;
+    }
     ElMessage.success(`${processDialogTitle.value}已提交`);
-    await Promise.all([loadProcessEvents(), refreshWaterStatus()]);
+    await Promise.all([loadProcessEvents(), loadDetail(), refreshWaterStatus()]);
   } catch (error: any) {
     ElMessage.error(error?.message || '操作失败');
   } finally {

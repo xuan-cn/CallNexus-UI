@@ -173,7 +173,7 @@
           <template v-else-if="isFormal">
             <span v-if="dispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</span>
             <span v-else-if="dispatchStatus === '未推送'" class="flow-note">未推送</span>
-            <ol v-else class="flow-strip" aria-label="办理环节">
+            <ol v-else class="flow-strip" aria-label="二级外业环节">
               <li
                 v-for="(item, index) in WATER_DISPATCH_STEPS"
                 :key="item"
@@ -188,6 +188,7 @@
                 <span class="flow-strip__label">{{ item }}</span>
               </li>
             </ol>
+            <span class="flow-note flow-note--secondary">二级回传状态（非本系统签收派工）</span>
           </template>
           <span v-else class="flow-note">不走二级环节</span>
         </div>
@@ -401,6 +402,7 @@
       :business-id="ticketId"
       class="process-detail"
       @dispatch-changed="onDispatchChanged"
+      @process-done="onProcessDone"
     />
 
     <el-dialog
@@ -519,8 +521,11 @@
               :rows="2"
               maxlength="1000"
               show-word-limit
-              placeholder="补充说明（可选）"
+              :placeholder="internalCloseProxy ? '代办办结请填写说明（必填）' : '补充说明（可选）'"
             />
+            <p v-if="internalCloseProxy" class="close-proxy-tip">
+              办结主责为「{{ ticket?.internalHandlerName || '派工责任人' }}」，您为同部门代办，请填写代办说明。
+            </p>
           </el-form-item>
         </section>
       </el-form>
@@ -762,7 +767,7 @@
       </template>
       <div class="process-op-banner" data-tone="internal">
         <span class="process-op-banner__tag">内部办理</span>
-        <span>记录部门办理进展，环节节点不变；需催办/重发/终止请用操作栏对应按钮。</span>
+        <span>记录部门办理进展，环节节点不变；催办仅留痕，重发会退回待签收，终止关单。</span>
       </div>
       <div class="push-field">
         <label class="push-field__label"><i>*</i>跟进内容</label>
@@ -914,10 +919,12 @@ import {
 import {
   INTERNAL_DISPATCH_STEPS,
   isInternalHandlePath,
+  isPipeNetworkDept,
   normalizeInternalNode
 } from '@/utils/callcenter/ticketHandlePath';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useTagsViewStore } from '@/store/modules/tagsView';
+import { useUserStore } from '@/store/modules/user';
 import { resolveTicketVisitPhone, useAgentDialBus } from '@/composables/useAgentDial';
 import type { FormInstance } from 'element-plus';
 import FileSaver from 'file-saver';
@@ -932,6 +939,7 @@ const route = useRoute();
 const router = useRouter();
 const { proxy } = getCurrentInstance() as any;
 const tagsViewStore = useTagsViewStore();
+const userStore = useUserStore();
 const agentDialBus = useAgentDialBus();
 
 const ticketId = computed(() => String(route.params.id || ''));
@@ -942,7 +950,14 @@ const detailRef = ref<DetailExpose>();
 const liveDispatchStatus = ref<string>();
 
 const isFormal = computed(() => !ticket.value?.ticketKind || ticket.value.ticketKind === 'formal');
-const isInternalTicket = computed(() => isInternalHandlePath(ticket.value?.handlePath));
+/**
+ * 内部签收/派工：仅非管网且 handlePath=INTERNAL。
+ * 管网/二级推送一律走最早的「推送二级 + 外业回传环节」，不显示内部签收派工按钮。
+ */
+const isInternalTicket = computed(() => {
+  if (isPipeNetworkDept(ticket.value?.assignDeptName)) return false;
+  return isInternalHandlePath(ticket.value?.handlePath);
+});
 const isSecondaryFormal = computed(() => isFormal.value && !isInternalTicket.value);
 const dispatchStatus = computed(() => {
   if (!isFormal.value) return '—';
@@ -1024,6 +1039,15 @@ const canInternalReport = computed(
       (dispatchStatus.value === '派工' && Boolean(ticket.value?.skipArrival)))
 );
 const canInternalClose = computed(() => isInternalTicket.value && canResolve.value);
+/** 已派工且当前登录人不是责任人 → 同部门代办办结 */
+const internalCloseProxy = computed(() => {
+  if (!isInternalTicket.value) return false;
+  const handlerId = ticket.value?.internalHandlerId;
+  if (handlerId == null || handlerId === '') return false;
+  const me = userStore.userId;
+  if (me == null || me === '') return false;
+  return String(handlerId) !== String(me);
+});
 const internalNodeBusy = ref(false);
 const dispatchDialogVisible = ref(false);
 const dispatchHandlerIds = ref<string[]>([]);
@@ -1222,6 +1246,23 @@ const loadTicketMeta = async () => {
 const onDispatchChanged = (status?: string) => {
   // 允许清空（未推送刷新后勿残留「待签收」）
   liveDispatchStatus.value = status;
+};
+
+/** 催办/重发/终止等操作后：同步顶栏；内部重发后关办理页（当前人可能已非目标部门） */
+const onProcessDone = async (payload?: { ticket?: TicketVO; action?: string }) => {
+  const data = payload?.ticket;
+  const action = payload?.action;
+  if (data) {
+    ticket.value = data;
+    liveDispatchStatus.value = data.dispatchStatus || data.currentNodeName || liveDispatchStatus.value;
+    syncTabTitle();
+  }
+  if (action === 'RESEND' && isInternalTicket.value) {
+    ElMessage.success('已重发，返回列表由目标部门签收');
+    goBack();
+    return;
+  }
+  await loadTicketMeta();
 };
 
 const reload = async () => {
@@ -1537,7 +1578,7 @@ const confirmInternalProcess = async () => {
 const submitDispatch = () => {
   const current = ticket.value;
   if (!current || dispatchSubmitting.value) return;
-  if (isInternalHandlePath(current.handlePath)) {
+  if (isInternalTicket.value) {
     ElMessage.warning('内部工单不可推送二级，请按内部环节办理');
     return;
   }
@@ -1914,6 +1955,12 @@ const submitClose = async () => {
     return;
   }
   if (isInternalTicket.value) {
+    if (internalCloseProxy.value && !String(closeForm.remark || '').trim()) {
+      ElMessage.warning(
+        `办结主责为「${ticket.value.internalHandlerName || '派工责任人'}」；代办请填写备注说明`
+      );
+      return;
+    }
     if (!(await assertVisitBeforeClose('办结'))) return;
     closeSubmitting.value = true;
     try {
@@ -2384,6 +2431,11 @@ watch(ticketId, () => {
 
   &--warn {
     color: #b45309;
+  }
+
+  &--secondary {
+    margin-left: 8px;
+    color: #909399;
   }
 }
 
@@ -2898,6 +2950,13 @@ watch(ticketId, () => {
 
 .close-section--flags {
   background: #fafafa;
+}
+
+.close-proxy-tip {
+  margin: 6px 0 0;
+  color: #b45309;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .close-section__label {

@@ -210,7 +210,7 @@
           <template #default="{ row }">{{ row.bizTopicLabel || row.bizTopic || '-' }}</template>
         </el-table-column>
         <el-table-column label="转办部门" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.assignDeptName || (isFormalTicket(row) && row.suggestedDeptName) || '-' }}</template>
+          <template #default="{ row }">{{ formatAssignDept(row) }}</template>
         </el-table-column>
         <el-table-column label="来电号码" prop="callerNumber" min-width="130" />
         <el-table-column label="户号" min-width="120" show-overflow-tooltip>
@@ -284,6 +284,7 @@ import {
   TICKET_HANDLE_SECONDARY,
   handlePathLabel,
   handlePathTagType,
+  isPipeNetworkDept,
   normalizeInternalNode
 } from '@/utils/callcenter/ticketHandlePath';
 import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
@@ -681,6 +682,13 @@ const visitModeTagType = (mode?: string): 'primary' | 'success' | 'warning' | 'i
 };
 const isFormalTicket = (row: TicketVO) => !row.ticketKind || row.ticketKind === 'formal';
 const isInternalTicket = (row: TicketVO) => String(row.handlePath || '').toUpperCase() === TICKET_HANDLE_INTERNAL;
+/** 内部列表：只展示已交办部门；推荐管网不展示（管网走二级） */
+const formatAssignDept = (row: TicketVO) => {
+  if (row.assignDeptName) return row.assignDeptName;
+  if (!isFormalTicket(row) || !row.suggestedDeptName) return '-';
+  if (isInternalTicket(row) && isPipeNetworkDept(row.suggestedDeptName)) return '-';
+  return row.suggestedDeptName;
+};
 const dispatchStatusOf = (row: TicketVO) => {
   if (!isFormalTicket(row)) return '—';
   if (isInternalTicket(row)) {

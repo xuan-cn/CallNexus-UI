@@ -209,7 +209,9 @@
               <el-option v-for="item in result.departments" :key="item.code" :label="item.name" :value="item.code" />
             </el-select>
           </el-form-item>
-          <p class="routing-help">仅保存部门修改，不会提交工单或启动派单。</p>
+          <p class="routing-help">
+            保存后同步转办部门。选内部部门→内部签收/派工；选「管网管理部」→改为二级推送（无内部签收派工），请到正式工单推送二级。
+          </p>
           <el-button
             v-if="result.canTestSample && canTestRoutingSample"
             link
