@@ -121,6 +121,20 @@ export const DEFAULT_WATER_PLATFORMS: WaterPlatformConfig[] = [
     remark: 'POST /login 换票；userInfo/pay/bill/waterBill'
   },
   {
+    code: 'PIPE',
+    name: '管网二级(UniBPM)',
+    enabled: true,
+    baseUrl: '',
+    timeoutMs: 15000,
+    authType: 'BEARER',
+    authSecret: '',
+    username: '',
+    password: '',
+    tokenUrl: '',
+    remark:
+      '{"adapter":"unibpm","processCode":"","creatorId":"","creatorName":"智能客服"}'
+  },
+  {
     code: 'P2',
     name: '平台二',
     enabled: true,
@@ -258,7 +272,11 @@ export interface WaterTicketPushRequest {
   callerNumber: string;
   accountNo?: string;
   address?: string;
+  /** 区域 → 二级 QY/EventAreaTxt */
+  district?: string;
   contactName?: string;
+  /** 来源 → 二级 LY */
+  callSource?: string;
   /** 一级业务类别 */
   bizCategory?: string;
   /** 二级业务主题 */
@@ -380,12 +398,26 @@ export const DEFAULT_WATER_ENDPOINTS: WaterEndpointConfig[] = [
   },
   { key: 'departments', name: '转办部门树', enabled: true, path: '/departments', direction: '平台→客户', platformCode: '' },
   { key: 'departmentSuggest', name: '转办部门建议', enabled: true, path: '/departments/suggest', direction: '平台→客户', platformCode: '' },
-  { key: 'ticketPush', name: '二级工单推送', enabled: true, path: '/tickets/push', direction: '平台→客户', platformCode: '' },
+  {
+    key: 'ticketPush',
+    name: '二级工单推送(管网发起流程)',
+    enabled: true,
+    path: '/hddev/api/unibpm/task/{processCode}/start.json',
+    direction: '平台→客户',
+    platformCode: 'PIPE'
+  },
   { key: 'ticketUrge', name: '工单催办', enabled: true, path: '/tickets/urge', direction: '平台→客户', platformCode: '' },
   { key: 'ticketResend', name: '工单重发补充', enabled: true, path: '/tickets/resend', direction: '平台→客户', platformCode: '' },
   { key: 'ticketTerminate', name: '工单终止', enabled: true, path: '/tickets/terminate', direction: '平台→客户', platformCode: '' },
   { key: 'ticketFollow', name: '工单跟进/新诉求', enabled: true, path: '/tickets/follow', direction: '平台→客户', platformCode: '' },
-  { key: 'ticketCallback', name: '工单状态回调', enabled: true, path: '/tickets/callback', direction: '客户→平台', platformCode: '' },
+  {
+    key: 'ticketCallback',
+    name: '工单状态回调(SynOrderState)',
+    enabled: true,
+    path: '/callback/home/SynOrderState',
+    direction: '客户→平台',
+    platformCode: ''
+  },
   { key: 'ticketStatus', name: '工单状态查询（兜底）', enabled: true, path: '/tickets/status', direction: '平台→客户', platformCode: '' }
 ];
 

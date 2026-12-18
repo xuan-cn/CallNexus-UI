@@ -45,18 +45,6 @@
               />
               <span class="g-unit">ms</span>
             </div>
-            <div class="g-field g-field--wide">
-              <label>回调验签</label>
-              <el-input
-                v-model="form.callbackSecret"
-                type="password"
-                show-password
-                size="small"
-                placeholder="客户回调平台时校验"
-                autocomplete="new-password"
-                clearable
-              />
-            </div>
           </div>
         </div>
 
@@ -89,6 +77,61 @@
       </div>
 
       <div class="water-scroll">
+      <!-- 二级回写：入站地址，与平台绑定无关，单独成块 -->
+      <section class="callback-panel">
+        <div class="callback-panel__head">
+          <div>
+            <h4>二级状态回写</h4>
+            <p>对齐热线 SynOrderState，仅 URL 换我方 · 二级状态变更时回调此地址</p>
+          </div>
+          <div class="callback-panel__tags">
+            <el-tag size="small" :type="ticketCallbackEnabled ? 'success' : 'info'" effect="plain">
+              {{ ticketCallbackEnabled ? '接口已启用' : '接口未启用' }}
+            </el-tag>
+            <el-tag size="small" :type="form.callbackSecret ? 'success' : 'warning'" effect="plain">
+              {{ form.callbackSecret ? '已设验签' : '未设验签' }}
+            </el-tag>
+          </div>
+        </div>
+        <div class="callback-panel__body">
+          <div class="callback-panel__field">
+            <label>回调验签</label>
+            <el-input
+              v-model="form.callbackSecret"
+              type="password"
+              show-password
+              placeholder="二级回调 Header: X-Callback-Secret（建议填写）"
+              autocomplete="new-password"
+              clearable
+            />
+          </div>
+          <div class="callback-panel__url-box">
+            <div class="callback-panel__url-row">
+              <label>回写地址（发给二级平台）</label>
+              <el-button type="primary" link @click="copySynOrderUrl">复制</el-button>
+            </div>
+            <code>{{ synOrderStateCallbackUrl }}</code>
+          </div>
+          <div class="callback-panel__sample">
+            <div class="callback-panel__sample-title">请求约定</div>
+            <ul>
+              <li><strong>POST</strong> JSON</li>
+              <li>
+                Body：
+                <code>responseID</code> 工单编号 ·
+                <code>responseState</code> 状态 ·
+                <code>responseUpdateTime</code> <em>yyyyMMddHHmmss</em>
+              </li>
+              <li>可选 Header：<code>X-Tenant-Id</code>、<code>X-Callback-Secret</code></li>
+            </ul>
+            <pre>{{ synOrderStateSampleBody }}</pre>
+          </div>
+          <p class="callback-panel__tip">
+            在下方「工单流转」启用「工单状态回调(SynOrderState)」→ 保存 → 把回写地址给二级。此入口不占用平台绑定。
+          </p>
+        </div>
+      </section>
+
       <!-- 当前平台详情 -->
       <template v-if="currentPlatform">
         <section class="work-panel">
@@ -167,8 +210,13 @@
                 </el-form-item>
               </template>
               <el-form-item class="auth-grid__span" label="备注">
-                <el-input v-model="currentPlatform.remark" placeholder="可选" />
+                <el-input v-model="currentPlatform.remark" :placeholder="platformRemarkPlaceholder" />
               </el-form-item>
+              <p v-if="currentPlatform.code === 'PIPE'" class="hint">
+                管网二级：转办「管网管理部」推送走 UniBPM 发起流程。填 Base URL、Bearer/统一平台 Token；备注里补
+                <code>processCode</code>（文档 <code>/task/:code/start.json</code>）与
+                <code>creatorId</code>。接口绑定「二级工单推送」到本平台。
+              </p>
             </div>
           </el-form>
         </section>
@@ -441,7 +489,39 @@ const loading = ref(false);
 const forceRulesOpen = ref(false);
 const endpointFilter = ref<'all' | 'mine' | 'free'>('all');
 
+const synOrderStateCallbackUrl = computed(() => {
+  const base = String(import.meta.env.VITE_APP_BASE_API || '').replace(/\/$/, '');
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return `${origin}${base}/api/v1/water/callback/home/SynOrderState`;
+});
+
+const synOrderStateSampleBody = `{
+  "responseID": "工单编号",
+  "responseState": "已签收",
+  "responseUpdateTime": "20260618143020"
+}`;
+
+const ticketCallbackEnabled = computed(() => {
+  const ep = form.endpoints?.find((item) => item.key === 'ticketCallback');
+  return ep == null || ep.enabled !== false;
+});
+
+const copySynOrderUrl = async () => {
+  const text = synOrderStateCallbackUrl.value;
+  try {
+    await navigator.clipboard.writeText(text);
+    proxy?.$modal.msgSuccess('已复制回写地址');
+  } catch {
+    proxy?.$modal.msgError('复制失败，请手动选中地址');
+  }
+};
+
 const currentPlatform = computed(() => form.platforms?.find((p) => p.code === activePlatformCode.value));
+const platformRemarkPlaceholder = computed(() =>
+  currentPlatform.value?.code === 'PIPE'
+    ? '{"adapter":"unibpm","processCode":"流程编码","creatorId":"统一平台用户ID","creatorName":"智能客服"}'
+    : '可选'
+);
 const platformCount = computed(() => form.platforms?.length || 0);
 const boundEndpointCount = computed(() => form.endpoints.filter((ep) => !!ep.platformCode).length);
 const enabledForceRuleCount = computed(() => (form.forceHumanRules || []).filter((r) => r.enabled).length);
@@ -593,17 +673,19 @@ const PROBE_SCHEMAS: Record<WaterApiKey, ProbeField[]> = {
     { key: 'summary', label: '会话小结', placeholder: '可选' }
   ],
   ticketPush: [
-    { key: 'ticketNo', label: '平台工单号', placeholder: '自动生成可改' },
-    { key: 'callerNumber', label: '来电号码', placeholder: '13909710001', required: true },
-    { key: 'accountNo', label: '户号', placeholder: '0101028831' },
-    { key: 'address', label: '地址', placeholder: '城东区五四大街12号' },
-    { key: 'contactName', label: '联系人', placeholder: '可选' },
-    { key: 'bizCategory', label: '业务类别', placeholder: '业务报修' },
-    { key: 'bizTopic', label: '业务主题', placeholder: '管道故障' },
-    { key: 'issueDescription', label: '问题描述', placeholder: '配置页连通性试推送', required: true },
-    { key: 'urgency', label: '紧急程度', placeholder: '普通' },
+    { key: 'ticketNo', label: '平台工单号(LSH)', placeholder: '自动生成可改', required: true },
+    { key: 'callerNumber', label: '联系电话(LXDH)', placeholder: '13909710001', required: true },
+    { key: 'contactName', label: '联系人(LXR)', placeholder: '张三', required: true },
+    { key: 'address', label: '地址(DZ)', placeholder: '城东区五四大街12号', required: true },
+    { key: 'district', label: '区域(QY)', placeholder: '城东区' },
+    { key: 'bizCategory', label: '工单类型(WTLX)', placeholder: '业务报修' },
+    { key: 'bizTopic', label: '主题(YWZT)', placeholder: '管道故障' },
+    { key: 'callSource', label: '来源编码(LY)', placeholder: 'USER' },
+    { key: 'issueDescription', label: '问题描述(WTMS)', placeholder: '配置页连通性试推送', required: true },
+    { key: 'urgency', label: '紧急程度(JJCD)', placeholder: '一般' },
     { key: 'suggestedDeptCode', label: '转办部门编码', placeholder: 'D220', required: true },
     { key: 'suggestedDeptName', label: '转办部门名称', placeholder: '管网管理部' },
+    { key: 'accountNo', label: '户号', placeholder: '0101028831' },
     { key: 'recordingUrl', label: '录音地址', placeholder: '可选' }
   ],
   ticketUrge: [
@@ -636,14 +718,9 @@ const PROBE_SCHEMAS: Record<WaterApiKey, ProbeField[]> = {
     { key: 'content', label: '新诉求内容', placeholder: '补充新诉求', required: true }
   ],
   ticketCallback: [
-    { key: 'ticketNo', label: '平台工单号', placeholder: 'DEMO0001', required: true },
-    { key: 'externalTicketNo', label: '外部工单号', placeholder: 'W2-DEMO0001', required: true },
-    { key: 'status', label: '状态', placeholder: '已签收', required: true },
-    { key: 'signDept', label: '签收部门', placeholder: '管网管理部' },
-    { key: 'signPerson', label: '签收人', placeholder: '试调员' },
-    { key: 'signTime', label: '签收时间', placeholder: 'yyyy-MM-dd HH:mm:ss' },
-    { key: 'handleResult', label: '处理结果', placeholder: '现场已修复' },
-    { key: 'attachments', label: '办理附件', placeholder: 'https://a.jpg,https://b.jpg 或 JSON 数组' }
+    { key: 'responseID', label: 'responseID 工单编号', placeholder: 'TK202612181137079706', required: true },
+    { key: 'responseState', label: 'responseState 状态', placeholder: '已签收', required: true },
+    { key: 'responseUpdateTime', label: 'responseUpdateTime', placeholder: 'yyyyMMddHHmmss', required: true }
   ],
   ticketStatus: [
     { key: 'ticketNo', label: '平台工单号', placeholder: 'DEMO0001', required: true },
@@ -676,11 +753,13 @@ const PROBE_DEFAULTS: Record<WaterApiKey, Record<string, string>> = {
     callerNumber: '13909710001',
     accountNo: '0101028831',
     address: '城东区五四大街12号',
-    contactName: '',
+    contactName: '张三',
+    district: '城东区',
+    callSource: 'USER',
     bizCategory: '业务报修',
     bizTopic: '管道故障',
     issueDescription: '配置页连通性试推送',
-    urgency: '普通',
+    urgency: '一般',
     suggestedDeptCode: 'D220',
     suggestedDeptName: '管网管理部',
     recordingUrl: ''
@@ -715,12 +794,9 @@ const PROBE_DEFAULTS: Record<WaterApiKey, Record<string, string>> = {
     content: '再来电补充新诉求'
   },
   ticketCallback: {
-    ticketNo: 'DEMO0001',
-    externalTicketNo: 'W2-DEMO0001',
-    status: '已签收',
-    signDept: '管网管理部',
-    signPerson: '试调员',
-    signTime: ''
+    responseID: 'DEMO0001',
+    responseState: '已签收',
+    responseUpdateTime: ''
   },
   ticketStatus: { ticketNo: 'DEMO0001', externalTicketNo: '' }
 };
@@ -761,7 +837,7 @@ const buildDefaultParams = (key: WaterApiKey): Record<string, string> => {
   if (key === 'ticketCallback') {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
-    defaults.signTime = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    defaults.responseUpdateTime = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   }
   return defaults;
 };
@@ -1012,6 +1088,128 @@ const formatSample = (sample: unknown) => JSON.stringify(sample, null, 2);
 .g-unit {
   font-size: 12px;
   color: var(--muted);
+}
+
+.callback-panel {
+  margin-bottom: 14px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 3%);
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+
+    h4 {
+      margin: 0;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  }
+
+  &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  &__body {
+    display: grid;
+    gap: 12px;
+  }
+
+  &__field {
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  }
+
+  &__url-box {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--soft);
+    border: 1px dashed var(--line);
+
+    label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    code {
+      display: block;
+      margin-top: 6px;
+      color: var(--brand);
+      font-size: 13px;
+      word-break: break-all;
+      line-height: 1.45;
+    }
+  }
+
+  &__url-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  &__sample {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #fafbfc;
+    border: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+
+    ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      line-height: 1.7;
+    }
+
+    code {
+      color: var(--ink);
+      font-size: 11px;
+    }
+
+    pre {
+      margin: 10px 0 0;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--ink);
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-x: auto;
+    }
+  }
+
+  &__sample-title {
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  &__tip {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
 }
 
 .platform-switch {

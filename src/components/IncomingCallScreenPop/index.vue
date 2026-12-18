@@ -714,6 +714,28 @@ const resetIntake = () => {
   intake.urgencyLevelId = undefined;
   Object.keys(collectNodes).forEach((key) => delete collectNodes[key]);
 };
+
+/** 提交成功后清空工单表单，防止同通电话误再次提交；保留来电人/户号/地址等身份信息 */
+const clearTicketFormAfterSubmit = () => {
+  willCreateTicket.value = false;
+  ticketDispatchAt.value = formatDispatchNow();
+  intake.sourceRefNo = '';
+  intake.callReason = '';
+  intake.bizCategory = '';
+  intake.bizTopic = '';
+  intake.urgencyLevelId = undefined;
+  suggestedDeptCode.value = undefined;
+  suggestedDeptName.value = '';
+  aiDeptSuggestion.value = null;
+  deptReviewState.value = 'none';
+  Object.keys(collectNodes).forEach((key) => delete collectNodes[key]);
+  delete ticketFormData.issueDescription;
+  delete ticketFormData['问题描述'];
+  delete ticketFormData.description;
+  delete ticketFormData['受理内容'];
+  delete ticketFormData.suggestedDeptCode;
+  delete ticketFormData.suggestedDeptName;
+};
 const onBizCategoryChange = () => {
   if (intake.bizTopic && !bizTopicOptions.value.includes(intake.bizTopic)) {
     intake.bizTopic = '';
@@ -1870,9 +1892,11 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
             callerNumber: phone.value,
             accountNo: accountNo || undefined,
             address: intake.address || linkedProfile.value?.address,
+            district: intake.region || linkedProfile.value?.region || detail.district || undefined,
             contactName: customerName.value || undefined,
             bizCategory: intake.bizCategory || detail.bizCategory || undefined,
             bizTopic: intake.bizTopic || detail.bizTopic || undefined,
+            callSource: resolvePersistCallSource(intake.callSource) || intake.callSource || undefined,
             issueDescription: issueDescription || '坐席提交正式工单',
             urgency: detail.urgencyName || selectedUrgency.value?.levelName || handoff.value?.suggestedUrgency || '普通',
             suggestedDeptCode: String(suggestedDeptCode.value),
@@ -1887,6 +1911,7 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
     } else {
       ElMessage.success('工单已创建');
     }
+    clearTicketFormAfterSubmit();
     await loadHistory();
     historyTab.value = 'tickets';
     emit('saved');
