@@ -31,6 +31,10 @@
             </el-select>
           </el-form-item>
           <el-form-item label="客户手机号"><el-input v-model="context.customerPhone" /></el-form-item>
+          <el-form-item label="回访工单标题"><el-input v-model="context.callbackTitle" placeholder="模拟原工单标题" /></el-form-item>
+          <el-form-item label="回访工单问题描述">
+            <el-input v-model="context.callbackContent" type="textarea" placeholder="请使用脱敏测试内容" />
+          </el-form-item>
           <el-form-item label="企业名称"><el-input v-model="context.companyName" /></el-form-item>
           <el-form-item label="产品名称"><el-input v-model="context.productName" /></el-form-item>
           </template>
@@ -330,7 +334,10 @@ const messagesRef = ref<HTMLElement>();
 const messages = ref<Array<{ role: 'AI' | 'USER'; content: string }>>([]);
 const outputCount = ref(0);
 const form = reactive<{ agentId?: Id }>({});
-const context = reactive({ customerName: '', customerGender: 'UNKNOWN', customerPhone: '', companyName: '', productName: '' });
+const context = reactive({
+  customerName: '', customerGender: 'UNKNOWN', customerPhone: '', companyName: '', productName: '',
+  callbackTitle: '', callbackContent: ''
+});
 const operations = computed(() =>
   testOperationState(execution.value?.status, Boolean(inputText.value.trim()), sending.value || starting.value || stopping.value)
 );
@@ -411,6 +418,8 @@ const startTest = async () => {
       'customer.name': context.customerName,
       'customer.gender': context.customerGender,
       'customer.phone': context.customerPhone,
+      'callback.title': context.callbackTitle,
+      'callback.content': context.callbackContent,
       'task.companyName': context.companyName,
       'task.productName': context.productName
     };
