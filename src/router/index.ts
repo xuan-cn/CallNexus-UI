@@ -270,7 +270,7 @@ export const constantRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'tickets/internal',
-        redirect: '/callcenter/ticket',
+        redirect: '/callcenter/ticket-internal',
         hidden: true,
         meta: { title: '内部工单' }
       },
@@ -349,6 +349,22 @@ export const constantRoutes: RouteRecordRaw[] = [
           title: '工单处理',
           activeMenu: '/callcenter/callcenter-operation/ticket',
           noCache: true
+        }
+      }
+    ]
+  },
+  {
+    path: '/callcenter/ticket-internal',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/callcenter/ticket/index.vue'),
+        name: 'TicketInternalList',
+        meta: {
+          title: '内部工单',
+          activeMenu: '/callcenter/callcenter-operation/ticket-internal'
         }
       }
     ]

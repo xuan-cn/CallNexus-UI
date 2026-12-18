@@ -78,10 +78,10 @@
           <el-table-column label="回访方式" width="100" align="center">
             <template #default="{ row }">{{ visitModeLabel(row.visitMode) }}</template>
           </el-table-column>
-          <el-table-column label="回访状态" width="100" align="center">
+          <el-table-column label="回访状态" min-width="120" align="center">
             <template #default="{ row }">
               <el-tag size="small" :type="visitStatusTagType(row.visitStatus)">
-                {{ visitStatusLabel(row.visitStatus) }}
+                {{ visitStatusWithSatisfaction(row.visitStatus, row.aiSatisfaction) }}
               </el-tag>
             </template>
           </el-table-column>
@@ -131,8 +131,8 @@ import {
   ticketKindLabel,
   ticketStatusLabel,
   visitModeLabel,
-  visitStatusLabel,
-  visitStatusTagType
+  visitStatusTagType,
+  visitStatusWithSatisfaction
 } from '@/utils/callcenter/ticketLabels';
 
 import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';

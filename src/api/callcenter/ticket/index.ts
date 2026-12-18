@@ -17,6 +17,8 @@ export interface CreateTicketForm {
   accountNo?: string;
   assignDeptCode?: string;
   assignDeptName?: string;
+  /** SECONDARY | INTERNAL；空则后端按管网管理部自动判定 */
+  handlePath?: string;
   outageHit?: boolean;
   callSource?: string;
   sourceRefNo?: string;
@@ -75,8 +77,10 @@ export interface TicketVO {
   accountNo?: string;
   assignDeptCode?: string;
   assignDeptName?: string;
+  /** SECONDARY | INTERNAL */
+  handlePath?: string;
   externalTicketNo?: string;
-  /** 二级办理环节：待签收→…→办结 / 终止 */
+  /** 二级办理环节 / 内部节点名称 */
   dispatchStatus?: string;
   suggestedDeptName?: string;
   bizCategoryLabel?: string;
@@ -119,6 +123,53 @@ export interface TicketVO {
   claimAt?: string;
   /** 当前用户是否为认领人 */
   claimedByMe?: boolean;
+  /** 内部派工操作人用户ID */
+  internalHandlerId?: string | number;
+  /** 内部派工操作人姓名 */
+  internalHandlerName?: string;
+  /** 内部处理情况 */
+  handleResult?: string;
+  /** 内部处理附件 OSS ID（逗号分隔） */
+  handleAttachments?: string;
+  /** 内部进场时间 */
+  arrivalAt?: string;
+  /** 内部进场情况 */
+  arrivalNote?: string;
+  /** 内部进场附件 OSS ID（逗号分隔） */
+  arrivalAttachments?: string;
+  signPerson?: string;
+  signTime?: string;
+  assignTime?: string;
+  responsiblePhone?: string;
+  expectedArrivalAt?: string;
+  expectedArrivalSystemAt?: string;
+  actualArrivalSystemAt?: string;
+  eventCause?: string;
+  handleMeasure?: string;
+  reportTime?: string;
+  reporterName?: string;
+  /** 内部：无需进场 */
+  skipArrival?: boolean;
+  arrivalOnTime?: string;
+  overtimeFlag?: string;
+  qualifiedFlag?: string;
+  resentFlag?: string;
+  terminatedFlag?: string;
+  urgedFlag?: string;
+  misjudgedFlag?: string;
+  workHours?: number;
+  closeSatisfaction?: string;
+  closeResponsibility?: string;
+  closeUserOpinion?: string;
+  closeRemark?: string;
+  closerName?: string;
+  internalFollowUps?: Array<{
+    content?: string;
+    operatedAt?: string;
+    operatorName?: string;
+    deptName?: string;
+    attachments?: string;
+  }>;
   formData?: Record<string, unknown>;
   /** 模板 fieldCode → 系统投影列（转派策略） */
   fieldMapping?: {
@@ -160,6 +211,8 @@ export interface TicketQuery extends PageQuery {
   district?: string;
   /** 转办部门名称（报表下钻） */
   assignDeptName?: string;
+  /** SECONDARY | INTERNAL */
+  handlePath?: string;
   /** 来电来源：USER | GOV_12345 | MEDIA | DEPT | 自定义文案；GOV=政府类汇总 */
   callSource?: string;
   /** true=仅智能体生成工单 */
@@ -243,6 +296,7 @@ export type TicketProcessAction =
   | 'URGE'
   | 'RESEND'
   | 'TERMINATE'
+  | 'REDISPATCH'
   | 'FOLLOW'
   | 'VISIT'
   | 'SATISFACTION';
@@ -284,6 +338,56 @@ export const listTicketEvents = (id: string | number) =>
 
 export const applyTicketProcess = (id: string | number, data: TicketProcessActionForm) =>
   request<TicketVO>({ url: `/api/v1/tickets/${id}/process`, method: 'post', data });
+
+export type TicketInternalNodeAction =
+  | 'SIGN'
+  | 'ACCEPT'
+  | 'DISPATCH'
+  | 'ARRIVE'
+  | 'PROCESS'
+  | 'REPORT'
+  | 'CLOSE'
+  | 'FOLLOW';
+
+export interface TicketInternalNodeForm {
+  action: TicketInternalNodeAction;
+  content?: string;
+  /** DISPATCH: 指定操作人/责任人 */
+  handlerUserId?: string | number;
+  handlerUserName?: string;
+  responsiblePhone?: string;
+  expectedArrivalAt?: string;
+  /** ARRIVE: 实际进场时间 */
+  arrivalAt?: string;
+  arrivalNote?: string;
+  arrivalAttachments?: string;
+  /** 无需进场 */
+  skipArrival?: boolean;
+  /** REPORT: 事件原因 / 处理措施 / 处理结果 */
+  eventCause?: string;
+  handleMeasure?: string;
+  handleResult?: string;
+  handleAttachments?: string;
+  /** FOLLOW: 跟进附件 */
+  followAttachments?: string;
+  /** CLOSE 判定项 */
+  workHours?: number;
+  satisfaction?: string;
+  responsibility?: string;
+  userOpinion?: string;
+  arrivalOnTime?: string;
+  overtime?: string;
+  qualified?: string;
+  resent?: string;
+  terminated?: string;
+  urged?: string;
+  misjudged?: string;
+  remark?: string;
+}
+
+/** 内部工单固定节点推进 */
+export const advanceTicketInternalNode = (id: string | number, data: TicketInternalNodeForm) =>
+  request<TicketVO>({ url: `/api/v1/tickets/${id}/internal-node`, method: 'post', data });
 
 export const listTicketUrgencyLevels = (includeDisabled = false) =>
   request<TicketUrgencyLevelVO[]>({ url: '/api/v1/ticket-urgency-levels', method: 'get', params: { includeDisabled } });

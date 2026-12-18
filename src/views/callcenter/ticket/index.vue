@@ -34,10 +34,16 @@
         <template v-if="queryExpanded">
           <el-form-item v-if="showDispatchNode" label="当前节点">
             <el-select v-model="query.dispatchStatus" clearable placeholder="全部">
-              <el-option label="可办结/回访（已上报）" value="READY_CLOSE_VISIT" />
-              <el-option label="未推送" value="未推送" />
-              <el-option v-for="step in WATER_DISPATCH_STEPS" :key="step" :label="step" :value="step" />
-              <el-option label="终止" value="终止" />
+              <template v-if="isInternalView">
+                <el-option v-for="step in INTERNAL_DISPATCH_STEPS" :key="step" :label="step" :value="step" />
+                <el-option label="已驳回" value="已驳回" />
+              </template>
+              <template v-else>
+                <el-option label="可办结/回访（已上报）" value="READY_CLOSE_VISIT" />
+                <el-option label="未推送" value="未推送" />
+                <el-option v-for="step in WATER_DISPATCH_STEPS" :key="step" :label="step" :value="step" />
+                <el-option label="终止" value="终止" />
+              </template>
             </el-select>
           </el-form-item>
           <el-form-item label="回访方式">
@@ -174,9 +180,11 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="回访状态" width="96" align="center">
+        <el-table-column label="回访状态" min-width="120" align="center">
           <template #default="{ row }">
-            <el-tag size="small" effect="light" :type="visitStatusTagType(row.visitStatus)">{{ visitStatusLabel(row.visitStatus) }}</el-tag>
+            <el-tag size="small" effect="light" :type="visitStatusTagType(row.visitStatus)">{{
+              visitStatusWithSatisfaction(row.visitStatus, row.aiSatisfaction)
+            }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="业务类型" min-width="100" show-overflow-tooltip>
@@ -251,9 +259,15 @@ import {
   ticketKindLabel,
   visitModeLabel,
   visitNeedsFollowUp,
-  visitStatusLabel,
-  visitStatusTagType
+  visitStatusTagType,
+  visitStatusWithSatisfaction
 } from '@/utils/callcenter/ticketLabels';
+import {
+  INTERNAL_DISPATCH_STEPS,
+  TICKET_HANDLE_INTERNAL,
+  TICKET_HANDLE_SECONDARY,
+  normalizeInternalNode
+} from '@/utils/callcenter/ticketHandlePath';
 import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
 
 const queryExpanded = ref(false);
@@ -293,16 +307,19 @@ const listVisibleTicketFields = computed(() =>
     .filter((field) => field.enabled !== false && field.listVisible)
     .sort((first, second) => (first.sortOrder || 0) - (second.sortOrder || 0))
 );
-/** formal | simple | ALL | gov | aiDrafts（由独立菜单路由决定） */
-type TicketViewMode = 'formal' | 'simple' | 'ALL' | 'gov' | 'aiDrafts';
+/** formal | simple | ALL | gov | internal | aiDrafts（由独立菜单路由决定） */
+type TicketViewMode = 'formal' | 'simple' | 'ALL' | 'gov' | 'internal' | 'aiDrafts';
 const resolveViewMode = (): TicketViewMode => {
   const path = String(route.path || '').toLowerCase();
   if (path.includes('ticket-ai-draft') || path.includes('ai-draft')) return 'aiDrafts';
+  if (path.includes('ticket-internal') || path.includes('tickets/internal')) return 'internal';
   if (path.includes('ticket-gov') || path.includes('ticket-government')) return 'gov';
+  const handlePath = String(route.query.handlePath || '').trim().toUpperCase();
+  if (handlePath === TICKET_HANDLE_INTERNAL) return 'internal';
   const callSource = String(route.query.callSource || '').trim().toUpperCase();
   if (callSource === 'GOV' || callSource === 'GOVERNMENT') return 'gov';
   const kind = String(route.query.ticketKind || '').trim();
-  if (kind === 'aiDrafts' || kind === 'simple' || kind === 'ALL' || kind === 'formal' || kind === 'gov') {
+  if (kind === 'aiDrafts' || kind === 'simple' || kind === 'ALL' || kind === 'formal' || kind === 'gov' || kind === 'internal') {
     return kind as TicketViewMode;
   }
   if (path.includes('ticket-simple') || path.endsWith('/simple')) return 'simple';
@@ -310,6 +327,7 @@ const resolveViewMode = (): TicketViewMode => {
   return 'formal';
 };
 const activeTab = ref<TicketViewMode>(resolveViewMode());
+const isInternalView = computed(() => activeTab.value === 'internal');
 const showTicketList = computed(() => activeTab.value !== 'aiDrafts');
 const canViewAiDrafts = checkPermi(['callcenter:ai-ticket-draft:list']);
 const kindLabels: Record<TicketViewMode, string> = {
@@ -317,19 +335,25 @@ const kindLabels: Record<TicketViewMode, string> = {
   simple: '简易工单',
   ALL: '全部工单',
   gov: '政府工单',
+  internal: '内部工单',
   aiDrafts: '智能体草稿'
 };
 const currentKindLabel = computed(() => kindLabels[activeTab.value] || '工单列表');
 const kindHints: Record<TicketViewMode, string> = {
-  formal: '正式工单处理与查询；建单请在来电弹屏完成',
+  formal: '正式·二级推送（管网管理部）；与内部正式单同属正式工单，列表按路径分开便于办理',
   simple: '简易办结（含原信息反馈）查询；建单请在来电弹屏完成',
-  ALL: '全部工单合并查看；建单请在来电弹屏完成',
+  ALL: '全部工单合并查看（含正式二级/正式内部/简易）；建单请在来电弹屏完成',
   gov: '政府类来源工单（12345 / 市政府等）',
+  internal: '正式·内部本地办理（非管网转办）；统计计入正式工单，仅转办部门可见可操作',
   aiDrafts: '审核智能体根据通话自动生成的工单草稿，通过后写入正式业务单'
 };
 const kindHint = computed(() => kindHints[activeTab.value] || '');
 const showDispatchNode = computed(
-  () => activeTab.value === 'formal' || activeTab.value === 'ALL' || activeTab.value === 'gov'
+  () =>
+    activeTab.value === 'formal' ||
+    activeTab.value === 'ALL' ||
+    activeTab.value === 'gov' ||
+    activeTab.value === 'internal'
 );
 const applyViewMode = (mode: TicketViewMode, options?: { reload?: boolean }) => {
   activeTab.value = mode;
@@ -337,13 +361,21 @@ const applyViewMode = (mode: TicketViewMode, options?: { reload?: boolean }) => 
   if (mode === 'gov') {
     query.ticketKind = 'ALL';
     query.callSource = 'GOV';
+    query.handlePath = undefined;
+  } else if (mode === 'internal') {
+    query.ticketKind = 'formal';
+    query.handlePath = TICKET_HANDLE_INTERNAL;
+    if (String(query.callSource || '').toUpperCase() === 'GOV') {
+      query.callSource = undefined;
+    }
   } else {
     query.ticketKind = mode === 'ALL' ? 'ALL' : mode;
+    query.handlePath = mode === 'formal' ? TICKET_HANDLE_SECONDARY : undefined;
     if (String(query.callSource || '').toUpperCase() === 'GOV') {
       query.callSource = undefined;
     }
   }
-  if (mode !== 'formal' && mode !== 'ALL' && mode !== 'gov') {
+  if (mode !== 'formal' && mode !== 'ALL' && mode !== 'gov' && mode !== 'internal') {
     query.dispatchStatus = undefined;
   }
   if (options?.reload) {
@@ -360,6 +392,7 @@ const listCache = new Map<string, ListCacheItem>();
 const listCacheKey = () =>
   [
     query.ticketKind || 'ALL',
+    query.handlePath || '',
     query.callSource || '',
     query.visitMode || '',
     query.visitStatus || '',
@@ -629,19 +662,34 @@ const visitModeTagType = (mode?: string): 'primary' | 'success' | 'warning' | 'i
   return 'info';
 };
 const isFormalTicket = (row: TicketVO) => !row.ticketKind || row.ticketKind === 'formal';
+const isInternalTicket = (row: TicketVO) => String(row.handlePath || '').toUpperCase() === TICKET_HANDLE_INTERNAL;
 const dispatchStatusOf = (row: TicketVO) => {
   if (!isFormalTicket(row)) return '—';
+  if (isInternalTicket(row)) {
+    return normalizeInternalNode(row.dispatchStatus || row.currentNodeName || '待签收');
+  }
   return row.dispatchStatus || (row.externalTicketNo ? '待签收' : '未推送');
 };
 const dispatchStatusTagType = (status: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' => {
   if (status === '办结') return 'success';
   if (status === '终止' || status === '未推送') return 'info';
   if (status === '待签收' || status === '上报') return 'warning';
-  if (status === '处理中' || status === '进场' || status === '派工' || status === '已签收') return 'primary';
+  if (status === '处理中' || status === '进场' || status === '派工' || status === '已签收') {
+    return 'primary';
+  }
   return 'info';
 };
 const nodeTitleOf = (row: TicketVO) => {
   const status = dispatchStatusOf(row);
+  if (isInternalTicket(row)) {
+    if (status === '办结') return `已完成 · ${INTERNAL_DISPATCH_STEPS.length}/${INTERNAL_DISPATCH_STEPS.length}`;
+    const idx = INTERNAL_DISPATCH_STEPS.indexOf(status as (typeof INTERNAL_DISPATCH_STEPS)[number]);
+    if (idx >= 0) {
+      const handler = row.internalHandlerName ? ` · ${row.internalHandlerName}` : '';
+      return `第 ${idx + 1} 步 / 共 ${INTERNAL_DISPATCH_STEPS.length} 步${handler}`;
+    }
+    return status;
+  }
   if (status === '未推送') return '尚未进入二级流程';
   if (status === '终止') return '已终止';
   if (status === '—' || !status) return '';
@@ -655,6 +703,7 @@ const openCreatedTicket = (id: string | number) => {
 };
 onMounted(async () => {
   applyReportDrillQuery();
+  applyViewMode(resolveViewMode());
   const [templates] = await Promise.all([listFormTemplates('TICKET'), loadUrgencyLevels(), load()]);
   ticketTemplates.value = (templates.data || []).filter((template) => template.enabled);
   // 单模板：不展示下拉、不把 templateId 带进列表查询（避免滤掉旧单），只预载动态筛选项
@@ -681,16 +730,20 @@ watch(
   }
 );
 watch(
-  () => [route.path, route.query.ticketKind, route.query.callSource],
+  () => [route.path, route.query.ticketKind, route.query.callSource, route.query.handlePath],
   () => {
     const mode = resolveViewMode();
-    const expectedKind = mode === 'gov' || mode === 'ALL' ? 'ALL' : mode;
+    const expectedKind =
+      mode === 'gov' || mode === 'ALL' ? 'ALL' : mode === 'internal' ? 'formal' : mode;
     const expectedSource = mode === 'gov' ? 'GOV' : undefined;
+    const expectedHandle =
+      mode === 'internal' ? TICKET_HANDLE_INTERNAL : mode === 'formal' ? TICKET_HANDLE_SECONDARY : undefined;
     if (
       mode === activeTab.value &&
       mode !== 'aiDrafts' &&
       query.ticketKind === expectedKind &&
-      (expectedSource ? query.callSource === expectedSource : true)
+      (expectedSource ? query.callSource === expectedSource : true) &&
+      (expectedHandle ? query.handlePath === expectedHandle : true)
     ) {
       return;
     }

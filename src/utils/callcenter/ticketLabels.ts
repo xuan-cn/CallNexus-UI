@@ -115,6 +115,17 @@ export const visitStatusLabel = (status?: string) =>
     INCOMPLETE: '回访未完成'
   })[String(status || '').toUpperCase()] || status || '-';
 
+/** 已回访时后缀满意度，如「已回访(满意)」 */
+export const visitStatusWithSatisfaction = (status?: string, satisfaction?: string) => {
+  const label = visitStatusLabel(status);
+  const key = String(status || '').toUpperCase();
+  const sat = String(satisfaction || '').trim();
+  if (key !== 'DONE' || !sat || sat === '未评价' || sat === '-') {
+    return label;
+  }
+  return `${label}(${sat})`;
+};
+
 export const visitStatusTagType = (status?: string): 'info' | 'warning' | 'primary' | 'success' | 'danger' => {
   const key = String(status || '').toUpperCase();
   if (key === 'DONE') return 'success';
@@ -175,6 +186,7 @@ export const processEventTypeLabel = (type?: string) =>
     URGE: '催办',
     RESEND: '重发',
     TERMINATE: '终止',
+    REDISPATCH: '重新派发',
     FOLLOW: '跟进',
     AUDIT: '审核',
     RETURN: '回传来源',

@@ -151,13 +151,13 @@
                 </el-form-item>
               </el-col>
               <el-col :xs="24" :sm="12">
-                <el-form-item label="联系地址">
+                <el-form-item label="联系地址" required>
                   <el-input v-model="intake.address" clearable placeholder="联系地址" />
                 </el-form-item>
               </el-col>
               <el-col :xs="24" :sm="12">
                 <el-form-item label="小区名称">
-                  <el-input v-model="intake.communityName" clearable placeholder="小区名称" />
+                  <el-input v-model="intake.communityName" clearable placeholder="小区名称（选填）" />
                 </el-form-item>
               </el-col>
 
@@ -469,7 +469,6 @@ import {
 import { getWaterVisitPolicy } from '@/api/callcenter/water-visit-policy';
 import {
   getWaterCallHandoff,
-  listWaterDepartments,
   pushWaterSecondaryTicket,
   secondaryPushFriendlyMessage,
   searchWaterAccounts,
@@ -477,10 +476,13 @@ import {
   type WaterAccountProfile,
   type WaterAccountSearchRow,
   type WaterCallHandoffContext,
-  type WaterDepartmentNode,
   type WaterDeptSuggestion,
   type WaterOutageResult
 } from '@/api/callcenter/water-integration';
+import { listDept } from '@/api/system/dept';
+import type { DeptVO } from '@/api/system/dept/types';
+import { handleTree } from '@/utils/callnexus';
+import { resolveHandlePath, TICKET_HANDLE_INTERNAL } from '@/utils/callcenter/ticketHandlePath';
 import {
   WATER_BIZ_CATEGORY_OPTIONS,
   WATER_BIZ_CATEGORY_TOPIC_MAP,
@@ -572,7 +574,8 @@ const aiDeptSuggestion = ref<WaterDeptSuggestion | null>(null);
 const aiDeptSource = ref<'draft' | 'suggest' | null>(null);
 /** none=未建议, pending=已建议待确认, accepted=已采纳, modified=坐席改选 */
 const deptReviewState = ref<'none' | 'pending' | 'accepted' | 'modified'>('none');
-const departmentNodes = ref<WaterDepartmentNode[]>([]);
+/** 系统部门扁平列表（转办下拉用系统树；管网管理部提交时推二级） */
+const systemDepartments = ref<DeptVO[]>([]);
 const suggestingDept = ref(false);
 const deptReviewHint = computed(() => {
   if (deptReviewState.value === 'pending') return '请确认或改选';
@@ -790,26 +793,19 @@ const loadHandoff = async () => {
     handoff.value = null;
   }
 };
-const departmentTree = computed(() => {
-  const nodes = departmentNodes.value;
-  const byParent = new Map<string, WaterDepartmentNode[]>();
-  nodes.forEach((node) => {
-    const key = node.parentDeptCode || '__root__';
-    const list = byParent.get(key) || [];
-    list.push(node);
-    byParent.set(key, list);
-  });
-  const build = (parent?: string): Array<{ value: string; label: string; children?: any[] }> =>
-    (byParent.get(parent || '__root__') || []).map((node) => {
-      const children = build(node.deptCode);
+type DeptSelectNode = { value: string; label: string; children?: DeptSelectNode[] };
+const mapDeptSelectTree = (nodes: DeptVO[]): DeptSelectNode[] =>
+  (nodes || [])
+    .filter((node) => String(node.status ?? '0') === '0')
+    .map((node) => {
+      const children = mapDeptSelectTree(node.children || []);
       return {
-        value: node.deptCode,
+        value: String(node.deptId),
         label: node.deptName,
         children: children.length ? children : undefined
       };
     });
-  return build();
-});
+const departmentTree = computed(() => mapDeptSelectTree(handleTree<DeptVO>(systemDepartments.value, 'deptId')));
 /** 认户后立刻把户号落到客户主表，避免只写内存表单、列表仍空 */
 const persistLinkedAccountNo = async (accountNo: string) => {
   const normalized = String(accountNo || '').trim();
@@ -889,16 +885,31 @@ const bindTicketAccount = async (accountNoInput?: string) => {
 const onApplyAccountFromDialogue = (accountNo: string) => {
   void bindTicketAccount(accountNo);
 };
+const findSystemDept = (code?: string, name?: string) => {
+  if (code) {
+    const byId = systemDepartments.value.find((item) => String(item.deptId) === String(code));
+    if (byId) return byId;
+  }
+  const label = String(name || '').trim();
+  if (!label) return undefined;
+  return systemDepartments.value.find((item) => String(item.deptName || '').trim() === label);
+};
 const applyDeptSelection = (code?: string, name?: string) => {
-  if (!code) {
+  if (!code && !name) {
     suggestedDeptCode.value = undefined;
     suggestedDeptName.value = '';
     return;
   }
-  const hit = departmentNodes.value.find((item) => item.deptCode === code);
-  suggestedDeptCode.value = code;
-  suggestedDeptName.value = name || hit?.deptName || '';
-  ticketFormData['suggestedDeptCode'] = code;
+  const hit = findSystemDept(code, name);
+  const resolvedCode = hit ? String(hit.deptId) : code ? String(code) : undefined;
+  if (!resolvedCode) {
+    suggestedDeptCode.value = undefined;
+    suggestedDeptName.value = '';
+    return;
+  }
+  suggestedDeptCode.value = resolvedCode;
+  suggestedDeptName.value = hit?.deptName || name || '';
+  ticketFormData['suggestedDeptCode'] = resolvedCode;
   ticketFormData['suggestedDeptName'] = suggestedDeptName.value;
   ticketFormData['转办部门'] = suggestedDeptName.value;
 };
@@ -925,8 +936,8 @@ const acceptAiDeptSuggestion = () => {
 const applyAiDeptSuggestion = async (formData?: Record<string, unknown>, options?: { autoAccept?: boolean }) => {
   suggestingDept.value = true;
   try {
-    if (!departmentNodes.value.length) {
-      await loadWaterDepartments();
+    if (!systemDepartments.value.length) {
+      await loadSystemDepartments();
     }
     const payload = {
       ...(formData || { ...ticketFormData }),
@@ -946,14 +957,28 @@ const applyAiDeptSuggestion = async (formData?: Record<string, unknown>, options
     delete (payload as Record<string, unknown>).assignDeptName;
     delete (payload as Record<string, unknown>)['转办部门'];
 
-    const suggestion = await suggestWaterDepartmentRemote(payload, departmentNodes.value);
-    aiDeptSuggestion.value = suggestion;
+    // 规则仍按业务主题建议部门名，再映射到系统部门树
+    const suggestion = await suggestWaterDepartmentRemote(payload, []);
     if (!suggestion) {
+      aiDeptSuggestion.value = null;
       deptReviewState.value = suggestedDeptCode.value ? 'modified' : 'none';
       return;
     }
-    // 现场建议：只预填待确认，不写正式工单表；提交时才 assignDept*
-    applyDeptSelection(suggestion.deptCode, suggestion.deptName);
+    const mapped = findSystemDept(undefined, suggestion.deptName);
+    if (!mapped) {
+      aiDeptSuggestion.value = {
+        ...suggestion,
+        reason: `${suggestion.reason || '建议部门'}（系统树未找到「${suggestion.deptName}」，请手动选择）`
+      };
+      deptReviewState.value = suggestedDeptCode.value ? 'modified' : 'none';
+      return;
+    }
+    aiDeptSuggestion.value = {
+      deptCode: String(mapped.deptId),
+      deptName: mapped.deptName,
+      reason: suggestion.reason || '智能体转办建议'
+    };
+    applyDeptSelection(String(mapped.deptId), mapped.deptName);
     aiDeptSource.value = 'suggest';
     deptReviewState.value = options?.autoAccept ? 'accepted' : 'pending';
   } finally {
@@ -961,11 +986,12 @@ const applyAiDeptSuggestion = async (formData?: Record<string, unknown>, options
   }
 };
 
-const loadWaterDepartments = async () => {
+const loadSystemDepartments = async () => {
   try {
-    departmentNodes.value = await listWaterDepartments();
+    const res = await listDept();
+    systemDepartments.value = Array.isArray(res.data) ? res.data : [];
   } catch {
-    departmentNodes.value = [];
+    systemDepartments.value = [];
   }
 };
 const assistEnabled = ref(false);
@@ -1480,7 +1506,7 @@ const bootstrapFromPhone = async (overridePhone?: string) => {
       listFormTemplates('TICKET'),
       props.callId && !props.customerView ? getAgentAssist(props.callId) : Promise.resolve(undefined),
       getWaterVisitPolicy().catch(() => undefined),
-      loadWaterDepartments()
+      loadSystemDepartments()
     ]);
     assistEnabled.value = Boolean(assistRes?.data?.assistEnabled);
     simpleAutoCallbackEnabled.value = visitPolicyRes?.data?.simpleDefaultCallback === true;
@@ -1642,8 +1668,8 @@ const generateTicketDraft = async () => {
   if (!props.callId) return;
   generatingTicketDraft.value = true;
   try {
-    if (!departmentNodes.value.length) {
-      await loadWaterDepartments();
+    if (!systemDepartments.value.length) {
+      await loadSystemDepartments();
     }
     const response = await generateAgentAssistTicketDraft(props.callId);
     const draft = response.data;
@@ -1686,7 +1712,7 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
       ticketFormData['户号'] ||
       ''
   ).trim();
-  // 主表单必填：联系电话、工单来源、所属区域、工单类型、业务主题、问题描述（户号选填）
+  // 主表单必填：对齐模板 required_flag（联系地址必填；小区名称选填；户号选填）
   if (!String(phone.value || '').trim()) {
     ElMessage.warning('请填写联系电话');
     ticketSectionExpanded.value = true;
@@ -1699,6 +1725,11 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
   }
   if (!String(intake.region || '').trim()) {
     ElMessage.warning('请选择所属区域');
+    ticketSectionExpanded.value = true;
+    return;
+  }
+  if (!String(intake.address || '').trim()) {
+    ElMessage.warning('请填写联系地址');
     ticketSectionExpanded.value = true;
     return;
   }
@@ -1739,7 +1770,7 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
     return;
   }
   if (kind === 'formal' && !suggestedDeptCode.value) {
-    ElMessage.warning('正式工单推送二级前请确认或选择转办部门');
+    ElMessage.warning('正式工单请先确认或选择转办部门');
     return;
   }
   if (kind === 'formal' && !intake.urgencyLevelId) {
@@ -1806,6 +1837,8 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
       accountNo: accountNo || undefined,
       assignDeptCode: kind === 'formal' ? suggestedDeptCode.value || undefined : undefined,
       assignDeptName: kind === 'formal' ? suggestedDeptName.value || undefined : undefined,
+      handlePath:
+        kind === 'formal' ? resolveHandlePath(suggestedDeptName.value) : undefined,
       district: intake.region || linkedProfile.value?.region || undefined,
       outageHit: linkedOutage.value?.hasOutage === true,
       // 政府/媒体等：优先落可检索中文（市政府），避免选项 value 英文码导致政府工单列表查不到
@@ -1824,25 +1857,32 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
         ElMessage.success('简易工单已创建并直接办结');
       }
     } else if (kind === 'formal' && ticketId) {
-      const detail = (await getTicket(ticketId)).data;
-      try {
-        const pushResult = await pushWaterSecondaryTicket({
-          ticketNo: detail.ticketNo,
-          callerNumber: phone.value,
-          accountNo: accountNo || undefined,
-          address: intake.address || linkedProfile.value?.address,
-          contactName: customerName.value || undefined,
-          bizCategory: intake.bizCategory || detail.bizCategory || undefined,
-          bizTopic: intake.bizTopic || detail.bizTopic || undefined,
-          issueDescription: issueDescription || '坐席提交正式工单',
-          urgency: detail.urgencyName || selectedUrgency.value?.levelName || handoff.value?.suggestedUrgency || '普通',
-          suggestedDeptCode: String(suggestedDeptCode.value),
-          suggestedDeptName: suggestedDeptName.value,
-          pushedAt: ticketDispatchAt.value || new Date().toISOString()
-        });
-        ElMessage.success(`正式工单已创建并推送二级：${pushResult.externalTicketNo}`);
-      } catch (error: any) {
-        ElMessage.success(`正式工单已创建。${secondaryPushFriendlyMessage(error)}`);
+      const handlePath = resolveHandlePath(suggestedDeptName.value);
+      if (handlePath === TICKET_HANDLE_INTERNAL) {
+        ElMessage.success(
+          `内部工单已创建并交办「${suggestedDeptName.value || '目标部门'}」，请在「内部工单」菜单办理`
+        );
+      } else {
+        const detail = (await getTicket(ticketId)).data;
+        try {
+          const pushResult = await pushWaterSecondaryTicket({
+            ticketNo: detail.ticketNo,
+            callerNumber: phone.value,
+            accountNo: accountNo || undefined,
+            address: intake.address || linkedProfile.value?.address,
+            contactName: customerName.value || undefined,
+            bizCategory: intake.bizCategory || detail.bizCategory || undefined,
+            bizTopic: intake.bizTopic || detail.bizTopic || undefined,
+            issueDescription: issueDescription || '坐席提交正式工单',
+            urgency: detail.urgencyName || selectedUrgency.value?.levelName || handoff.value?.suggestedUrgency || '普通',
+            suggestedDeptCode: String(suggestedDeptCode.value),
+            suggestedDeptName: suggestedDeptName.value,
+            pushedAt: ticketDispatchAt.value || new Date().toISOString()
+          });
+          ElMessage.success(`正式工单已创建并推送二级：${pushResult.externalTicketNo}`);
+        } catch (error: any) {
+          ElMessage.success(`正式工单已创建。${secondaryPushFriendlyMessage(error)}`);
+        }
       }
     } else {
       ElMessage.success('工单已创建');

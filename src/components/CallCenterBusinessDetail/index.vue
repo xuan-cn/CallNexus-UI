@@ -33,8 +33,26 @@
           </div>
         </div>
 
-        <div v-if="isFormalTicket && currentDispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</div>
-        <div v-else-if="isFormalTicket && currentDispatchStatus === '未推送'" class="flow-note">
+        <template v-if="isInternalTicket">
+          <div v-if="currentDispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</div>
+          <ol v-else class="flow-strip" aria-label="内部办理环节">
+            <li
+              v-for="(item, index) in INTERNAL_DISPATCH_STEPS"
+              :key="item"
+              class="flow-strip__item"
+              :class="{
+                'is-done': index < internalStepActive,
+                'is-current': index === internalStepActive && currentDispatchStatus !== '办结',
+                'is-finished': currentDispatchStatus === '办结' && index === INTERNAL_DISPATCH_STEPS.length - 1
+              }"
+            >
+              <span class="flow-strip__dot" />
+              <span class="flow-strip__label">{{ item }}</span>
+            </li>
+          </ol>
+        </template>
+        <div v-else-if="isSecondaryFormalTicket && currentDispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</div>
+        <div v-else-if="isSecondaryFormalTicket && currentDispatchStatus === '未推送'" class="flow-note">
           尚未推送，推送后从「待签收」开始
           <el-button
             v-if="ticketDetail?.ticketNo && ticketDetail?.ticketStatus === 'OPEN'"
@@ -45,7 +63,7 @@
             @click="pushToThirdParty"
           >推送二级部门</el-button>
         </div>
-        <ol v-else-if="isFormalTicket" class="flow-strip" aria-label="办理环节">
+        <ol v-else-if="isSecondaryFormalTicket" class="flow-strip" aria-label="办理环节">
           <li
             v-for="(item, index) in WATER_DISPATCH_STEPS"
             :key="item"
@@ -61,20 +79,70 @@
           </li>
         </ol>
 
-        <div class="ticket-action-bar">
-          <span class="ticket-action-bar__label">办理操作</span>
-          <el-button size="small" :disabled="processBusy || !canProcessTicket" @click="openProcessDialog('FOLLOW')">跟进</el-button>
-          <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('URGE')">催办</el-button>
-          <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('RESEND')">重发</el-button>
-          <el-button size="small" type="danger" plain :disabled="processBusy || !canTerminateFormal" @click="openProcessDialog('TERMINATE')">终止</el-button>
+        <div v-if="canProcessTicket || (isFormalTicket && hasVisitPlan)" class="ticket-action-bar">
+          <template v-if="canProcessTicket">
+            <span class="ticket-action-bar__label">办理操作</span>
+            <el-button size="small" :disabled="processBusy" @click="openProcessDialog('FOLLOW')">跟进</el-button>
+            <template v-if="showSecondaryOps">
+              <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsDisabledHint" placement="top">
+                <span class="ticket-action-bar__wrap">
+                  <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('URGE')">催办</el-button>
+                </span>
+              </el-tooltip>
+              <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsDisabledHint" placement="top">
+                <span class="ticket-action-bar__wrap">
+                  <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('RESEND')">重发</el-button>
+                </span>
+              </el-tooltip>
+              <el-tooltip :disabled="canTerminateFormal" :content="secondaryOpsDisabledHint" placement="top">
+                <span class="ticket-action-bar__wrap">
+                  <el-button
+                    size="small"
+                    type="danger"
+                    plain
+                    :disabled="processBusy || !canTerminateFormal"
+                    @click="openProcessDialog('TERMINATE')"
+                  >终止</el-button>
+                </span>
+              </el-tooltip>
+            </template>
+          </template>
           <el-tooltip
-            :disabled="canVisitOrSatisfaction"
-            content="二级报到「上报」后方可回访/登记满意度"
+            :disabled="canVisitOrSatisfaction || ticketResolved"
+            :content="
+              isInternalTicket
+                ? '内部单到达回访触发节点后，按策略自动分流人工/智能体'
+                : '二级报到「上报」后方可回访/登记满意度'
+            "
             placement="top"
           >
             <span class="ticket-action-bar__visit">
+              <!-- 已办结正式单：仅查看/补登 -->
+              <template v-if="ticketResolved && isFormalTicket">
+                <el-button
+                  v-if="hasVisitPlan"
+                  size="small"
+                  link
+                  type="primary"
+                  :disabled="processBusy"
+                  @click="openVisitRecords"
+                >查看回访</el-button>
+                <el-button
+                  v-if="hasVisitPlan && !visitDone"
+                  size="small"
+                  type="primary"
+                  :disabled="processBusy"
+                  @click="openProcessDialog('SATISFACTION', { edit: true })"
+                >登记结果</el-button>
+                <el-button
+                  v-else-if="hasVisitPlan && visitDone"
+                  size="small"
+                  :disabled="processBusy"
+                  @click="openProcessDialog('SATISFACTION', { edit: true })"
+                >补结果</el-button>
+              </template>
               <!-- 简易单只看回访进度，不切换人工/智能体 -->
-              <template v-if="!isFormalTicket">
+              <template v-else-if="!isFormalTicket">
                 <el-button
                   v-if="hasVisitPlan"
                   size="small"
@@ -294,7 +362,215 @@
         </template>
 
         <div
-          v-if="businessType === 'TICKET' && isFormalTicket && (waterDispatch || waterStatusLoading)"
+          v-if="businessType === 'TICKET' && isInternalTicket && hasInternalHandleContent"
+          class="water-dispatch-panel ticket-section"
+        >
+          <div class="section-head">
+            <h3 class="section-title">办理内容</h3>
+          </div>
+          <el-descriptions class="detail-summary" :column="2" border>
+            <el-descriptions-item v-if="ticketDetail?.assignDeptName" label="签收部门">{{
+              ticketDetail.assignDeptName
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.signPerson" label="签收人">{{ ticketDetail.signPerson }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.signTime" label="签收时间">{{
+              formatInternalTime(ticketDetail.signTime)
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.assignDeptName" label="派工部门">{{
+              ticketDetail.assignDeptName
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.assignTime" label="派工时间">{{
+              formatInternalTime(ticketDetail.assignTime)
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.internalHandlerName" label="责任人">{{
+              ticketDetail.internalHandlerName
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.responsiblePhone" label="联系电话">{{
+              ticketDetail.responsiblePhone
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.expectedArrivalAt" label="预计进场">{{
+              formatInternalTime(ticketDetail.expectedArrivalAt)
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.expectedArrivalSystemAt" label="预计系统时间">{{
+              formatInternalTime(ticketDetail.expectedArrivalSystemAt)
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.skipArrival" label="实际进场">无需进场</el-descriptions-item>
+            <el-descriptions-item v-else-if="ticketDetail?.arrivalAt" label="实际进场">{{
+              formatInternalTime(ticketDetail.arrivalAt)
+            }}</el-descriptions-item>
+            <el-descriptions-item
+              v-if="!ticketDetail?.skipArrival && ticketDetail?.actualArrivalSystemAt"
+              label="实际系统时间"
+            >{{ formatInternalTime(ticketDetail.actualArrivalSystemAt) }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.arrivalNote" label="进场情况" :span="2">
+              <span class="desc-multiline">{{ ticketDetail.arrivalNote }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.eventCause" label="事件原因" :span="2">
+              <span class="desc-multiline">{{ ticketDetail.eventCause }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.handleMeasure" label="处理措施" :span="2">
+              <span class="desc-multiline">{{ ticketDetail.handleMeasure }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.handleResult" label="处理结果" :span="2">
+              <span class="desc-multiline">{{ ticketDetail.handleResult }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.reportTime" label="上报时间">{{
+              formatInternalTime(ticketDetail.reportTime)
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.reporterName" label="上报人">{{ ticketDetail.reporterName }}</el-descriptions-item>
+            <el-descriptions-item
+              v-if="internalArrivalAttachItems.length || internalHandleAttachItems.length"
+              label="附件"
+              :span="2"
+            >
+              <div class="dispatch-attach">
+                <div v-if="internalArrivalAttachItems.length" class="dispatch-attach__block">
+                  <span class="dispatch-attach__group">进场</span>
+                  <div class="dispatch-attach__images">
+                    <a
+                      v-for="(file, fIdx) in internalArrivalAttachItems.filter((f) => f.isImage)"
+                      :key="`arr-img-${fIdx}-${file.url}`"
+                      class="dispatch-attach__thumb"
+                      :href="file.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      :title="file.name"
+                    >
+                      <img :src="file.url" :alt="file.name" />
+                    </a>
+                  </div>
+                  <div class="dispatch-attach__files">
+                    <a
+                      v-for="(file, fIdx) in internalArrivalAttachItems.filter((f) => !f.isImage)"
+                      :key="`arr-${fIdx}-${file.url}`"
+                      class="dispatch-attach__link"
+                      :href="file.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >{{ file.name }}</a>
+                  </div>
+                </div>
+                <div v-if="internalHandleAttachItems.length" class="dispatch-attach__block">
+                  <span class="dispatch-attach__group">处理</span>
+                  <div class="dispatch-attach__images">
+                    <a
+                      v-for="(file, fIdx) in internalHandleAttachItems.filter((f) => f.isImage)"
+                      :key="`hdl-img-${fIdx}-${file.url}`"
+                      class="dispatch-attach__thumb"
+                      :href="file.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      :title="file.name"
+                    >
+                      <img :src="file.url" :alt="file.name" />
+                    </a>
+                  </div>
+                  <div class="dispatch-attach__files">
+                    <a
+                      v-for="(file, fIdx) in internalHandleAttachItems.filter((f) => !f.isImage)"
+                      :key="`hdl-${fIdx}-${file.url}`"
+                      class="dispatch-attach__link"
+                      :href="file.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >{{ file.name }}</a>
+                  </div>
+                </div>
+              </div>
+            </el-descriptions-item>
+          </el-descriptions>
+          <div v-if="internalFollowUps.length" class="dispatch-followups">
+            <h4 class="dispatch-followups__title">过程跟进</h4>
+            <ul class="dispatch-followups__list">
+              <li v-for="(item, idx) in internalFollowUps" :key="`ifu-${idx}`" class="dispatch-followups__item">
+                <div class="dispatch-followups__meta">
+                  <strong>{{ item.deptName || '办理部门' }}{{ item.operatorName ? `：${item.operatorName}` : '' }}</strong>
+                  <span>{{ item.operatedAt || '' }}</span>
+                </div>
+                <p class="dispatch-followups__content">{{ item.content || '-' }}</p>
+                <div v-if="internalFollowAttachItems(item).length" class="dispatch-attach">
+                  <div class="dispatch-attach__images">
+                    <a
+                      v-for="(file, fIdx) in internalFollowAttachItems(item).filter((f) => f.isImage)"
+                      :key="`ifu-img-${idx}-${fIdx}`"
+                      class="dispatch-attach__thumb"
+                      :href="file.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      :title="file.name"
+                    >
+                      <img :src="file.url" :alt="file.name" />
+                    </a>
+                  </div>
+                  <div class="dispatch-attach__files">
+                    <a
+                      v-for="(file, fIdx) in internalFollowAttachItems(item).filter((f) => !f.isImage)"
+                      :key="`ifu-file-${idx}-${fIdx}`"
+                      class="dispatch-attach__link"
+                      :href="file.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >{{ file.name }}</a>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div
+          v-if="businessType === 'TICKET' && isInternalTicket && hasInternalCloseBlock"
+          class="ticket-section ticket-close-panel"
+        >
+          <div class="section-head">
+            <h3 class="section-title">办结内容</h3>
+          </div>
+          <el-descriptions class="detail-summary" :column="2" border>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.arrivalOnTime)" label="进场">{{
+              ticketDetail?.arrivalOnTime
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.overtimeFlag)" label="超时">{{
+              ticketDetail?.overtimeFlag
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.qualifiedFlag)" label="合格">{{
+              ticketDetail?.qualifiedFlag
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.misjudgedFlag)" label="误判">{{
+              ticketDetail?.misjudgedFlag
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.resentFlag)" label="重发">{{
+              ticketDetail?.resentFlag
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.terminatedFlag)" label="终止">{{
+              ticketDetail?.terminatedFlag
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.urgedFlag)" label="催办">{{
+              ticketDetail?.urgedFlag
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.closeSatisfaction)" label="满意">{{
+              ticketDetail?.closeSatisfaction
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.closedAt || ticketDetail?.resolvedAt" label="办结时间">{{
+              formatInternalTime(ticketDetail?.closedAt || ticketDetail?.resolvedAt)
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.closerName)" label="办结人">{{
+              ticketDetail?.closerName
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.closeResponsibility)" label="责任方">{{
+              ticketDetail?.closeResponsibility
+            }}</el-descriptions-item>
+            <el-descriptions-item v-if="ticketDetail?.workHours != null" label="工时">{{ ticketDetail?.workHours }}小时</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.closeUserOpinion)" label="反馈意见" :span="2">
+              <span class="desc-multiline">{{ ticketDetail?.closeUserOpinion }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail?.closeRemark)" label="备注" :span="2">
+              <span class="desc-multiline">{{ ticketDetail?.closeRemark }}</span>
+            </el-descriptions-item>
+          </el-descriptions>
+        </div>
+
+        <div
+          v-if="businessType === 'TICKET' && isSecondaryFormalTicket && (waterDispatch || waterStatusLoading)"
           class="water-dispatch-panel ticket-section"
         >
           <div class="section-head">
@@ -322,9 +598,9 @@
               <el-descriptions-item v-if="hasDisplayText(waterDispatch.responsiblePerson)" label="责任人">{{ waterDispatch.responsiblePerson }}</el-descriptions-item>
               <el-descriptions-item v-if="hasDisplayText(waterDispatch.responsiblePhone)" label="联系电话">{{ waterDispatch.responsiblePhone }}</el-descriptions-item>
               <el-descriptions-item v-if="hasDisplayText(waterDispatch.expectedArrivalTime)" label="预计进场">{{ waterDispatch.expectedArrivalTime }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(waterDispatch.expectedArrivalSystemTime)" label="预计进场系统时间">{{ waterDispatch.expectedArrivalSystemTime }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.expectedArrivalSystemTime)" label="预计系统时间">{{ waterDispatch.expectedArrivalSystemTime }}</el-descriptions-item>
               <el-descriptions-item v-if="hasDisplayText(waterDispatch.actualArrivalTime)" label="实际进场">{{ waterDispatch.actualArrivalTime }}</el-descriptions-item>
-              <el-descriptions-item v-if="hasDisplayText(waterDispatch.actualArrivalSystemTime)" label="实际进场系统时间">{{ waterDispatch.actualArrivalSystemTime }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.actualArrivalSystemTime)" label="实际系统时间">{{ waterDispatch.actualArrivalSystemTime }}</el-descriptions-item>
               <el-descriptions-item v-if="hasDisplayText(waterDispatch.eventCause)" label="事件原因" :span="2">
                 <span class="desc-multiline">{{ waterDispatch.eventCause }}</span>
               </el-descriptions-item>
@@ -481,6 +757,37 @@
                       <p v-else-if="chineseProcessEventContent(item)" class="process-log__text">
                         {{ chineseProcessEventContent(item) }}
                       </p>
+                      <div v-if="processEventAttachItems(item).length" class="process-log__attach">
+                        <div
+                          v-if="processEventAttachItems(item).some((f) => f.isImage)"
+                          class="process-log__images"
+                        >
+                          <a
+                            v-for="(file, fIdx) in processEventAttachItems(item).filter((f) => f.isImage)"
+                            :key="`pe-img-${item.id}-${fIdx}`"
+                            class="process-log__thumb"
+                            :href="file.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            :title="file.name"
+                          >
+                            <img :src="file.url" :alt="file.name" loading="lazy" />
+                          </a>
+                        </div>
+                        <div
+                          v-if="processEventAttachItems(item).some((f) => !f.isImage)"
+                          class="process-log__files"
+                        >
+                          <a
+                            v-for="(file, fIdx) in processEventAttachItems(item).filter((f) => !f.isImage)"
+                            :key="`pe-file-${item.id}-${fIdx}`"
+                            class="process-log__file"
+                            :href="file.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >{{ file.name }}</a>
+                        </div>
+                      </div>
                       <div class="process-log__foot">操作人：{{ chineseOperatorName(item.operatorName) }}</div>
                     </div>
                   </div>
@@ -800,25 +1107,29 @@
     </template>
   </component>
   <TicketCallbackDrawer ref="callbackDrawerRef" />
-  <el-dialog v-model="processDialogVisible" :title="processDialogTitle" width="520px" append-to-body destroy-on-close>
-    <el-form label-width="96px">
+  <el-dialog
+    v-model="processDialogVisible"
+    width="540px"
+    append-to-body
+    destroy-on-close
+    align-center
+    :close-on-click-modal="false"
+    class="ticket-process-op-dialog"
+  >
+    <template #header>
+      <div class="process-op-head">
+        <strong>{{ processDialogTitle }}</strong>
+        <p>{{ processDialogSub }}</p>
+      </div>
+    </template>
+    <el-form class="process-op-form" label-position="top">
       <template v-if="processDialogAction === 'SATISFACTION'">
-        <el-alert
-          v-if="satisfactionReadonly"
-          type="info"
-          :closable="false"
-          show-icon
-          class="mb12"
-          title="当前为查看模式。如需修改，请点「补登记」。"
-        />
-        <el-alert
+        <div v-if="satisfactionReadonly" class="process-op-banner" data-tone="info">当前为查看模式。如需修改，请点「补登记」。</div>
+        <div
           v-else-if="String(ticketDetail?.visitMode || '').toUpperCase() === 'MANUAL'"
-          type="info"
-          :closable="false"
-          show-icon
-          class="mb12"
-          title="人工回访结果登记后，回访状态将更新为「已回访」。"
-        />
+          class="process-op-banner"
+          data-tone="info"
+        >人工回访结果登记后，回访状态将更新为「已回访」。</div>
         <el-form-item label="满意度">
           <el-select v-model="processForm.satisfaction" clearable style="width: 100%" :disabled="satisfactionReadonly">
             <el-option label="满意" value="满意" />
@@ -839,13 +1150,7 @@
         </el-form-item>
       </template>
       <template v-else-if="processDialogAction === 'FOLLOW'">
-        <el-alert
-          type="info"
-          :closable="false"
-          show-icon
-          class="mb12"
-          title="用户再来电提出新诉求：追加跟进记录；正式单已推二级时同步客户。"
-        />
+        <div class="process-op-banner" data-tone="info">{{ secondaryOpHint }}</div>
         <el-form-item label="来电号码">
           <el-input v-model="processForm.callerNumber" clearable placeholder="再次来电号码" />
         </el-form-item>
@@ -869,32 +1174,58 @@
           <el-input v-model="processForm.content" type="textarea" :rows="4" maxlength="1000" show-word-limit placeholder="填写本次新诉求内容" />
         </el-form-item>
       </template>
-      <template v-else-if="['URGE', 'RESEND', 'TERMINATE'].includes(processDialogAction)">
-        <el-alert
-          :type="processDialogAction === 'TERMINATE' ? 'warning' : 'info'"
-          :closable="false"
-          show-icon
-          class="mb12"
-          :title="secondaryOpHint"
-        />
-        <el-form-item label="来电号码">
-          <el-input v-model="processForm.callerNumber" clearable placeholder="再次来电号码" />
+      <template v-else-if="['URGE', 'RESEND', 'TERMINATE', 'REDISPATCH'].includes(processDialogAction)">
+        <div
+          class="process-op-banner"
+          :data-tone="
+            processDialogAction === 'TERMINATE'
+              ? 'warn'
+              : processDialogAction === 'REDISPATCH'
+                ? 'internal'
+                : isInternalTicket
+                  ? 'internal'
+                  : 'info'
+          "
+        >
+          <span class="process-op-banner__tag">{{
+            processDialogAction === 'REDISPATCH' ? '重新派发' : isInternalTicket ? '内部办理' : '二级同步'
+          }}</span>
+          <span>{{ secondaryOpHint }}</span>
+        </div>
+        <el-form-item v-if="processDialogAction !== 'REDISPATCH'" label="来电号码">
+          <el-input v-model="processForm.callerNumber" clearable placeholder="再次来电号码（可选）" />
         </el-form-item>
-        <el-form-item v-if="processDialogAction === 'RESEND'" label="建议单位">
+        <!-- 建议单位仅二级重发有意义；内部改派请用顶部「改派」 -->
+        <el-form-item v-if="processDialogAction === 'RESEND' && !isInternalTicket" label="建议单位">
           <el-input
             v-model="processForm.suggestedDeptName"
             clearable
             placeholder="改派时填写建议处置单位，不改派可空"
           />
         </el-form-item>
-        <el-form-item label="说明" required>
+        <el-form-item
+          :label="
+            processDialogAction === 'TERMINATE'
+              ? '终止原因'
+              : processDialogAction === 'REDISPATCH'
+                ? '派发说明'
+                : '说明'
+          "
+          :required="processDialogAction !== 'REDISPATCH'"
+        >
           <el-input
             v-model="processForm.content"
             type="textarea"
             :rows="4"
             maxlength="1000"
             show-word-limit
-            :placeholder="processDialogTitle + '说明'"
+            :placeholder="
+              processDialogAction === 'TERMINATE'
+                ? '请填写终止原因（需用户明确不需要再处理）'
+                : processDialogAction === 'REDISPATCH'
+                  ? '可选：填写重新派发说明'
+                  : processDialogTitle + '说明'
+            "
           />
         </el-form-item>
       </template>
@@ -909,7 +1240,23 @@
       </template>
       <template v-else>
         <el-button @click="processDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="processBusy" @click="submitProcessAction">确认</el-button>
+        <el-button
+          :type="
+            processDialogAction === 'TERMINATE'
+              ? 'danger'
+              : processDialogAction === 'REDISPATCH'
+                ? 'warning'
+                : 'primary'
+          "
+          :loading="processBusy"
+          @click="submitProcessAction"
+        >{{
+          processDialogAction === 'TERMINATE'
+            ? '确认终止'
+            : processDialogAction === 'REDISPATCH'
+              ? '确认重新派发'
+              : '确认'
+        }}</el-button>
       </template>
     </template>
   </el-dialog>
@@ -1030,6 +1377,7 @@ import {
 import TicketCallbackDrawer from '@/views/callcenter/ticket/TicketCallbackDrawer.vue';
 import { suggestVisitMode } from '@/utils/callcenter/water-collect-schema';
 import DynamicFormSelect from '@/components/callcenter/DynamicFormSelect.vue';
+import { listByIds } from '@/api/system/oss';
 import { listCallRecords } from '@/api/callcenter/call-record';
 import RecentCallerTags from '@/components/IncomingCallScreenPop/RecentCallerTags.vue';
 import { hangupCauseLabel } from '@/api/callcenter/call-record/display';
@@ -1068,6 +1416,11 @@ import {
   WATER_DISPATCH_STEPS,
   type WaterTicketDispatchStatus
 } from '@/api/callcenter/water-integration';
+import {
+  INTERNAL_DISPATCH_STEPS,
+  isInternalHandlePath,
+  normalizeInternalNode
+} from '@/utils/callcenter/ticketHandlePath';
 import { useDict } from '@/utils/dict';
 
 const props = withDefaults(
@@ -1258,12 +1611,162 @@ const isFormalTicket = computed(() => {
   const kind = ticketDetail.value?.ticketKind;
   return !kind || kind === 'formal';
 });
+const isInternalTicket = computed(() => isInternalHandlePath(ticketDetail.value?.handlePath));
+const isSecondaryFormalTicket = computed(() => isFormalTicket.value && !isInternalTicket.value);
+const formatInternalTime = (value?: string) => {
+  const text = String(value || '').trim();
+  if (!text) return '-';
+  return text.replace('T', ' ').slice(0, 19);
+};
+const hasInternalHandleContent = computed(() => {
+  const t = ticketDetail.value;
+  if (!t) return false;
+  return Boolean(
+    t.signPerson ||
+      t.signTime ||
+      t.assignTime ||
+      t.internalHandlerName ||
+      t.responsiblePhone ||
+      t.expectedArrivalAt ||
+      t.arrivalAt ||
+      t.skipArrival ||
+      t.eventCause ||
+      t.handleMeasure ||
+      t.handleResult ||
+      t.reportTime ||
+      (t.internalFollowUps && t.internalFollowUps.length)
+  );
+});
+const internalFollowUps = computed(
+  () => ticketDetail.value?.internalFollowUps?.filter((item) => item?.content || item?.attachments) || []
+);
+
+/** 内部附件存的是 MinIO OSS ID，展示前解析为可访问 URL */
+const internalOssById = ref<Record<string, { url: string; name: string; isImage: boolean }>>({});
+const collectOssIds = (...raws: Array<string | undefined | null>) => {
+  const ids = new Set<string>();
+  const pushToken = (token: string) => {
+    const id = String(token || '').trim();
+    if (!id || id.startsWith('http') || id.startsWith('/') || id.startsWith('[')) return;
+    // 纯数字或雪花 ID
+    if (/^\d+$/.test(id)) ids.add(id);
+  };
+  for (const raw of raws) {
+    const text = String(raw || '').trim();
+    if (!text) continue;
+    if (text.startsWith('[')) {
+      try {
+        const arr = JSON.parse(text);
+        if (Array.isArray(arr)) {
+          arr.forEach((item) => pushToken(String(item)));
+          continue;
+        }
+      } catch {
+        // fall through to split
+      }
+    }
+    text.split(/[,;\s]+/).forEach((part) => pushToken(part));
+  }
+  return [...ids];
+};
+const resolveInternalOssAttachments = async () => {
+  const t = ticketDetail.value;
+  if (!t || !isInternalTicket.value) {
+    internalOssById.value = {};
+    return;
+  }
+  const followIds = (t.internalFollowUps || []).flatMap((item) => collectOssIds(item.attachments));
+  const eventIds = processEvents.value.flatMap((item) => collectOssIds(extractProcessEventAttachments(item)));
+  const ids = collectOssIds(t.arrivalAttachments, t.handleAttachments, ...followIds, ...eventIds);
+  if (!ids.length) {
+    internalOssById.value = {};
+    return;
+  }
+  try {
+    const { data } = await listByIds(ids.join(','));
+    const map: Record<string, { url: string; name: string; isImage: boolean }> = {};
+    for (const oss of data || []) {
+      const id = String(oss.ossId);
+      const url = String(oss.url || '').trim();
+      if (!url) continue;
+      const name = String(oss.originalName || oss.fileName || id);
+      const suffix = String(oss.fileSuffix || name);
+      map[id] = {
+        url,
+        name,
+        isImage: IMAGE_EXT_RE.test(suffix) || IMAGE_EXT_RE.test(name) || IMAGE_EXT_RE.test(url)
+      };
+    }
+    internalOssById.value = map;
+  } catch {
+    internalOssById.value = {};
+  }
+};
+const mapOssIdsToItems = (raw?: string | null) => {
+  const ids = collectOssIds(raw);
+  if (!ids.length) {
+    // 兼容已是完整 URL 的历史数据
+    return parseDispatchAttachments(raw);
+  }
+  return ids
+    .map((id) => internalOssById.value[id])
+    .filter(Boolean) as Array<{ url: string; name: string; isImage: boolean }>;
+};
+const internalArrivalAttachItems = computed(() => mapOssIdsToItems(ticketDetail.value?.arrivalAttachments));
+const internalHandleAttachItems = computed(() => mapOssIdsToItems(ticketDetail.value?.handleAttachments));
+const internalFollowAttachItems = (item: { attachments?: string }) => mapOssIdsToItems(item?.attachments);
+
+watch(
+  () => [
+    ticketDetail.value?.id,
+    ticketDetail.value?.arrivalAttachments,
+    ticketDetail.value?.handleAttachments,
+    ticketDetail.value?.internalFollowUps,
+    processEvents.value
+  ],
+  () => {
+    void resolveInternalOssAttachments();
+  },
+  { deep: true, immediate: true }
+);
+const hasInternalCloseBlock = computed(() => {
+  const t = ticketDetail.value;
+  if (!t) return false;
+  return Boolean(
+    t.arrivalOnTime ||
+      t.overtimeFlag ||
+      t.qualifiedFlag ||
+      t.misjudgedFlag ||
+      t.resentFlag ||
+      t.terminatedFlag ||
+      t.urgedFlag ||
+      t.closeSatisfaction ||
+      t.closedAt ||
+      t.resolvedAt ||
+      t.closerName ||
+      t.closeResponsibility ||
+      t.workHours != null ||
+      t.closeUserOpinion ||
+      t.closeRemark
+  );
+});
 const currentDispatchStatus = computed(() => {
   if (!isFormalTicket.value) return '—';
+  if (isInternalTicket.value) {
+    return normalizeInternalNode(
+      ticketDetail.value?.dispatchStatus || ticketDetail.value?.currentNodeName || '待签收'
+    );
+  }
   if (waterDispatch.value?.status) return waterDispatch.value.status;
   if (ticketDetail.value?.dispatchStatus) return ticketDetail.value.dispatchStatus;
   if (ticketDetail.value?.externalTicketNo) return '待签收';
   return '未推送';
+});
+const internalStepActive = computed(() => {
+  const status = currentDispatchStatus.value;
+  if (status === '办结') return INTERNAL_DISPATCH_STEPS.length;
+  const index = INTERNAL_DISPATCH_STEPS.indexOf(status as (typeof INTERNAL_DISPATCH_STEPS)[number]);
+  return index < 0 ? 0 : index;
 });
 const dispatchStepActive = computed(() => {
   const status = currentDispatchStatus.value;
@@ -1275,19 +1778,44 @@ const canProcessTicket = computed(() => {
   const status = ticketDetail.value?.ticketStatus;
   return status === 'OPEN' || status === 'PROCESSING';
 });
-/** 催办/重发/终止：正式单且已推二级、未办结/终止 */
+/** 催办/重发/终止：二级已推送；内部正式单本系统落库 */
 const canSecondarySync = computed(() => {
-  if (!canProcessTicket.value || !isFormalTicket.value) return false;
+  if (!canProcessTicket.value || !isSecondaryFormalTicket.value) return false;
   const status = currentDispatchStatus.value;
   if (status === '未推送' || status === '—' || status === '办结' || status === '终止') return false;
   return Boolean(ticketDetail.value?.externalTicketNo || waterDispatch.value?.externalTicketNo);
 });
-const canUrgeOrResend = computed(() => canSecondarySync.value);
-const canTerminateFormal = computed(() => (isFormalTicket.value ? canSecondarySync.value : canProcessTicket.value));
-/** 正式单上报后才可回访/满意度；简易/反馈不限制 */
+const canInternalSecondaryOps = computed(() => {
+  if (!isInternalTicket.value || !isFormalTicket.value || !canProcessTicket.value) return false;
+  const status = currentDispatchStatus.value;
+  return status !== '办结' && status !== '终止' && ticketDetail.value?.terminatedFlag !== '是';
+});
+const canUrgeOrResend = computed(() =>
+  isInternalTicket.value ? canInternalSecondaryOps.value : canSecondarySync.value
+);
+const canTerminateFormal = computed(() =>
+  isInternalTicket.value
+    ? canInternalSecondaryOps.value
+    : isFormalTicket.value
+      ? canSecondarySync.value
+      : canProcessTicket.value
+);
+const showSecondaryOps = computed(
+  () => isSecondaryFormalTicket.value || (isInternalTicket.value && isFormalTicket.value)
+);
+const secondaryOpsDisabledHint = computed(() => {
+  if (isInternalTicket.value) {
+    return canInternalSecondaryOps.value ? '' : '内部工单已结束，不可催办/重发/终止';
+  }
+  return '仅已推送二级且未办结/终止的正式单可操作';
+});
+/** 正式单上报后才可回访/满意度；内部单上报/处理中也可；简易/反馈不限制 */
 const canVisitOrSatisfaction = computed(() => {
   if (!isFormalTicket.value) return true;
   const status = currentDispatchStatus.value || '';
+  if (isInternalTicket.value) {
+    return status === '上报' || status === '处理中' || status === '办结' || status === '已办结';
+  }
   return status.includes('上报') || status === '办结' || status === '已办结';
 });
 const dispatchStatusTagType = (status?: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' => {
@@ -1303,17 +1831,59 @@ const processDialogTitle = computed(() => {
     return String(ticketDetail.value?.visitMode || '').toUpperCase() === 'MANUAL' ? '登记人工回访结果' : '满意度/客户意见';
   }
   const map: Partial<Record<TicketProcessAction, string>> = {
+    URGE: '催办',
+    RESEND: '重发',
     TERMINATE: '终止工单',
+    REDISPATCH: '重新派发',
     FOLLOW: '跟进·新诉求'
   };
   return map[processDialogAction.value] || processEventTypeLabel(processDialogAction.value);
 });
+const processDialogSub = computed(() => {
+  if (processDialogAction.value === 'SATISFACTION') {
+    return satisfactionReadonly.value ? '查看已登记的回访结果' : '登记满意度与客户意见';
+  }
+  if (processDialogAction.value === 'REDISPATCH') {
+    return isInternalTicket.value ? '重开为待签收，可再次内部派工' : '重开后可再次推送二级';
+  }
+  if (isInternalTicket.value) {
+    if (processDialogAction.value === 'URGE') return '本系统记催办，不推二级';
+    if (processDialogAction.value === 'RESEND') return '本系统补记说明，办理环节不变';
+    if (processDialogAction.value === 'TERMINATE') return '本系统终止关单';
+    if (processDialogAction.value === 'FOLLOW') return '追加跟进记录（过程跟进请用顶部入口）';
+  }
+  if (processDialogAction.value === 'URGE') return '写入催办并同步二级';
+  if (processDialogAction.value === 'RESEND') return '补充说明并同步二级';
+  if (processDialogAction.value === 'TERMINATE') return '终止本单并同步二级关闭';
+  if (processDialogAction.value === 'FOLLOW') return '追加新诉求；已推二级时同步客户';
+  return '填写说明后提交';
+});
 const secondaryOpHint = computed(() => {
+  if (processDialogAction.value === 'REDISPATCH') {
+    return isInternalTicket.value
+      ? '终止单将重开为「待签收」，清空本轮办理进度后可再次签收/派工。'
+      : '终止单将重开为待处理并清空外业单号，请再点「推送二级部门」。';
+  }
+  if (isInternalTicket.value) {
+    if (processDialogAction.value === 'URGE') {
+      return '用户再来电催进度时使用。记催办标记与过程记录，责任人继续按当前环节办理。';
+    }
+    if (processDialogAction.value === 'RESEND') {
+      return '办理不正确时补记重发说明与标记。需要换人请用顶部「改派」，不会推二级。';
+    }
+    if (processDialogAction.value === 'FOLLOW') {
+      return '用户再来电提出新诉求时追加记录。';
+    }
+    return '用户明确不需要再处理时终止：本系统直接关单，环节显示已终止。';
+  }
   if (processDialogAction.value === 'URGE') {
     return '用户再来电催进度：主流程不变，写入催办子表并同步二级。';
   }
   if (processDialogAction.value === 'RESEND') {
     return '办理不正确：原办理环节不变，子表补充新说明并同步二级。';
+  }
+  if (processDialogAction.value === 'FOLLOW') {
+    return '用户再来电提出新诉求：追加跟进记录；正式单已推二级时同步客户。';
   }
   return '用户明确不需要再处理：终止本单并同步二级关闭。';
 });
@@ -1824,20 +2394,33 @@ const loadCallRecords = async () => {
     callRecords.value = [];
     return;
   }
-  const explicitQuery =
-    props.businessType === 'CUSTOMER'
-      ? { pageNum: 1, pageSize: 100, customerId: props.businessId }
-      : { pageNum: 1, pageSize: 100, ticketId: props.businessId };
-  const explicitRecords = (await listCallRecords(explicitQuery)).rows || [];
+  // 工单：只展示已关联通话（ticketId / sourceCallId），禁止按号码兜底拉全历史
+  if (props.businessType === 'TICKET') {
+    const byTicket = (await listCallRecords({ pageNum: 1, pageSize: 100, ticketId: props.businessId })).rows || [];
+    if (request !== callRecordRequest) return;
+    const sourceCallId = String(ticketDetail.value?.sourceCallId || detail.value?.sourceCallId || '').trim();
+    let bySource: CallRecordVO[] = [];
+    if (sourceCallId) {
+      bySource = (await listCallRecords({ pageNum: 1, pageSize: 20, businessCallId: sourceCallId })).rows || [];
+      if (request !== callRecordRequest) return;
+    }
+    callRecords.value = [...new Map([...byTicket, ...bySource].map((record) => [String(record.id), record])).values()].sort((left, right) =>
+      String(right.startedAt || '').localeCompare(String(left.startedAt || ''))
+    );
+    return;
+  }
+  // 客户：关联通话 + 号码历史
+  const explicitRecords = (await listCallRecords({ pageNum: 1, pageSize: 100, customerId: props.businessId })).rows || [];
   if (request !== callRecordRequest) return;
-  callRecords.value = explicitRecords;
-  if (props.businessType !== 'CUSTOMER' && explicitRecords.length) return;
-  const participantNumbers =
-    props.businessType === 'CUSTOMER'
-      ? [customerDetail.value?.primaryPhone, ...(customerDetail.value?.phones || []).map((phone) => phone.normalizedPhone || phone.phoneNumber)]
-      : [ticketDetail.value?.callerNumber];
+  const participantNumbers = [
+    customerDetail.value?.primaryPhone,
+    ...(customerDetail.value?.phones || []).map((phone) => phone.normalizedPhone || phone.phoneNumber)
+  ];
   const numbers = [...new Set(participantNumbers.filter(Boolean))] as string[];
-  if (!numbers.length) return;
+  if (!numbers.length) {
+    callRecords.value = explicitRecords;
+    return;
+  }
   const matched = await Promise.allSettled(numbers.map((participantNumber) => listCallRecords({ pageNum: 1, pageSize: 100, participantNumber })));
   if (request !== callRecordRequest) return;
   const numberRecords = matched.flatMap((result) => (result.status === 'fulfilled' ? result.value.rows || [] : []));
@@ -1857,6 +2440,63 @@ const chineseProcessEventTitle = (item?: { title?: string; content?: string; eve
   return processEventTypeLabel(item?.eventType);
 };
 const chineseProcessEventContent = (item?: { content?: string }) => formatProcessEventContent(item?.content);
+const parseExtraObject = (extraJson?: string): Record<string, unknown> => {
+  if (!extraJson) return {};
+  try {
+    const parsed = JSON.parse(extraJson);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
+const stringifyAttachRaw = (raw: unknown) => {
+  if (raw == null) return '';
+  if (typeof raw === 'string') return raw.trim();
+  if (Array.isArray(raw)) return raw.map((x) => String(x || '').trim()).filter(Boolean).join(',');
+  return String(raw).trim();
+};
+/** 事件 extra 优先；旧数据无附件 ID 时按节点/内容回落到工单附件 */
+const extractProcessEventAttachments = (item?: {
+  extraJson?: string;
+  eventType?: string;
+  title?: string;
+  content?: string;
+}) => {
+  const extra = parseExtraObject(item?.extraJson);
+  const fromExtra = stringifyAttachRaw(
+    extra.attachments ?? extra.followAttachments ?? extra.handleAttachments ?? extra.arrivalAttachments
+  );
+  if (fromExtra) return fromExtra;
+
+  const title = String(item?.title || '');
+  const type = String(item?.eventType || '').toUpperCase();
+  const t = ticketDetail.value;
+  if (!t) return '';
+
+  if (type === 'INTERNAL_FOLLOW' || title.includes('跟进')) {
+    const follows = t.internalFollowUps || [];
+    const content = String(item?.content || '').trim();
+    const byContent = follows.find(
+      (row) => row?.attachments && content && String(row.content || '').trim() === content
+    );
+    if (byContent?.attachments) return String(byContent.attachments);
+    const withAttach = follows.filter((row) => row?.attachments);
+    return withAttach.length === 1 ? String(withAttach[0].attachments || '') : '';
+  }
+  if (title.includes('进场') || title.includes('无需进场')) {
+    return String(t.arrivalAttachments || '');
+  }
+  if (title.includes('处理中') || title.includes('上报')) {
+    return String(t.handleAttachments || '');
+  }
+  return '';
+};
+const processEventAttachItems = (item?: {
+  extraJson?: string;
+  eventType?: string;
+  title?: string;
+  content?: string;
+}) => mapOssIdsToItems(extractProcessEventAttachments(item));
 const processEventFields = (item?: {
   content?: string;
   extraJson?: string;
@@ -2074,9 +2714,11 @@ const submitProcessAction = async () => {
       payload.bizTopic = processForm.bizTopic || undefined;
       payload.district = processForm.district || undefined;
       payload.callReason = processForm.content || undefined;
-    } else if (action === 'URGE' || action === 'RESEND' || action === 'TERMINATE') {
-      payload.content = processForm.content;
-      payload.callerNumber = processForm.callerNumber || undefined;
+    } else if (action === 'URGE' || action === 'RESEND' || action === 'TERMINATE' || action === 'REDISPATCH') {
+      payload.content = processForm.content || (action === 'REDISPATCH' ? '终止后重新派发' : undefined);
+      if (action !== 'REDISPATCH') {
+        payload.callerNumber = processForm.callerNumber || undefined;
+      }
       if (action === 'RESEND') {
         payload.suggestedDeptName = processForm.suggestedDeptName || undefined;
         payload.suggestedDeptCode = processForm.suggestedDeptCode || undefined;
@@ -2150,6 +2792,10 @@ const refreshWaterStatus = async () => {
 const pushToThirdParty = () => {
   const ticket = ticketDetail.value;
   if (!ticket?.ticketNo || pushBusy.value) return;
+  if (isInternalHandlePath(ticket.handlePath)) {
+    ElMessage.warning('内部工单不可推送二级，请按内部环节办理');
+    return;
+  }
   if (ticket.ticketStatus !== 'OPEN') {
     ElMessage.warning('仅待处理正式工单可推送');
     return;
@@ -2448,6 +3094,10 @@ defineExpose({
   font-size: 12px;
 }
 
+.ticket-action-bar__wrap {
+  display: inline-flex;
+}
+
 .ticket-action-bar__visit {
   display: inline-flex;
   flex-wrap: wrap;
@@ -2664,6 +3314,68 @@ defineExpose({
   font-weight: 500;
 }
 
+.process-log__attach {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.process-log__images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.process-log__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.process-log__file {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+  color: #2563eb;
+  font-size: 12px;
+  line-height: 1.4;
+  text-decoration: none;
+  word-break: break-all;
+
+  &:hover {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+  }
+}
+
+.process-log__thumb {
+  display: block;
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f3f4f6;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover {
+    border-color: #93c5fd;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.16);
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
 .process-log__foot {
   padding-top: 8px;
   border-top: 1px solid #f2f3f5;
@@ -2743,7 +3455,13 @@ defineExpose({
 .dispatch-attach {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+}
+
+.dispatch-attach__block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .dispatch-attach__images {
   display: flex;
@@ -2751,6 +3469,7 @@ defineExpose({
   gap: 8px;
 }
 .dispatch-attach__thumb {
+  display: block;
   width: 88px;
   height: 88px;
   border-radius: 6px;
@@ -2758,6 +3477,13 @@ defineExpose({
   overflow: hidden;
   cursor: pointer;
   background: #f5f7fa;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
 }
 .dispatch-attach__files {
   display: flex;
@@ -2768,6 +3494,11 @@ defineExpose({
   color: var(--el-color-primary);
   font-size: 13px;
   word-break: break-all;
+}
+.dispatch-attach__group {
+  flex-shrink: 0;
+  color: #909399;
+  font-size: 12px;
 }
 .dispatch-followups {
   margin-top: 12px;
@@ -3251,16 +3982,18 @@ defineExpose({
 
 .detail-summary :deep(.el-descriptions__label),
 .detail-summary :deep(.el-descriptions__cell.is-bordered-label) {
-  width: 100px;
-  min-width: 100px;
-  max-width: 100px;
-  padding: 10px 12px;
-  white-space: nowrap;
-  word-break: keep-all;
+  width: 108px;
+  min-width: 108px;
+  max-width: 108px;
+  padding: 10px 10px;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.35;
   color: #909399;
   font-weight: 600;
   background: #fafafa;
   vertical-align: top;
+  overflow: hidden;
 }
 
 .detail-summary :deep(.el-descriptions__content),
@@ -3445,14 +4178,18 @@ defineExpose({
 
   .detail-summary :deep(.el-descriptions__label),
   .detail-summary :deep(.el-descriptions__cell.is-bordered-label) {
-    width: 104px;
-    min-width: 104px;
-    max-width: 104px;
-    padding: 10px 12px;
+    width: 108px;
+    min-width: 108px;
+    max-width: 108px;
+    padding: 10px 10px;
     color: var(--ticket-label-text);
     font-size: 13px;
     font-weight: 400;
+    line-height: 1.35;
+    white-space: normal;
+    word-break: break-word;
     background: var(--ticket-label);
+    overflow: hidden;
   }
 
   .detail-summary :deep(.el-descriptions__content),
@@ -3804,5 +4541,97 @@ defineExpose({
   .el-dialog__footer {
     padding: 12px 20px 16px;
   }
+}
+
+.ticket-process-op-dialog.el-dialog {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14);
+
+  .el-dialog__header {
+    margin: 0;
+    padding: 18px 22px 0;
+  }
+
+  .el-dialog__body {
+    padding: 12px 22px 6px;
+  }
+
+  .el-dialog__footer {
+    padding: 12px 22px 18px;
+    border-top: 1px solid #eef0f3;
+  }
+}
+
+.process-op-head {
+  strong {
+    display: block;
+    color: #111827;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  p {
+    margin: 4px 0 0;
+    color: #6b7280;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+}
+
+.process-op-form {
+  .el-form-item {
+    margin-bottom: 14px;
+  }
+
+  .el-form-item__label {
+    color: #374151;
+    font-weight: 600;
+    padding-bottom: 4px !important;
+  }
+}
+
+.process-op-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #4b5563;
+
+  &[data-tone='info'] {
+    border-color: #d6e4ff;
+    background: linear-gradient(180deg, #f5f9ff, #eef4ff);
+    color: #3b6fd9;
+  }
+
+  &[data-tone='internal'] {
+    border-color: #bbf7d0;
+    background: linear-gradient(180deg, #f3fdf7, #ecfdf3);
+    color: #15803d;
+  }
+
+  &[data-tone='warn'] {
+    border-color: #fde68a;
+    background: linear-gradient(180deg, #fffbeb, #fef3c7);
+    color: #b45309;
+  }
+}
+
+.process-op-banner__tag {
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
 }
 </style>

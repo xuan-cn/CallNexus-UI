@@ -26,12 +26,33 @@
               >{{ ticket.urgencyName }}</span>
               <span v-if="ticket?.assignDeptName" class="chip chip--muted">{{ ticket.assignDeptName }}</span>
               <span v-else-if="isFormal && ticket?.suggestedDeptName" class="chip chip--muted">{{ ticket.suggestedDeptName }}</span>
+              <!-- 多人时缩成「首人 等N人」，悬停看全名单；避免芯片中间截断 -->
+              <el-tooltip
+                v-if="isInternalTicket && handlerChipFull"
+                :content="handlerChipFull"
+                placement="bottom"
+                :disabled="!handlerChipTruncated"
+              >
+                <span class="chip chip--handler">
+                  <i class="chip-handler__dot" aria-hidden="true" />
+                  <em class="chip-handler__label">责任人</em>
+                  <b class="chip-handler__name">{{ handlerChipNamePart }}</b>
+                </span>
+              </el-tooltip>
             </div>
           </div>
         </div>
         <div class="process-banner__actions">
           <el-button
-            v-if="isFormal && ticket?.ticketStatus === 'OPEN' && dispatchStatus === '未推送'"
+            v-if="canRedispatch"
+            v-hasPermi="['callcenter:ticket:create']"
+            size="small"
+            type="warning"
+            :disabled="!canWriteClaim"
+            @click="runProcess('REDISPATCH')"
+          >重新派发</el-button>
+          <el-button
+            v-if="isSecondaryFormal && ticket?.ticketStatus === 'OPEN' && dispatchStatus === '未推送'"
             v-hasPermi="['callcenter:ticket:create']"
             size="small"
             type="primary"
@@ -39,7 +60,75 @@
             :disabled="!canWriteClaim"
             @click="submitDispatch"
           >推送二级部门</el-button>
+          <template v-if="isInternalTicket">
+            <el-button
+              v-if="canInternalSign"
+              v-hasPermi="['callcenter:ticket:create']"
+              size="small"
+              type="primary"
+              :loading="internalNodeBusy"
+              :disabled="!canWriteClaim"
+              @click="runInternalNode('SIGN')"
+            >签收</el-button>
+            <el-button
+              v-if="canInternalDispatchFirst"
+              v-hasPermi="['callcenter:ticket:create']"
+              size="small"
+              type="success"
+              :loading="internalNodeBusy"
+              :disabled="!canWriteClaim"
+              @click="openDispatchDialog"
+            >派工</el-button>
+            <el-button
+              v-if="canInternalArrive"
+              v-hasPermi="['callcenter:ticket:create']"
+              size="small"
+              type="primary"
+              :loading="internalNodeBusy"
+              :disabled="!canWriteClaim"
+              @click="openArriveDialog"
+            >进场</el-button>
+            <el-button
+              v-if="canInternalRedispatch"
+              v-hasPermi="['callcenter:ticket:create']"
+              size="small"
+              plain
+              :loading="internalNodeBusy"
+              :disabled="!canWriteClaim"
+              @click="openDispatchDialog"
+            >改派</el-button>
+            <el-button
+              v-if="canInternalProcess"
+              v-hasPermi="['callcenter:ticket:create']"
+              size="small"
+              type="primary"
+              plain
+              :loading="internalNodeBusy"
+              :disabled="!canWriteClaim"
+              @click="openInternalProcessDialog('PROCESS')"
+            >处理中</el-button>
+            <el-button
+              v-if="canInternalReport"
+              v-hasPermi="['callcenter:ticket:create']"
+              size="small"
+              type="success"
+              plain
+              :loading="internalNodeBusy"
+              :disabled="!canWriteClaim"
+              @click="openInternalProcessDialog('REPORT')"
+            >上报</el-button>
+            <el-button
+              v-if="canInternalClose"
+              v-hasPermi="['callcenter:ticket:create']"
+              size="small"
+              type="warning"
+              :loading="internalNodeBusy"
+              :disabled="!canWriteClaim"
+              @click="runInternalNode('CLOSE')"
+            >办结</el-button>
+          </template>
           <el-tooltip
+            v-else
             :disabled="(canResolve && canWriteClaim) || !isTicketActive"
             :content="!canWriteClaim ? claimReadonlyTip : '二级报到「上报」后方可办结'"
             placement="bottom"
@@ -63,7 +152,25 @@
       <div class="process-banner__footer">
         <div class="process-banner__flow">
           <span class="flow-label">环节</span>
-          <template v-if="isFormal">
+          <template v-if="isInternalTicket">
+            <span v-if="dispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</span>
+            <ol v-else class="flow-strip" aria-label="内部办理环节">
+              <li
+                v-for="(item, index) in INTERNAL_DISPATCH_STEPS"
+                :key="item"
+                class="flow-strip__item"
+                :class="{
+                  'is-done': index < internalStepActive,
+                  'is-current': index === internalStepActive && dispatchStatus !== '办结',
+                  'is-finished': dispatchStatus === '办结' && index === INTERNAL_DISPATCH_STEPS.length - 1
+                }"
+              >
+                <span class="flow-strip__dot" />
+                <span class="flow-strip__label">{{ item }}</span>
+              </li>
+            </ol>
+          </template>
+          <template v-else-if="isFormal">
             <span v-if="dispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</span>
             <span v-else-if="dispatchStatus === '未推送'" class="flow-note">未推送</span>
             <ol v-else class="flow-strip" aria-label="办理环节">
@@ -86,38 +193,74 @@
         </div>
 
         <div class="process-banner__ops">
-          <span class="ops-label">操作</span>
-          <span class="ops-btns">
-            <el-button size="small" :disabled="opsDisabled" @click="runProcess('FOLLOW')">跟进</el-button>
-            <template v-if="!isNotPushed">
-              <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
-                <span class="ops-btn-wrap">
-                  <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('URGE')">催办</el-button>
-                </span>
-              </el-tooltip>
-              <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
-                <span class="ops-btn-wrap">
-                  <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('RESEND')">重发</el-button>
-                </span>
-              </el-tooltip>
-              <el-tooltip :disabled="canTerminate" :content="secondaryOpsHint || '当前不可终止'" placement="top">
-                <span class="ops-btn-wrap">
-                  <el-button size="small" type="danger" plain :disabled="!canTerminate" @click="runProcess('TERMINATE')">终止</el-button>
-                </span>
-              </el-tooltip>
-            </template>
-          </span>
-          <template v-if="!isNotPushed">
-            <span class="ops-divider" aria-hidden="true" />
+          <!-- 办结/终止后隐藏跟进催办等办理操作 -->
+          <template v-if="showProcessOps">
+            <span class="ops-label">操作</span>
+            <span class="ops-btns">
+              <el-button
+                size="small"
+                :disabled="opsDisabled"
+                @click="isInternalTicket ? openInternalFollowDialog() : runProcess('FOLLOW')"
+              >跟进</el-button>
+              <template v-if="showSecondaryOps">
+                <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
+                  <span class="ops-btn-wrap">
+                    <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('URGE')">催办</el-button>
+                  </span>
+                </el-tooltip>
+                <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
+                  <span class="ops-btn-wrap">
+                    <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('RESEND')">重发</el-button>
+                  </span>
+                </el-tooltip>
+                <el-tooltip :disabled="canTerminate" :content="secondaryOpsHint || '当前不可终止'" placement="top">
+                  <span class="ops-btn-wrap">
+                    <el-button size="small" type="danger" plain :disabled="!canTerminate" @click="runProcess('TERMINATE')">终止</el-button>
+                  </span>
+                </el-tooltip>
+              </template>
+            </span>
+          </template>
+          <template v-if="showVisitOps">
+            <span v-if="showProcessOps" class="ops-divider" aria-hidden="true" />
             <el-tooltip
-              :disabled="canVisitOrSatisfaction"
-              :content="!canWriteClaim ? claimReadonlyTip : '二级报到「上报」后方可回访/登记满意度'"
+              :disabled="canVisitOrSatisfaction || ticketResolved"
+              :content="
+                !canWriteClaim
+                  ? claimReadonlyTip
+                  : isInternalTicket
+                    ? '内部单到达回访触发节点后，按策略自动分流人工/智能体'
+                    : '二级报到「上报」后方可回访/登记满意度'
+              "
               placement="top"
             >
               <span class="ops-visit">
                 <el-tag v-if="hasVisitPlan" size="small" effect="plain" round type="info">{{ visitPlanShort }}</el-tag>
+                <!-- 已办结：只保留查看/补登，不再外呼、改分流、跟进 -->
+                <template v-if="ticketResolved && isFormal">
+                  <el-button
+                    v-if="hasVisitPlan"
+                    size="small"
+                    link
+                    type="primary"
+                    @click="openVisitRecords"
+                  >查看回访</el-button>
+                  <el-button
+                    v-if="hasVisitPlan && !visitDone"
+                    size="small"
+                    type="primary"
+                    :disabled="!canWriteClaim"
+                    @click="openSatisfaction(true)"
+                  >登记结果</el-button>
+                  <el-button
+                    v-else-if="hasVisitPlan && visitDone"
+                    size="small"
+                    :disabled="!canWriteClaim"
+                    @click="openSatisfaction(true)"
+                  >补结果</el-button>
+                </template>
                 <!-- 简易单：办结后按统一策略自动回访，不做正式单的人工/智能体分流切换 -->
-                <template v-if="!isFormal">
+                <template v-else-if="!isFormal">
                   <el-button
                     v-if="hasVisitPlan"
                     size="small"
@@ -237,7 +380,15 @@
               </span>
             </el-tooltip>
           </template>
-          <el-button class="ops-refresh" link type="primary" :loading="waterStatusLoading" @click="refreshDispatch">刷新</el-button>
+          <!-- 仅二级：拉远端办理状态；内部用右上角「刷新」即可 -->
+          <el-button
+            v-if="isSecondaryFormal"
+            class="ops-refresh"
+            link
+            type="primary"
+            :loading="waterStatusLoading"
+            @click="refreshDispatch"
+          >刷新</el-button>
         </div>
       </div>
     </header>
@@ -323,6 +474,7 @@
               <el-select v-model="closeForm.arrivalOnTime" style="width: 100%">
                 <el-option label="及时" value="及时" />
                 <el-option label="未及时" value="未及时" />
+                <el-option label="无需进场" value="无需进场" />
               </el-select>
             </el-form-item>
             <el-form-item label="超时">
@@ -431,11 +583,307 @@
         <el-button type="primary" :loading="dispatchSubmitting" @click="confirmPushDispatch">确认推送</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="dispatchDialogVisible"
+      width="480px"
+      align-center
+      :close-on-click-modal="false"
+      destroy-on-close
+      class="ticket-internal-dialog"
+    >
+      <template #header>
+        <div class="internal-dialog__head">
+          <strong>{{ canInternalRedispatch ? '改派责任人' : '派工指定操作人' }}</strong>
+          <p>{{ canInternalRedispatch ? '已派工，可更换责任人后继续办理' : '签收后分配给本部门人员继续办理' }}</p>
+        </div>
+      </template>
+      <dl class="push-summary">
+        <div class="push-summary__item">
+          <dt>工单</dt>
+          <dd>{{ ticket?.ticketNo || '-' }}</dd>
+        </div>
+        <div class="push-summary__item">
+          <dt>转办部门</dt>
+          <dd>{{ ticket?.assignDeptName || '未指定' }}</dd>
+        </div>
+      </dl>
+      <div class="push-field">
+        <label class="push-field__label"><i>*</i>责任人（可多人）</label>
+        <div class="handler-picker">
+          <div class="handler-picker__body">
+            <template v-if="dispatchHandlerPreviews.length">
+              <el-tag
+                v-for="u in dispatchHandlerPreviews"
+                :key="String(u.userId)"
+                class="handler-tag"
+                closable
+                type="info"
+                effect="plain"
+                @close="removeDispatchHandler(u)"
+              >
+                {{ u.nickName || u.userName || '-' }}
+                <span v-if="u.phonenumber" class="handler-tag__phone">{{ u.phonenumber }}</span>
+              </el-tag>
+            </template>
+            <span v-else class="handler-picker__empty">尚未选择</span>
+          </div>
+          <div class="handler-picker__actions">
+            <el-button type="primary" plain size="small" @click="openDispatchUserSelect">
+              {{ dispatchHandlerPreviews.length ? '重新选择' : '选择人员' }}
+            </el-button>
+            <el-button
+              v-if="dispatchHandlerPreviews.length"
+              link
+              type="danger"
+              size="small"
+              @click="clearDispatchHandler"
+            >清除</el-button>
+          </div>
+        </div>
+      </div>
+      <div class="push-field">
+        <label class="push-field__label"><i>*</i>联系电话</label>
+        <el-input v-model="dispatchResponsiblePhone" clearable placeholder="责任人联系电话，多人可用逗号分隔" maxlength="64" />
+      </div>
+      <div class="push-field">
+        <el-checkbox v-model="dispatchSkipArrival">无需进场</el-checkbox>
+      </div>
+      <div v-if="!dispatchSkipArrival" class="push-field">
+        <label class="push-field__label">预计进场</label>
+        <el-date-picker
+          v-model="dispatchExpectedArrivalAt"
+          type="datetime"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          format="YYYY-MM-DD HH:mm"
+          placeholder="默认派工后 1 小时"
+          style="width: 100%"
+        />
+      </div>
+      <template #footer>
+        <el-button @click="dispatchDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="internalNodeBusy" @click="confirmInternalDispatch">
+          {{ canInternalRedispatch ? '确认改派' : '确认派工' }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <UserSelect
+      ref="dispatchUserSelectRef"
+      :multiple="true"
+      :data="dispatchHandlerIds.length ? dispatchHandlerIds.join(',') : undefined"
+      :dept-id="ticket?.assignDeptCode"
+      @confirm-call-back="onDispatchUserPicked"
+    />
+
+    <el-dialog
+      v-model="arriveDialogVisible"
+      width="560px"
+      align-center
+      :close-on-click-modal="false"
+      destroy-on-close
+      class="ticket-internal-dialog"
+    >
+      <template #header>
+        <div class="internal-dialog__head">
+          <strong>登记进场</strong>
+          <p>填写进场时间、现场情况，可上传图片与附件；营销等场景可勾选无需进场</p>
+        </div>
+      </template>
+      <div class="push-field">
+        <el-checkbox v-model="arriveSkipArrival">无需进场</el-checkbox>
+      </div>
+      <template v-if="!arriveSkipArrival">
+        <div class="push-field">
+          <label class="push-field__label"><i>*</i>实际进场时间</label>
+          <el-date-picker
+            v-model="arriveAt"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            format="YYYY-MM-DD HH:mm"
+            placeholder="选择实际进场时间"
+            style="width: 100%"
+          />
+        </div>
+        <div class="push-field">
+          <label class="push-field__label">进场情况</label>
+          <el-input
+            v-model="arriveNote"
+            type="textarea"
+            :rows="4"
+            maxlength="2000"
+            show-word-limit
+            resize="none"
+            placeholder="请填写进场情况说明"
+          />
+        </div>
+        <div class="push-field">
+          <label class="push-field__label">现场图片</label>
+          <ImageUpload v-model="arriveImageIds" :limit="9" />
+        </div>
+        <div class="push-field">
+          <label class="push-field__label">附件</label>
+          <FileUpload v-model="arriveFileIds" :limit="5" :file-size="20" />
+        </div>
+      </template>
+      <div v-else class="push-field">
+        <label class="push-field__label">说明</label>
+        <el-input
+          v-model="arriveNote"
+          type="textarea"
+          :rows="3"
+          maxlength="500"
+          show-word-limit
+          resize="none"
+          placeholder="可选：说明无需进场原因"
+        />
+      </div>
+      <template #footer>
+        <el-button @click="arriveDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="internalNodeBusy" @click="confirmInternalArrive">
+          {{ arriveSkipArrival ? '确认无需进场' : '保存进场' }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="followDialogVisible"
+      width="560px"
+      align-center
+      :close-on-click-modal="false"
+      destroy-on-close
+      class="ticket-internal-dialog"
+    >
+      <template #header>
+        <div class="internal-dialog__head">
+          <strong>过程跟进</strong>
+          <p>内部办理过程补记，可上传图片与附件（不推二级）</p>
+        </div>
+      </template>
+      <div class="process-op-banner" data-tone="internal">
+        <span class="process-op-banner__tag">内部办理</span>
+        <span>记录部门办理进展，环节节点不变；需催办/重发/终止请用操作栏对应按钮。</span>
+      </div>
+      <div class="push-field">
+        <label class="push-field__label"><i>*</i>跟进内容</label>
+        <el-input
+          v-model="followContent"
+          type="textarea"
+          :rows="4"
+          maxlength="2000"
+          show-word-limit
+          resize="none"
+          placeholder="例：生产管理部 / 张三：现场已排查，待更换配件"
+        />
+      </div>
+      <div class="push-field">
+        <label class="push-field__label">图片</label>
+        <ImageUpload v-model="followImageIds" :limit="9" />
+      </div>
+      <div class="push-field">
+        <label class="push-field__label">附件</label>
+        <FileUpload v-model="followFileIds" :limit="5" :file-size="20" />
+      </div>
+      <template #footer>
+        <el-button @click="followDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="internalNodeBusy" @click="confirmInternalFollow">提交跟进</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="processDialogVisible"
+      width="560px"
+      align-center
+      :close-on-click-modal="false"
+      destroy-on-close
+      class="ticket-internal-dialog"
+    >
+      <template #header>
+        <div class="internal-dialog__head">
+          <strong>{{ processDialogMode === 'REPORT' ? '上报办理内容' : '登记处理情况' }}</strong>
+          <p>
+            {{
+              processDialogMode === 'REPORT'
+                ? '对齐二级上报：事件原因、处理措施、处理结果为必填'
+                : '记录处理过程，可上传图片与附件'
+            }}
+          </p>
+        </div>
+      </template>
+      <template v-if="processDialogMode === 'REPORT'">
+        <div class="push-field">
+          <el-checkbox v-model="reportSkipArrival">无需进场（跳过进场环节）</el-checkbox>
+        </div>
+        <div class="push-field">
+          <label class="push-field__label"><i>*</i>事件原因</label>
+          <el-input
+            v-model="processEventCause"
+            type="textarea"
+            :rows="3"
+            maxlength="2000"
+            show-word-limit
+            resize="none"
+            placeholder="请填写事件原因"
+          />
+        </div>
+        <div class="push-field">
+          <label class="push-field__label"><i>*</i>处理措施</label>
+          <el-input
+            v-model="processHandleMeasure"
+            type="textarea"
+            :rows="4"
+            maxlength="2000"
+            show-word-limit
+            resize="none"
+            placeholder="请填写处理措施"
+          />
+        </div>
+        <div class="push-field">
+          <label class="push-field__label"><i>*</i>处理结果</label>
+          <el-input
+            v-model="processHandleResult"
+            type="textarea"
+            :rows="3"
+            maxlength="2000"
+            show-word-limit
+            resize="none"
+            placeholder="请填写处理结果"
+          />
+        </div>
+      </template>
+      <div v-else class="push-field">
+        <label class="push-field__label"><i>*</i>处理情况</label>
+        <el-input
+          v-model="processHandleResult"
+          type="textarea"
+          :rows="5"
+          maxlength="2000"
+          show-word-limit
+          resize="none"
+          placeholder="请填写处理情况说明"
+        />
+      </div>
+      <div class="push-field">
+        <label class="push-field__label">现场图片</label>
+        <ImageUpload v-model="processImageIds" :limit="9" />
+      </div>
+      <div class="push-field">
+        <label class="push-field__label">附件</label>
+        <FileUpload v-model="processFileIds" :limit="5" :file-size="20" />
+      </div>
+      <template #footer>
+        <el-button @click="processDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="internalNodeBusy" @click="confirmInternalProcess">
+          {{ processDialogMode === 'REPORT' ? '确认上报' : '保存' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup name="TicketProcess" lang="ts">
 import {
+  advanceTicketInternalNode,
   applyTicketProcess,
   armSimpleTicketCallback,
   armTicketAiCallback,
@@ -444,12 +892,18 @@ import {
   getTicket,
   resolveTicketDirectly,
   type TicketCloseForm,
+  type TicketInternalNodeAction,
+  type TicketInternalNodeForm,
   type TicketProcessAction,
   type TicketVO
 } from '@/api/callcenter/ticket';
 import CallCenterBusinessDetail from '@/components/CallCenterBusinessDetail/index.vue';
+import ImageUpload from '@/components/ImageUpload/index.vue';
+import FileUpload from '@/components/FileUpload/index.vue';
+import UserSelect from '@/components/UserSelect/index.vue';
 import { pushWaterSecondaryTicket, secondaryPushFriendlyMessage, WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
 import { getWaterVisitPolicy } from '@/api/callcenter/water-visit-policy';
+import type { UserVO } from '@/api/system/user/types';
 import {
   ticketKindLabel,
   ticketStatusLabel,
@@ -457,6 +911,11 @@ import {
   visitNeedsFollowUp,
   visitStatusLabel
 } from '@/utils/callcenter/ticketLabels';
+import {
+  INTERNAL_DISPATCH_STEPS,
+  isInternalHandlePath,
+  normalizeInternalNode
+} from '@/utils/callcenter/ticketHandlePath';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useTagsViewStore } from '@/store/modules/tagsView';
 import { resolveTicketVisitPhone, useAgentDialBus } from '@/composables/useAgentDial';
@@ -483,8 +942,15 @@ const detailRef = ref<DetailExpose>();
 const liveDispatchStatus = ref<string>();
 
 const isFormal = computed(() => !ticket.value?.ticketKind || ticket.value.ticketKind === 'formal');
+const isInternalTicket = computed(() => isInternalHandlePath(ticket.value?.handlePath));
+const isSecondaryFormal = computed(() => isFormal.value && !isInternalTicket.value);
 const dispatchStatus = computed(() => {
   if (!isFormal.value) return '—';
+  if (isInternalTicket.value) {
+    return normalizeInternalNode(
+      liveDispatchStatus.value || ticket.value?.dispatchStatus || ticket.value?.currentNodeName || '待签收'
+    );
+  }
   if (liveDispatchStatus.value) return liveDispatchStatus.value;
   return ticket.value?.dispatchStatus || (ticket.value?.externalTicketNo ? '待签收' : '未推送');
 });
@@ -492,6 +958,12 @@ const dispatchStepActive = computed(() => {
   const status = dispatchStatus.value;
   if (status === '办结') return WATER_DISPATCH_STEPS.length;
   const index = WATER_DISPATCH_STEPS.indexOf(status as (typeof WATER_DISPATCH_STEPS)[number]);
+  return index < 0 ? 0 : index;
+});
+const internalStepActive = computed(() => {
+  const status = dispatchStatus.value;
+  if (status === '办结') return INTERNAL_DISPATCH_STEPS.length;
+  const index = INTERNAL_DISPATCH_STEPS.indexOf(status as (typeof INTERNAL_DISPATCH_STEPS)[number]);
   return index < 0 ? 0 : index;
 });
 /** 工单仍可处理（跟进/催办等）；与办结门槛分开，避免误伤过程操作 */
@@ -506,9 +978,78 @@ const hasReachedReport = computed(() => {
 });
 const canResolve = computed(() => {
   if (!isTicketActive.value) return false;
+  if (isInternalTicket.value) {
+    const status = dispatchStatus.value;
+    return (
+      (status === '上报' || status === '处理中') &&
+      Boolean(String(ticket.value?.eventCause || '').trim()) &&
+      Boolean(String(ticket.value?.handleMeasure || '').trim()) &&
+      Boolean(String(ticket.value?.handleResult || '').trim()) &&
+      (Boolean(ticket.value?.arrivalAt) || Boolean(ticket.value?.skipArrival))
+    );
+  }
   if (!isFormal.value) return true;
   return hasReachedReport.value;
 });
+const canInternalSign = computed(
+  () => isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '待签收'
+);
+/** 首次派工：仅「已签收」 */
+const canInternalDispatchFirst = computed(
+  () => isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '已签收'
+);
+/** 已派工后允许改责任人，文案用「改派」，避免误以为未派工 */
+const canInternalRedispatch = computed(
+  () => isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '派工'
+);
+const canInternalArrive = computed(
+  () =>
+    isInternalTicket.value &&
+    isTicketActive.value &&
+    (dispatchStatus.value === '派工' || dispatchStatus.value === '进场' || dispatchStatus.value === '处理中')
+);
+const canInternalProcess = computed(
+  () =>
+    isInternalTicket.value &&
+    isTicketActive.value &&
+    (dispatchStatus.value === '进场' || dispatchStatus.value === '处理中')
+);
+const canInternalReport = computed(
+  () =>
+    isInternalTicket.value &&
+    isTicketActive.value &&
+    (dispatchStatus.value === '处理中' ||
+      dispatchStatus.value === '上报' ||
+      dispatchStatus.value === '进场' ||
+      (dispatchStatus.value === '派工' && Boolean(ticket.value?.skipArrival)))
+);
+const canInternalClose = computed(() => isInternalTicket.value && canResolve.value);
+const internalNodeBusy = ref(false);
+const dispatchDialogVisible = ref(false);
+const dispatchHandlerIds = ref<string[]>([]);
+const dispatchHandlerPreviews = ref<UserVO[]>([]);
+const dispatchResponsiblePhone = ref('');
+const dispatchExpectedArrivalAt = ref('');
+const dispatchSkipArrival = ref(false);
+const dispatchUserSelectRef = ref<InstanceType<typeof UserSelect>>();
+const arriveDialogVisible = ref(false);
+const arriveAt = ref('');
+const arriveNote = ref('');
+const arriveSkipArrival = ref(false);
+const arriveImageIds = ref('');
+const arriveFileIds = ref('');
+const followDialogVisible = ref(false);
+const followContent = ref('');
+const followImageIds = ref('');
+const followFileIds = ref('');
+const processDialogVisible = ref(false);
+const processDialogMode = ref<'PROCESS' | 'REPORT'>('PROCESS');
+const processEventCause = ref('');
+const processHandleMeasure = ref('');
+const processHandleResult = ref('');
+const processImageIds = ref('');
+const processFileIds = ref('');
+const reportSkipArrival = ref(false);
 const waterStatusLoading = ref(false);
 const visitBusy = ref<'MANUAL' | 'AI' | false>(false);
 /** 认领人可写；未认领时进页会自动认领；他人占用则只读 */
@@ -529,15 +1070,61 @@ const claimReadonlyTip = computed(() =>
 /** 正式单上报后才可回访/满意度；简易不限制。正式办结后仅允许补登/查看，不可新建分流 */
 const canVisitOrSatisfaction = computed(() => {
   if (!canWriteClaim.value) return false;
+  if (isInternalTicket.value) {
+    return dispatchStatus.value === '办结' || dispatchStatus.value === '上报' || dispatchStatus.value === '处理中';
+  }
   if (!isFormal.value) return true;
   return hasReachedReport.value;
 });
-/** 正式单：办结前可新建/切换回访分流；办结后只补结果 */
-const canStartFormalVisit = computed(() => isFormal.value && isTicketActive.value && canVisitOrSatisfaction.value);
+/** 正式单（含内部）：办结前可新建/切换回访分流；办结后只补结果 */
+const canStartFormalVisit = computed(
+  () =>
+    isFormal.value &&
+    isTicketActive.value &&
+    canVisitOrSatisfaction.value &&
+    !(isSecondaryFormal.value && isNotPushed.value)
+);
+/** 顶部回访区：二级已推送，或内部正式单；办结后仅在有回访计划时保留补登/查看 */
+const showVisitOps = computed(() => {
+  const base =
+    (isSecondaryFormal.value && !isNotPushed.value) || (isInternalTicket.value && isFormal.value);
+  if (!base) return false;
+  if (ticketResolved.value && isFormal.value) return hasVisitPlan.value;
+  return true;
+});
+/** 办结/终止后不再展示跟进催办等办理按钮 */
+const showProcessOps = computed(() => isTicketActive.value);
+/** 已终止可重新派发（内部重开待签收；二级清空外业号后可再推） */
+const canRedispatch = computed(() => {
+  if (!ticket.value || !canWriteClaim.value) return false;
+  if (dispatchStatus.value === '终止') return true;
+  if (ticket.value.terminatedFlag === '是') return true;
+  if (ticket.value.ticketStatus === 'CLOSED' && (dispatchStatus.value === '终止' || ticket.value.currentNodeName === '终止')) {
+    return true;
+  }
+  return false;
+});
 const headTitle = computed(() => {
   if (!ticket.value) return '工单处理';
   const parts = [ticket.value.bizCategoryLabel || ticket.value.bizCategory, ticket.value.bizTopicLabel || ticket.value.bizTopic].filter(Boolean);
   return parts.length ? parts.join(' / ') : '工单处理';
+});
+const handlerNameList = computed(() =>
+  String(ticket.value?.internalHandlerName || '')
+    .split(/[、,，;/|]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+);
+const handlerChipFull = computed(() => {
+  const names = handlerNameList.value;
+  return names.length ? `责任人 ${names.join('、')}` : '';
+});
+const handlerChipTruncated = computed(() => handlerNameList.value.length > 1);
+const handlerChipNamePart = computed(() => {
+  const names = handlerNameList.value;
+  if (!names.length) return '';
+  if (names.length === 1) return names[0];
+  return `${names[0]} 等${names.length}人`;
 });
 /** 左侧强调条固定主题蓝，紧急色只落在紧急芯片上，避免整栏发黄发脏 */
 const bannerAccentStyle = computed(() => ({
@@ -546,22 +1133,40 @@ const bannerAccentStyle = computed(() => ({
 const dispatchPillTone = computed(() => {
   const status = dispatchStatus.value;
   if (status === '办结') return 'ok';
-  if (status === '终止') return 'danger';
-  if (status === '未推送' || status === '待签收' || status === '上报') return 'warn';
+  if (status === '终止' || status === '已驳回') return 'danger';
+  if (status === '未推送' || status === '待签收' || status === '上报') {
+    return 'warn';
+  }
   if (status === '—' || !status) return 'muted';
   return 'info';
 });
 const opsDisabled = computed(() => !isTicketActive.value || !canWriteClaim.value);
 const canSecondarySync = computed(() => {
-  if (!isTicketActive.value || !isFormal.value) return false;
+  if (!isTicketActive.value || !isSecondaryFormal.value) return false;
   const status = dispatchStatus.value;
   if (status === '未推送' || status === '—' || status === '办结' || status === '终止') return false;
   return Boolean(ticket.value?.externalTicketNo);
 });
-const canUrgeOrResend = computed(() => canSecondarySync.value);
-const canTerminate = computed(() => (isFormal.value ? canSecondarySync.value : isTicketActive.value));
-const isNotPushed = computed(() => isFormal.value && dispatchStatus.value === '未推送');
+/** 内部正式单：催办/重发/终止仅本系统落库 */
+const canInternalSecondaryOps = computed(() => {
+  if (!isInternalTicket.value || !isFormal.value || !isTicketActive.value || !canWriteClaim.value) return false;
+  const status = dispatchStatus.value;
+  return status !== '办结' && status !== '终止';
+});
+const canUrgeOrResend = computed(() =>
+  isInternalTicket.value ? canInternalSecondaryOps.value : canSecondarySync.value
+);
+const canTerminate = computed(() =>
+  isInternalTicket.value ? canInternalSecondaryOps.value : canSecondarySync.value
+);
+const showSecondaryOps = computed(
+  () => (isSecondaryFormal.value && !isNotPushed.value) || canInternalSecondaryOps.value
+);
+const isNotPushed = computed(() => isSecondaryFormal.value && dispatchStatus.value === '未推送');
 const secondaryOpsHint = computed(() => {
+  if (isInternalTicket.value) {
+    return canInternalSecondaryOps.value ? '' : '内部工单已结束，不可催办/重发/终止';
+  }
   if (dispatchStatus.value === '未推送') return '尚未推送二级，无法催办/重发/终止';
   if (!canSecondarySync.value) return '当前节点不可催办/重发/终止';
   return '';
@@ -668,9 +1273,274 @@ const pushDeptIsSuggested = computed(() => {
   return !!current && !current.assignDeptName && !!current.suggestedDeptName;
 });
 
+const applyInternalNodeResult = async (data: TicketVO) => {
+  ticket.value = data;
+  liveDispatchStatus.value = data?.dispatchStatus || data?.currentNodeName;
+  ElMessage.success('节点已更新');
+  await detailRef.value?.reload?.();
+};
+
+const runInternalNode = async (action: TicketInternalNodeAction, payload: Partial<TicketInternalNodeForm> = {}) => {
+  if (!ticket.value || internalNodeBusy.value || !canWriteClaim.value) return;
+  if (action === 'CLOSE') {
+    openInternalCloseDialog();
+    return;
+  }
+  internalNodeBusy.value = true;
+  try {
+    const { data } = await advanceTicketInternalNode(ticket.value.id, { action, ...payload });
+    await applyInternalNodeResult(data);
+    dispatchDialogVisible.value = false;
+    arriveDialogVisible.value = false;
+    processDialogVisible.value = false;
+    followDialogVisible.value = false;
+  } catch (error: any) {
+    ElMessage.error(error?.message || '节点推进失败');
+  } finally {
+    internalNodeBusy.value = false;
+  }
+};
+
+const openInternalCloseDialog = () => {
+  if (!ticket.value) return;
+  Object.assign(closeForm, defaultCloseForm());
+  if (ticket.value.skipArrival) {
+    closeForm.arrivalOnTime = '无需进场';
+  }
+  const visitSat = String(ticket.value.aiSatisfaction || '').trim();
+  if (visitSat) closeForm.satisfaction = visitSat;
+  const visitOpinion = String(ticket.value.aiCustomerOpinion || '').trim();
+  if (visitOpinion) closeForm.userOpinion = visitOpinion;
+  closeDialogVisible.value = true;
+};
+
+const mergeOssIds = (...parts: Array<string | undefined>) =>
+  parts
+    .flatMap((s) =>
+      String(s || '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+    )
+    .filter((id, idx, arr) => arr.indexOf(id) === idx)
+    .join(',');
+
+const openDispatchDialog = () => {
+  if (!ticket.value || !canWriteClaim.value) return;
+  const names = String(ticket.value.internalHandlerName || '')
+    .split(/[,，、]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (ticket.value.internalHandlerId || names.length) {
+    dispatchHandlerIds.value = ticket.value.internalHandlerId ? [String(ticket.value.internalHandlerId)] : [];
+    dispatchHandlerPreviews.value = names.length
+      ? names.map(
+          (name, idx) =>
+            ({
+              userId: idx === 0 ? ticket.value?.internalHandlerId || name : name,
+              userName: name,
+              nickName: name,
+              phonenumber: idx === 0 ? String(ticket.value?.responsiblePhone || '') : ''
+            }) as UserVO
+        )
+      : [
+          {
+            userId: ticket.value.internalHandlerId || '',
+            userName: String(ticket.value.internalHandlerName || ''),
+            nickName: String(ticket.value.internalHandlerName || ''),
+            phonenumber: String(ticket.value.responsiblePhone || '')
+          } as UserVO
+        ];
+  } else {
+    dispatchHandlerIds.value = [];
+    dispatchHandlerPreviews.value = [];
+  }
+  dispatchResponsiblePhone.value = String(ticket.value.responsiblePhone || '');
+  dispatchSkipArrival.value = Boolean(ticket.value.skipArrival);
+  const expected = String(ticket.value.expectedArrivalAt || '').trim();
+  dispatchExpectedArrivalAt.value = expected ? expected.replace('T', ' ').slice(0, 19) : '';
+  dispatchDialogVisible.value = true;
+};
+
+const openDispatchUserSelect = () => {
+  dispatchUserSelectRef.value?.open();
+};
+
+const onDispatchUserPicked = (users: UserVO[]) => {
+  if (!users?.length) {
+    ElMessage.warning('请选择责任人');
+    return;
+  }
+  dispatchHandlerPreviews.value = users;
+  dispatchHandlerIds.value = users.map((u) => String(u.userId));
+  const phones = users.map((u) => String(u.phonenumber || '').trim()).filter(Boolean);
+  if (phones.length) {
+    dispatchResponsiblePhone.value = phones.join(',');
+  }
+};
+
+const clearDispatchHandler = () => {
+  dispatchHandlerIds.value = [];
+  dispatchHandlerPreviews.value = [];
+};
+
+const removeDispatchHandler = (user: UserVO) => {
+  dispatchHandlerPreviews.value = dispatchHandlerPreviews.value.filter(
+    (item) => String(item.userId) !== String(user.userId)
+  );
+  dispatchHandlerIds.value = dispatchHandlerPreviews.value.map((item) => String(item.userId));
+  const phones = dispatchHandlerPreviews.value
+    .map((item) => String(item.phonenumber || '').trim())
+    .filter(Boolean);
+  dispatchResponsiblePhone.value = phones.join(',');
+};
+
+const confirmInternalDispatch = async () => {
+  if (!dispatchHandlerPreviews.value.length) {
+    ElMessage.warning('请选择责任人');
+    return;
+  }
+  const phone = dispatchResponsiblePhone.value.trim();
+  if (!phone) {
+    ElMessage.warning('请填写联系电话');
+    return;
+  }
+  const handlerUserName = dispatchHandlerPreviews.value
+    .map((u) => u.nickName || u.userName || String(u.userId))
+    .filter(Boolean)
+    .join('、');
+  await runInternalNode('DISPATCH', {
+    handlerUserId: dispatchHandlerIds.value[0] || undefined,
+    handlerUserName,
+    responsiblePhone: phone,
+    expectedArrivalAt: dispatchSkipArrival.value ? undefined : dispatchExpectedArrivalAt.value || undefined,
+    skipArrival: dispatchSkipArrival.value || undefined
+  });
+};
+
+const formatArriveDefault = () => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
+const openArriveDialog = () => {
+  if (!ticket.value || !canWriteClaim.value) return;
+  const raw = String(ticket.value.arrivalAt || '').trim();
+  arriveAt.value = raw ? raw.replace('T', ' ').slice(0, 19) : formatArriveDefault();
+  arriveNote.value = String(ticket.value.arrivalNote || '');
+  arriveSkipArrival.value = Boolean(ticket.value.skipArrival);
+  arriveImageIds.value = String(ticket.value.arrivalAttachments || '');
+  arriveFileIds.value = '';
+  arriveDialogVisible.value = true;
+};
+
+const confirmInternalArrive = async () => {
+  if (arriveSkipArrival.value) {
+    await runInternalNode('ARRIVE', {
+      skipArrival: true,
+      arrivalNote: arriveNote.value.trim() || '无需进场',
+      content: arriveNote.value.trim() || '无需进场'
+    });
+    return;
+  }
+  if (!arriveAt.value) {
+    ElMessage.warning('请选择进场日期');
+    return;
+  }
+  const note = arriveNote.value.trim();
+  if (!note) {
+    ElMessage.warning('请填写进场情况');
+    return;
+  }
+  await runInternalNode('ARRIVE', {
+    arrivalAt: arriveAt.value,
+    arrivalNote: note,
+    arrivalAttachments: mergeOssIds(arriveImageIds.value, arriveFileIds.value),
+    content: note
+  });
+};
+
+const openInternalFollowDialog = () => {
+  if (!ticket.value || !canWriteClaim.value) return;
+  followContent.value = '';
+  followImageIds.value = '';
+  followFileIds.value = '';
+  followDialogVisible.value = true;
+};
+
+const confirmInternalFollow = async () => {
+  const content = followContent.value.trim();
+  if (!content) {
+    ElMessage.warning('请填写跟进内容');
+    return;
+  }
+  await runInternalNode('FOLLOW', {
+    content,
+    followAttachments: mergeOssIds(followImageIds.value, followFileIds.value)
+  });
+};
+
+const openInternalProcessDialog = (mode: 'PROCESS' | 'REPORT' = 'PROCESS') => {
+  if (!ticket.value || !canWriteClaim.value) return;
+  processDialogMode.value = mode;
+  processEventCause.value = String(ticket.value.eventCause || '');
+  processHandleMeasure.value = String(ticket.value.handleMeasure || '');
+  processHandleResult.value = String(ticket.value.handleResult || '');
+  processImageIds.value = String(ticket.value.handleAttachments || '');
+  processFileIds.value = '';
+  reportSkipArrival.value = Boolean(ticket.value.skipArrival);
+  processDialogVisible.value = true;
+};
+
+const confirmInternalProcess = async () => {
+  const action = processDialogMode.value;
+  const attachments = mergeOssIds(processImageIds.value, processFileIds.value);
+  if (action === 'REPORT') {
+    const cause = processEventCause.value.trim();
+    const measure = processHandleMeasure.value.trim();
+    const result = processHandleResult.value.trim();
+    if (!cause) {
+      ElMessage.warning('请填写事件原因');
+      return;
+    }
+    if (!measure) {
+      ElMessage.warning('请填写处理措施');
+      return;
+    }
+    if (!result) {
+      ElMessage.warning('请填写处理结果');
+      return;
+    }
+    await runInternalNode('REPORT', {
+      eventCause: cause,
+      handleMeasure: measure,
+      handleResult: result,
+      handleAttachments: attachments,
+      skipArrival: reportSkipArrival.value || undefined,
+      content: result
+    });
+    return;
+  }
+  const result = processHandleResult.value.trim();
+  if (!result) {
+    ElMessage.warning('请填写处理情况');
+    return;
+  }
+  await runInternalNode('PROCESS', {
+    handleResult: result,
+    handleAttachments: attachments,
+    content: result
+  });
+};
+
 const submitDispatch = () => {
   const current = ticket.value;
   if (!current || dispatchSubmitting.value) return;
+  if (isInternalHandlePath(current.handlePath)) {
+    ElMessage.warning('内部工单不可推送二级，请按内部环节办理');
+    return;
+  }
   if (!current.assignDeptName && !current.suggestedDeptName) {
     ElMessage.warning('请先确认或选择转办部门，再推送二级部门');
     return;
@@ -1043,6 +1913,37 @@ const submitClose = async () => {
     ElMessage.warning('请填写工时');
     return;
   }
+  if (isInternalTicket.value) {
+    if (!(await assertVisitBeforeClose('办结'))) return;
+    closeSubmitting.value = true;
+    try {
+      const { data } = await advanceTicketInternalNode(ticket.value.id, {
+        action: 'CLOSE',
+        workHours: closeForm.workHours,
+        satisfaction: closeForm.satisfaction,
+        responsibility: closeForm.responsibility,
+        userOpinion: closeForm.userOpinion,
+        arrivalOnTime: closeForm.arrivalOnTime,
+        overtime: closeForm.overtime,
+        qualified: closeForm.qualified,
+        resent: closeForm.resent,
+        terminated: closeForm.terminated,
+        misjudged: closeForm.misjudged,
+        remark: closeForm.remark,
+        skipArrival: ticket.value.skipArrival || closeForm.arrivalOnTime === '无需进场' || undefined
+      });
+      ticket.value = data;
+      liveDispatchStatus.value = data?.dispatchStatus || data?.currentNodeName || '办结';
+      closeDialogVisible.value = false;
+      ElMessage.success('工单已办结');
+      await detailRef.value?.reload?.();
+    } catch (error: any) {
+      ElMessage.error(error?.message || '办结失败');
+    } finally {
+      closeSubmitting.value = false;
+    }
+    return;
+  }
   if (!(await assertVisitBeforeClose('办结'))) return;
   closeSubmitting.value = true;
   try {
@@ -1301,6 +2202,38 @@ watch(ticketId, () => {
     background: #fff;
     font-weight: 500;
   }
+
+  &--handler {
+    gap: 5px;
+    height: 22px;
+    padding: 0 9px 0 7px;
+    border-color: #b3d4fc;
+    background: linear-gradient(180deg, #f5f9ff 0%, #eaf3ff 100%);
+    color: #3b6fd9;
+    font-weight: 600;
+  }
+}
+
+.chip-handler__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.18);
+  flex-shrink: 0;
+}
+
+.chip-handler__label {
+  font-style: normal;
+  font-weight: 600;
+  color: #5b8def;
+  opacity: 0.92;
+}
+
+.chip-handler__name {
+  font-weight: 700;
+  color: #1d4ed8;
+  letter-spacing: 0.01em;
 }
 
 .process-banner__actions {
@@ -1640,7 +2573,8 @@ watch(ticketId, () => {
   }
 }
 
-.ticket-push-dialog.el-dialog {
+.ticket-push-dialog.el-dialog,
+.ticket-internal-dialog.el-dialog {
   border-radius: 10px;
   overflow: hidden;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
@@ -1657,11 +2591,147 @@ watch(ticketId, () => {
   }
 
   .el-dialog__body {
-    padding: 12px 20px 4px;
+    padding: 12px 20px 8px;
   }
 
   .el-dialog__footer {
     padding: 12px 20px 16px;
+    border-top: 1px solid #eef0f3;
+  }
+}
+
+.internal-dialog__head {
+  strong {
+    display: block;
+    color: #111827;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  p {
+    margin: 4px 0 0;
+    color: #6b7280;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+}
+
+.internal-dialog__empty {
+  margin: 8px 0 0;
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.process-op-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #bbf7d0;
+  background: linear-gradient(180deg, #f3fdf7, #ecfdf3);
+  color: #15803d;
+  font-size: 12px;
+  line-height: 1.55;
+
+  &[data-tone='internal'] {
+    border-color: #bbf7d0;
+    background: linear-gradient(180deg, #f3fdf7, #ecfdf3);
+    color: #15803d;
+  }
+}
+
+.process-op-banner__tag {
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.handler-picker {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fafbfc;
+}
+
+.handler-picker__body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.handler-picker__empty {
+  color: #9ca3af;
+  font-size: 13px;
+}
+
+.handler-picker__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding-top: 1px;
+}
+
+.handler-tag {
+  margin: 0;
+
+  .handler-tag__phone {
+    margin-left: 4px;
+    color: #9ca3af;
+    font-size: 12px;
+  }
+}
+
+.handler-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+}
+
+.handler-option__avatar {
+  display: none;
+}
+
+.handler-option__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.25;
+
+  em {
+    overflow: hidden;
+    color: #111827;
+    font-style: normal;
+    font-size: 13px;
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  small {
+    overflow: hidden;
+    color: #9ca3af;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 

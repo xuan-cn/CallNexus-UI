@@ -150,6 +150,8 @@ export interface AgentCallSessionVO {
 export interface CallRecordQuery extends PageQuery {
   customerId?: string | number;
   ticketId?: string | number;
+  /** 业务通话号（工单 sourceCallId） */
+  businessCallId?: string;
   participantNumber?: string;
   callerNumber?: string;
   calledNumber?: string;
