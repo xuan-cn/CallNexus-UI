@@ -198,6 +198,14 @@
                   <el-button size="small" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">补结果</el-button>
                 </template>
                 <template v-else-if="isManualVisit">
+                  <el-button
+                    size="small"
+                    type="primary"
+                    plain
+                    :disabled="!canWriteClaim || !!visitBusy"
+                    :loading="visitBusy === 'MANUAL'"
+                    @click="dialManualVisit"
+                  >外呼</el-button>
                   <el-button size="small" type="primary" :disabled="!canVisitOrSatisfaction" @click="openSatisfaction(true)">登记结果</el-button>
                   <el-button
                     v-if="canStartFormalVisit"
@@ -841,6 +849,41 @@ const consumeVisitAction = async () => {
   delete nextQuery.visitAction;
   // 保留 from=visit，便于返回回访列表
   router.replace({ path: route.path, query: nextQuery });
+};
+
+/** 已标记人工回访时再次外呼（不改回访方式） */
+const dialManualVisit = async () => {
+  if (!ticket.value?.id || visitBusy.value) return;
+  if (!canWriteClaim.value) {
+    ElMessage.warning(claimReadonlyTip.value);
+    return;
+  }
+  const visitPhone = resolveTicketVisitPhone(ticket.value);
+  if (!visitPhone) {
+    ElMessage.warning('工单缺少可外呼的联系电话，请先核对来电号码/联系电话');
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(`用当前坐席话机拨打 ${visitPhone}？通话结束后请登记回访结果。`, '人工回访外呼', {
+      type: 'warning',
+      confirmButtonText: '外呼',
+      cancelButtonText: '取消',
+      distinguishCancelAndClose: true
+    });
+  } catch {
+    return;
+  }
+  visitBusy.value = 'MANUAL';
+  try {
+    agentDialBus.emit({
+      destination: visitPhone,
+      customerId: ticket.value.customerId,
+      source: 'TICKET_MANUAL_VISIT'
+    });
+    ElMessage.success(`已发起外呼 ${visitPhone}，通话结束后请登记回访结果`);
+  } finally {
+    visitBusy.value = false;
+  }
 };
 
 const startVisit = async (mode: 'MANUAL' | 'AI') => {
