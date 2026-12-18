@@ -6,25 +6,26 @@
           <div class="process-banner__nav">
             <el-button class="back-btn" link type="primary" @click="goBack">← {{ backLabel }}</el-button>
             <span class="process-banner__no">{{ ticket?.ticketNo || '加载中…' }}</span>
+            <span v-if="ticket?.externalTicketNo" class="process-banner__ext" title="外业工单编号">
+              外业 {{ ticket.externalTicketNo }}
+            </span>
             <em v-if="isFormal" class="status-pill" :data-tone="dispatchPillTone">{{ dispatchStatus }}</em>
           </div>
           <div class="process-banner__title-row">
             <h1 class="process-banner__title">{{ headTitle }}</h1>
             <div class="process-banner__meta">
+              <span v-if="claimHint" class="chip" :data-tone="canWriteClaim ? 'ok' : 'warn'">{{ claimHint }}</span>
               <span class="chip">{{ ticketKindLabel(ticket?.ticketKind) }}</span>
               <span v-if="ticket" class="chip" :data-tone="ticketStatusTone(ticket.ticketStatus)">
                 {{ ticketStatusLabel(ticket.ticketStatus) }}
               </span>
               <span
-                v-if="ticket?.urgencyName"
+                v-if="ticket?.urgencyName && ticket.urgencyName !== '普通'"
                 class="chip"
                 :style="urgencyChipStyle(ticket)"
               >{{ ticket.urgencyName }}</span>
-              <span v-if="ticket?.callSource" class="chip chip--muted">{{ callSourceLabel(ticket.callSource) }}</span>
               <span v-if="ticket?.assignDeptName" class="chip chip--muted">{{ ticket.assignDeptName }}</span>
-              <span v-else-if="isFormal && ticket?.suggestedDeptName" class="chip chip--muted">建议部门：{{ ticket.suggestedDeptName }}</span>
-              <span v-if="ticket?.callerNumber" class="chip chip--muted">{{ ticket.callerNumber }}</span>
-              <span v-if="ticket?.accountNo" class="chip chip--muted">户号 {{ ticket.accountNo }}</span>
+              <span v-else-if="isFormal && ticket?.suggestedDeptName" class="chip chip--muted">{{ ticket.suggestedDeptName }}</span>
             </div>
           </div>
         </div>
@@ -35,11 +36,12 @@
             size="small"
             type="primary"
             :loading="dispatchSubmitting"
+            :disabled="!canWriteClaim"
             @click="submitDispatch"
           >推送二级部门</el-button>
           <el-tooltip
-            :disabled="canResolve || !isTicketActive"
-            content="二级报到「上报」后方可办结"
+            :disabled="(canResolve && canWriteClaim) || !isTicketActive"
+            :content="!canWriteClaim ? claimReadonlyTip : '二级报到「上报」后方可办结'"
             placement="bottom"
           >
             <span>
@@ -48,11 +50,12 @@
                 v-hasPermi="['callcenter:ticket:create']"
                 size="small"
                 type="warning"
-                :disabled="!canResolve"
+                :disabled="!canResolve || !canWriteClaim"
                 @click="resolveDirectly"
               >办结</el-button>
             </span>
           </el-tooltip>
+          <el-button size="small" plain :loading="pdfExporting" @click="exportPdf">导出PDF</el-button>
           <el-button size="small" type="primary" plain @click="reload">刷新</el-button>
         </div>
       </div>
@@ -62,9 +65,7 @@
           <span class="flow-label">环节</span>
           <template v-if="isFormal">
             <span v-if="dispatchStatus === '终止'" class="flow-note flow-note--warn">已终止</span>
-            <span v-else-if="dispatchStatus === '未推送'" class="flow-note">
-              未推送 · 先点右上角「推送二级部门」
-            </span>
+            <span v-else-if="dispatchStatus === '未推送'" class="flow-note">未推送</span>
             <ol v-else class="flow-strip" aria-label="办理环节">
               <li
                 v-for="(item, index) in WATER_DISPATCH_STEPS"
@@ -106,15 +107,11 @@
               </el-tooltip>
             </template>
           </span>
-          <template v-if="isNotPushed">
-            <span class="ops-divider" aria-hidden="true" />
-            <span class="ops-locked">推送后可用催办 / 重发 / 终止 / 回访</span>
-          </template>
-          <template v-else>
+          <template v-if="!isNotPushed">
             <span class="ops-divider" aria-hidden="true" />
             <el-tooltip
               :disabled="canVisitOrSatisfaction"
-              content="二级报到「上报」后方可回访/登记满意度"
+              :content="!canWriteClaim ? claimReadonlyTip : '二级报到「上报」后方可回访/登记满意度'"
               placement="top"
             >
               <span class="ops-visit">
@@ -143,7 +140,6 @@
                     :disabled="!!visitBusy"
                     @click="continueAiVisit"
                   >登记自动回访</el-button>
-                  <span v-else-if="!hasVisitPlan" class="ops-locked">未开启自动回访</span>
                 </template>
                 <template v-else-if="!hasVisitPlan">
                   <template v-if="canStartFormalVisit">
@@ -163,7 +159,6 @@
                       @click="startVisit('AI')"
                     >智能体回访</el-button>
                   </template>
-                  <span v-else class="ops-locked">正式单应在办结前完成回访</span>
                 </template>
                 <template v-else-if="visitFailed">
                   <el-button size="small" link type="primary" @click="openVisitRecords">查看回访</el-button>
@@ -436,6 +431,8 @@ import {
   applyTicketProcess,
   armSimpleTicketCallback,
   armTicketAiCallback,
+  claimTicket,
+  exportTicketPdf,
   getTicket,
   resolveTicketDirectly,
   type TicketCloseForm,
@@ -446,7 +443,6 @@ import CallCenterBusinessDetail from '@/components/CallCenterBusinessDetail/inde
 import { pushWaterSecondaryTicket, secondaryPushFriendlyMessage, WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
 import { getWaterVisitPolicy } from '@/api/callcenter/water-visit-policy';
 import {
-  callSourceLabel,
   ticketKindLabel,
   ticketStatusLabel,
   visitModeLabel,
@@ -455,7 +451,9 @@ import {
 } from '@/utils/callcenter/ticketLabels';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useTagsViewStore } from '@/store/modules/tagsView';
+import { resolveTicketVisitPhone, useAgentDialBus } from '@/composables/useAgentDial';
 import type { FormInstance } from 'element-plus';
+import FileSaver from 'file-saver';
 
 type DetailExpose = {
   reload: () => Promise<void>;
@@ -467,6 +465,7 @@ const route = useRoute();
 const router = useRouter();
 const { proxy } = getCurrentInstance() as any;
 const tagsViewStore = useTagsViewStore();
+const agentDialBus = useAgentDialBus();
 
 const ticketId = computed(() => String(route.params.id || ''));
 const ticket = ref<TicketVO>();
@@ -502,8 +501,26 @@ const canResolve = computed(() => {
   if (!isFormal.value) return true;
   return hasReachedReport.value;
 });
+const waterStatusLoading = ref(false);
+const visitBusy = ref<'MANUAL' | 'AI' | false>(false);
+/** 认领人可写；未认领时进页会自动认领；他人占用则只读 */
+const canWriteClaim = computed(() => {
+  if (!ticket.value?.claimUserId) return true;
+  return ticket.value.claimedByMe === true;
+});
+const claimHint = computed(() => {
+  if (!ticket.value?.claimUserId) return '';
+  if (ticket.value.claimedByMe) return `我已认领`;
+  return `${ticket.value.claimUserName || '其他坐席'} 正在处理`;
+});
+const claimReadonlyTip = computed(() =>
+  ticket.value?.claimUserName
+    ? `工单已被「${ticket.value.claimUserName}」认领，您当前为只读`
+    : '工单已被其他坐席认领，您当前为只读'
+);
 /** 正式单上报后才可回访/满意度；简易不限制。正式办结后仅允许补登/查看，不可新建分流 */
 const canVisitOrSatisfaction = computed(() => {
+  if (!canWriteClaim.value) return false;
   if (!isFormal.value) return true;
   return hasReachedReport.value;
 });
@@ -526,9 +543,7 @@ const dispatchPillTone = computed(() => {
   if (status === '—' || !status) return 'muted';
   return 'info';
 });
-const waterStatusLoading = ref(false);
-const visitBusy = ref<'MANUAL' | 'AI' | false>(false);
-const opsDisabled = computed(() => !isTicketActive.value);
+const opsDisabled = computed(() => !isTicketActive.value || !canWriteClaim.value);
 const canSecondarySync = computed(() => {
   if (!isTicketActive.value || !isFormal.value) return false;
   const status = dispatchStatus.value;
@@ -573,6 +588,17 @@ const loadTicketMeta = async () => {
     const { data } = await getTicket(ticketId.value);
     ticket.value = data;
     liveDispatchStatus.value = data?.dispatchStatus;
+    // 活跃工单进处理页自动认领（无人则占用，已占用则只读）
+    const active = data && !['RESOLVED', 'CLOSED'].includes(String(data.ticketStatus || ''));
+    if (active) {
+      try {
+        const claimed = (await claimTicket(ticketId.value)).data;
+        ticket.value = claimed;
+        liveDispatchStatus.value = claimed?.dispatchStatus ?? liveDispatchStatus.value;
+      } catch {
+        // 认领失败不阻断查看
+      }
+    }
     syncTabTitle();
     await consumeVisitAction();
   } finally {
@@ -587,6 +613,38 @@ const onDispatchChanged = (status?: string) => {
 
 const reload = async () => {
   await Promise.all([loadTicketMeta(), detailRef.value?.reload()]);
+};
+
+const pdfExporting = ref(false);
+const exportPdf = async () => {
+  if (!ticketId.value || pdfExporting.value) return;
+  pdfExporting.value = true;
+  try {
+    const blob = (await exportTicketPdf(ticketId.value)) as unknown as Blob;
+    // 后端失败时仍可能以 JSON blob 返回，直接另存会变成“文档已损坏”
+    if (!(blob instanceof Blob) || blob.type.includes('json') || blob.size < 100) {
+      let message = 'PDF 导出失败';
+      try {
+        const text = blob instanceof Blob ? await blob.text() : '';
+        const parsed = text ? JSON.parse(text) : null;
+        if (parsed?.msg) message = String(parsed.msg);
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(message);
+    }
+    const head = await blob.slice(0, 5).text();
+    if (!head.startsWith('%PDF')) {
+      throw new Error('导出内容不是有效 PDF，请查看后端日志');
+    }
+    const name = `工单_${ticket.value?.ticketNo || ticketId.value}.pdf`;
+    FileSaver.saveAs(blob, name);
+    ElMessage.success('PDF 已导出');
+  } catch (error: any) {
+    ElMessage.error(error?.message || 'PDF 导出失败');
+  } finally {
+    pdfExporting.value = false;
+  }
 };
 
 const dispatchSubmitting = ref(false);
@@ -718,6 +776,10 @@ const openVisitRecords = async () => {
 
 const openSatisfaction = async (edit = true) => {
   if (!ticket.value?.id) return;
+  if (edit && !canWriteClaim.value) {
+    ElMessage.warning(claimReadonlyTip.value);
+    return;
+  }
   if (edit && !canVisitOrSatisfaction.value && !visitDone.value && !visitFailed.value) return;
   await detailRef.value?.reload?.();
   await nextTick();
@@ -731,6 +793,10 @@ const openSatisfaction = async (edit = true) => {
 
 const continueAiVisit = async () => {
   if (!ticket.value?.id || visitBusy.value) return;
+  if (!canWriteClaim.value) {
+    ElMessage.warning(claimReadonlyTip.value);
+    return;
+  }
   // 已办结简易单补登自动回访时，不要求二级上报校验
   if (hasVisitPlan.value && !canVisitOrSatisfaction.value && !visitFailed.value) return;
   visitBusy.value = 'AI';
@@ -779,23 +845,34 @@ const consumeVisitAction = async () => {
 
 const startVisit = async (mode: 'MANUAL' | 'AI') => {
   if (!ticket.value?.id || !canVisitOrSatisfaction.value || visitBusy.value) return;
+  if (!canWriteClaim.value) {
+    ElMessage.warning(claimReadonlyTip.value);
+    return;
+  }
   // 正式单办结后不允许再新建/切换回访分流
   if (isFormal.value && ticketResolved.value) {
     ElMessage.warning('正式工单应在办结前完成回访，办结后仅可查看或补登结果');
     return;
   }
   const isManual = mode === 'MANUAL';
+  const visitPhone = isManual ? resolveTicketVisitPhone(ticket.value) : '';
+  if (isManual && !visitPhone) {
+    ElMessage.warning('工单缺少可外呼的联系电话，请先核对来电号码/联系电话');
+    return;
+  }
   const switching = hasVisitPlan.value && currentVisitMode.value !== mode;
   const title = switching ? (isManual ? '改为人工回访' : '改为智能体回访') : isManual ? '确认人工回访' : '确认智能体回访';
   const message = switching
-    ? `当前为「${visitModeLabel(currentVisitMode.value)}」，确认改为「${visitModeLabel(mode)}」？`
+    ? isManual
+      ? `当前为「${visitModeLabel(currentVisitMode.value)}」，确认改为「人工回访」并用本机话机拨打 ${visitPhone}？`
+      : `当前为「${visitModeLabel(currentVisitMode.value)}」，确认改为「${visitModeLabel(mode)}」？`
     : isManual
-      ? '将本工单标记为「人工回访」。确定后请登记回访结果（满意度/客户意见）。是否继续？'
+      ? `将本工单标记为「人工回访」，并用当前坐席话机拨打 ${visitPhone}。通话结束后请登记回访结果。是否继续？`
       : '将本工单标记为「智能体回访」，并自动取号加入外呼队列。回访完成后再办结。是否继续？';
   try {
     await ElMessageBox.confirm(message, title, {
       type: 'warning',
-      confirmButtonText: '确定',
+      confirmButtonText: isManual ? '外呼并回访' : '确定',
       cancelButtonText: '取消',
       distinguishCancelAndClose: true
     });
@@ -808,8 +885,12 @@ const startVisit = async (mode: 'MANUAL' | 'AI') => {
     ticket.value = data;
     await detailRef.value?.reload();
     if (isManual) {
-      ElMessage.success('已标记人工回访，请登记回访结果');
-      detailRef.value?.openProcessDialog('SATISFACTION');
+      agentDialBus.emit({
+        destination: visitPhone,
+        customerId: ticket.value.customerId,
+        source: 'TICKET_MANUAL_VISIT'
+      });
+      ElMessage.success(`已发起外呼 ${visitPhone}，通话结束后请登记回访结果`);
     } else {
       await armTicketAiCallback(ticket.value.id);
       ElMessage.success('已标记智能体回访，并自动加入外呼队列');
@@ -823,6 +904,10 @@ const startVisit = async (mode: 'MANUAL' | 'AI') => {
 };
 
 const runProcess = (action: TicketProcessAction) => {
+  if (!canWriteClaim.value) {
+    ElMessage.warning(claimReadonlyTip.value);
+    return;
+  }
   if (action === 'VISIT' && !canVisitOrSatisfaction.value) return;
   if (action === 'SATISFACTION') {
     openSatisfaction(true);
@@ -1049,6 +1134,17 @@ watch(ticketId, () => {
   color: var(--muted);
   font-size: 11px;
   letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.process-banner__ext {
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
 }
 

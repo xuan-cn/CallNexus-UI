@@ -1,6 +1,5 @@
 import { getToken } from '@/utils/auth';
-import { ElNotification } from 'element-plus';
-import { useNoticeStore } from '@/store/modules/notice';
+import { ingestRealtimeNotice } from '@/utils/realtimeNotice';
 
 let initialized = false;
 let initializedToken = '';
@@ -75,17 +74,7 @@ export const initWebSocket = (url: any) => {
       } catch {
         // Non-JSON messages continue through the normal notice flow.
       }
-      useNoticeStore().addNotice({
-        message: e.data,
-        read: false,
-        time: new Date().toLocaleString()
-      });
-      ElNotification({
-        title: '消息',
-        message: e.data,
-        type: 'success',
-        duration: 3000
-      });
+      ingestRealtimeNotice(e.data, 'WebSocket');
     }
   });
   closeWebSocket = socket.close;

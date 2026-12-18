@@ -145,8 +145,8 @@
               </el-dropdown-menu>
             </template>
           </el-dropdown>
-          <span class="soft-tag agent" :title="currentAgent.agentName || currentAgent.agentCode">
-            {{ currentAgent.agentCode || currentAgent.agentName || '坐席' }}
+          <span class="soft-tag agent" :title="currentAgent.agentName || currentAgent.agentCode || '坐席'">
+            {{ currentAgent.agentName || '坐席' }}
           </span>
           <span v-if="currentAgent.extension" class="soft-tag extension" :title="extensionSummary">
             {{ extensionSummary }}

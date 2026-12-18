@@ -188,7 +188,7 @@
           </el-descriptions-item>
         </el-descriptions>
 
-        <!-- 工单：页模式顶栏已有编号/状态/部门，基本信息只在抽屉展示 -->
+        <!-- 工单：按客户 PDF 分区 — 来电信息 / 工单内容 / 二级办理 / 办结内容 -->
         <template v-else-if="detail && ticketDetail">
           <div v-if="!isPage" class="ticket-section ticket-basic-panel">
             <div class="section-head">
@@ -199,7 +199,10 @@
               <el-descriptions-item label="工单编号">
                 <span class="mono-value">{{ ticketDetail.ticketNo }}</span>
               </el-descriptions-item>
-              <el-descriptions-item label="创建时间">
+              <el-descriptions-item label="外业工单号">
+                <span class="mono-value">{{ ticketDetail.externalTicketNo || waterDispatch?.externalTicketNo || '-' }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="发单时间">
                 <span class="mono-value">{{ detail.createTime }}</span>
               </el-descriptions-item>
               <el-descriptions-item label="工单标题" :span="2">{{ ticketDetail.title || '-' }}</el-descriptions-item>
@@ -208,22 +211,77 @@
               <el-descriptions-item label="紧急程度">
                 <el-tag effect="plain" size="small" :style="urgencyTagStyle(ticketDetail)">{{ ticketDetail.urgencyName || '普通' }}</el-tag>
               </el-descriptions-item>
-              <el-descriptions-item label="转办部门">{{ ticketDetail.assignDeptName || ticketDetail.suggestedDeptName || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="发送部门">{{ ticketDetail.assignDeptName || ticketDetail.suggestedDeptName || '-' }}</el-descriptions-item>
               <el-descriptions-item label="来电号码" :span="2">{{ ticketDetail.callerNumber || '-' }}</el-descriptions-item>
             </el-descriptions>
           </div>
 
-          <div v-if="customFields.length" class="ticket-section ticket-form-panel">
+          <div v-if="isPage" class="ticket-section ticket-intake-panel">
             <div class="section-head">
-              <h3 class="section-title">诉求内容</h3>
+              <h3 class="section-title">来电信息</h3>
               <div class="section-head__meta">
-                <span v-if="isPage && detail.createTime" class="dispatch-updated">创建 {{ detail.createTime }}</span>
-                <el-button v-if="isPage && detail.sourceCallId" link type="primary" @click="scrollToCalls">已关联通话</el-button>
+                <el-button v-if="detail.sourceCallId" link type="primary" @click="scrollToCalls">已关联通话</el-button>
               </div>
             </div>
             <el-descriptions class="detail-summary" :column="2" border>
+              <el-descriptions-item label="工单来源">{{ displayOrDash(intakeCallSourceDisplay()) }}</el-descriptions-item>
+              <el-descriptions-item label="来电号码">{{ displayOrDash(ticketDetail.callerNumber) }}</el-descriptions-item>
+              <el-descriptions-item label="来电时间">
+                <span class="mono-value">{{ displayOrDash(detail.createTime) }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(intakeAccountNo)" label="户号">{{ intakeAccountNo }}</el-descriptions-item>
+              <el-descriptions-item label="联系人">{{ displayOrDash(intakeContactName) }}</el-descriptions-item>
+              <el-descriptions-item label="联系电话">{{ displayOrDash(intakeContactPhone) }}</el-descriptions-item>
+              <el-descriptions-item label="地址" :span="2">{{ displayOrDash(intakeAddress) }}</el-descriptions-item>
               <el-descriptions-item
-                v-for="field in customFields"
+                v-if="hasDisplayText(intakeCommunity) && intakeCommunity !== intakeAddress"
+                label="小区名称"
+              >{{ intakeCommunity }}</el-descriptions-item>
+              <el-descriptions-item label="所属区域">{{ displayOrDash(intakeDistrict) }}</el-descriptions-item>
+              <el-descriptions-item label="工单类型">{{ displayOrDash(intakeBizCategory) }}</el-descriptions-item>
+              <el-descriptions-item label="业务主题" :span="2">{{ displayOrDash(intakeBizTopic) }}</el-descriptions-item>
+              <el-descriptions-item label="问题描述" :span="2">
+                <span class="desc-multiline desc-multiline--block">{{ displayOrDash(intakeProblem) }}</span>
+              </el-descriptions-item>
+            </el-descriptions>
+          </div>
+
+          <div v-if="isPage" class="ticket-section ticket-content-panel">
+            <div class="section-head">
+              <h3 class="section-title">工单内容</h3>
+            </div>
+            <el-descriptions class="detail-summary" :column="2" border>
+              <el-descriptions-item v-if="hasDisplayText(detail.createTime)" label="发单时间">
+                <span class="mono-value">{{ detail.createTime }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item
+                v-if="hasDisplayText(ticketDetail.assignDeptName || ticketDetail.suggestedDeptName)"
+                label="发送部门"
+              >{{ ticketDetail.assignDeptName || ticketDetail.suggestedDeptName }}</el-descriptions-item>
+              <el-descriptions-item label="紧急程度">
+                <el-tag effect="plain" size="small" :style="urgencyTagStyle(ticketDetail)">{{ ticketDetail.urgencyName || '普通' }}</el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="当前状态">
+                <template v-if="isFormalTicket">{{ currentDispatchStatus }}</template>
+                <template v-else>{{ ticketStatusLabel(ticketDetail.ticketStatus) }}</template>
+              </el-descriptions-item>
+              <el-descriptions-item
+                v-if="hasDisplayText(ticketDetail.externalTicketNo || waterDispatch?.externalTicketNo)"
+                label="外业工单号"
+                :span="2"
+              >
+                <span class="mono-value">{{ ticketDetail.externalTicketNo || waterDispatch?.externalTicketNo }}</span>
+              </el-descriptions-item>
+            </el-descriptions>
+          </div>
+
+          <div v-if="visibleExtraCustomFields.length" class="ticket-section ticket-form-panel">
+            <div class="section-head">
+              <h3 class="section-title">{{ isPage ? '其他字段' : '诉求内容' }}</h3>
+            </div>
+            <el-descriptions class="detail-summary" :column="2" border>
+              <el-descriptions-item
+                v-for="field in visibleExtraCustomFields"
                 :key="field.code"
                 :label="field.label"
                 :span="field.wide ? 2 : 1"
@@ -235,85 +293,142 @@
           </div>
         </template>
 
-        <div v-if="businessType === 'TICKET' && isFormalTicket" class="water-dispatch-panel ticket-section" :class="{ 'is-empty': !waterDispatch && !waterStatusLoading }">
+        <div
+          v-if="businessType === 'TICKET' && isFormalTicket && (waterDispatch || waterStatusLoading)"
+          class="water-dispatch-panel ticket-section"
+        >
           <div class="section-head">
-            <h3 class="section-title">二级办理详情</h3>
+            <h3 class="section-title">二级办理</h3>
             <span v-if="waterDispatch?.updatedAt" class="dispatch-updated">更新 {{ waterDispatch.updatedAt }}</span>
           </div>
-          <div v-if="!waterDispatch && !waterStatusLoading" class="dispatch-empty">
-            <span class="dispatch-empty__dot" aria-hidden="true" />
-            <p>尚未推送二级，暂无签收 / 派工 / 上报回写</p>
+          <template v-if="waterDispatch">
+            <el-descriptions class="detail-summary" :column="2" border>
+              <el-descriptions-item
+                v-if="hasDisplayText(waterDispatch.externalTicketNo || ticketDetail?.externalTicketNo)"
+                label="外业工单号"
+              >{{ waterDispatch.externalTicketNo || ticketDetail?.externalTicketNo }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.status)" label="处置状态">
+                <el-tag size="small" effect="plain" :type="dispatchStatusTagType(waterDispatch.status)">{{ waterDispatch.status }}</el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item
+                v-if="hasDisplayText(waterDispatch.pendingSignDept || waterDispatch.signDept || ticketDetail?.assignDeptName)"
+                label="未签收部门"
+              >{{ waterDispatch.pendingSignDept || waterDispatch.signDept || ticketDetail?.assignDeptName }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.signDept)" label="签收部门">{{ waterDispatch.signDept }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.signPerson)" label="签收人">{{ waterDispatch.signPerson }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.signTime)" label="签收时间">{{ waterDispatch.signTime }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.assignDept || waterDispatch.signDept)" label="派工部门">{{ waterDispatch.assignDept || waterDispatch.signDept }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.assignTime)" label="派工时间">{{ waterDispatch.assignTime }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.responsiblePerson)" label="责任人">{{ waterDispatch.responsiblePerson }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.responsiblePhone)" label="联系电话">{{ waterDispatch.responsiblePhone }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.expectedArrivalTime)" label="预计进场">{{ waterDispatch.expectedArrivalTime }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.expectedArrivalSystemTime)" label="预计进场系统时间">{{ waterDispatch.expectedArrivalSystemTime }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.actualArrivalTime)" label="实际进场">{{ waterDispatch.actualArrivalTime }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.actualArrivalSystemTime)" label="实际进场系统时间">{{ waterDispatch.actualArrivalSystemTime }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.eventCause)" label="事件原因" :span="2">
+                <span class="desc-multiline">{{ waterDispatch.eventCause }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.handleMeasure)" label="处置措施" :span="2">
+                <span class="desc-multiline">{{ waterDispatch.handleMeasure }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.handleResult)" label="处理结果" :span="2">
+                <span class="desc-multiline">{{ waterDispatch.handleResult }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.reportTime)" label="上报时间">{{ waterDispatch.reportTime }}</el-descriptions-item>
+              <el-descriptions-item v-if="hasDisplayText(waterDispatch.reporter)" label="上报人">{{ waterDispatch.reporter }}</el-descriptions-item>
+              <el-descriptions-item v-if="dispatchAttachmentItems.length" label="办理附件" :span="2">
+                <div class="dispatch-attach">
+                  <div v-if="dispatchImageItems.length" class="dispatch-attach__images">
+                    <el-image
+                      v-for="(item, idx) in dispatchImageItems"
+                      :key="`img-${idx}-${item.url}`"
+                      :src="item.url"
+                      :preview-src-list="dispatchImageUrls"
+                      :initial-index="idx"
+                      fit="cover"
+                      preview-teleported
+                      class="dispatch-attach__thumb"
+                    />
+                  </div>
+                  <div v-if="dispatchFileItems.length" class="dispatch-attach__files">
+                    <a
+                      v-for="(item, idx) in dispatchFileItems"
+                      :key="`file-${idx}-${item.url}`"
+                      class="dispatch-attach__link"
+                      :href="item.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >{{ item.name }}</a>
+                  </div>
+                </div>
+              </el-descriptions-item>
+            </el-descriptions>
+            <div v-if="dispatchFollowUps.length" class="dispatch-followups">
+              <h4 class="dispatch-followups__title">二级跟进</h4>
+              <ul class="dispatch-followups__list">
+                <li v-for="(item, idx) in dispatchFollowUps" :key="`fu-${idx}`" class="dispatch-followups__item">
+                  <div class="dispatch-followups__meta">
+                    <strong>{{ item.deptName || '二级部门' }}{{ item.operatorName ? `：${item.operatorName}` : '' }}</strong>
+                    <span>{{ item.operatedAt || '' }}</span>
+                  </div>
+                  <p class="dispatch-followups__content">{{ item.content || '-' }}</p>
+                  <div v-if="followUpAttachments(item).length" class="dispatch-attach">
+                    <a
+                      v-for="(file, fIdx) in followUpAttachments(item)"
+                      :key="`fu-file-${idx}-${fIdx}`"
+                      class="dispatch-attach__link"
+                      :href="file.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >{{ file.name }}</a>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </template>
+        </div>
+
+        <div
+          v-if="businessType === 'TICKET' && isFormalTicket && waterDispatch && hasDispatchCloseBlock"
+          class="ticket-section ticket-close-panel"
+        >
+          <div class="section-head">
+            <h3 class="section-title">办结内容</h3>
           </div>
-          <el-descriptions v-else-if="waterDispatch" class="detail-summary" :column="2" border>
-            <el-descriptions-item label="外部工单号">{{ waterDispatch.externalTicketNo || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="处置状态">
-              <el-tag size="small" effect="plain" :type="dispatchStatusTagType(waterDispatch.status)">{{ waterDispatch.status || '-' }}</el-tag>
+          <el-descriptions class="detail-summary" :column="2" border>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.arrivalOnTime)" label="进场">{{ waterDispatch.arrivalOnTime }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.overtime)" label="超时">{{ waterDispatch.overtime }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.qualified)" label="合格">{{ waterDispatch.qualified }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.misjudged)" label="误判">{{ waterDispatch.misjudged }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.resent)" label="重发">{{ waterDispatch.resent }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.terminated)" label="终止">{{ waterDispatch.terminated }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.urged)" label="催办">{{ waterDispatch.urged }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.satisfaction)" label="满意">{{ waterDispatch.satisfaction }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.closeTime)" label="办结时间">{{ waterDispatch.closeTime }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.closer)" label="办结人">{{ waterDispatch.closer }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.responsibility)" label="责任方">{{ waterDispatch.responsibility }}</el-descriptions-item>
+            <el-descriptions-item v-if="waterDispatch.workHours != null" label="工时">{{ waterDispatch.workHours }}小时</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.userOpinion)" label="反馈意见" :span="2">
+              <span class="desc-multiline">{{ waterDispatch.userOpinion }}</span>
             </el-descriptions-item>
-            <el-descriptions-item label="签收部门">{{ waterDispatch.signDept || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="签收人">{{ waterDispatch.signPerson || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="签收时间">{{ waterDispatch.signTime || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="派工时间">{{ waterDispatch.assignTime || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="责任人">{{ waterDispatch.responsiblePerson || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="联系电话">{{ waterDispatch.responsiblePhone || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="实际进场">{{ waterDispatch.actualArrivalTime || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="办结时间">{{ waterDispatch.closeTime || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="事件原因" :span="2">
-              <span class="desc-multiline">{{ waterDispatch.eventCause || '-' }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="处置措施" :span="2">
-              <span class="desc-multiline">{{ waterDispatch.handleMeasure || '-' }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="处理结果" :span="2">
-              <span class="desc-multiline">{{ waterDispatch.handleResult || '-' }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="用户意见" :span="2">
-              <span class="desc-multiline">{{ waterDispatch.userOpinion || '-' }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="备注" :span="2">
-              <span class="desc-multiline">{{ waterDispatch.remark || '-' }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="办理附件" :span="2">
-              <div v-if="dispatchAttachmentItems.length" class="dispatch-attach">
-                <div v-if="dispatchImageItems.length" class="dispatch-attach__images">
-                  <el-image
-                    v-for="(item, idx) in dispatchImageItems"
-                    :key="`img-${idx}-${item.url}`"
-                    :src="item.url"
-                    :preview-src-list="dispatchImageUrls"
-                    :initial-index="idx"
-                    fit="cover"
-                    preview-teleported
-                    class="dispatch-attach__thumb"
-                  />
-                </div>
-                <div v-if="dispatchFileItems.length" class="dispatch-attach__files">
-                  <a
-                    v-for="(item, idx) in dispatchFileItems"
-                    :key="`file-${idx}-${item.url}`"
-                    class="dispatch-attach__link"
-                    :href="item.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >{{ item.name }}</a>
-                </div>
-              </div>
-              <span v-else class="text-muted">暂无附件</span>
+            <el-descriptions-item v-if="hasDisplayText(waterDispatch.remark)" label="备注" :span="2">
+              <span class="desc-multiline">{{ waterDispatch.remark }}</span>
             </el-descriptions-item>
           </el-descriptions>
         </div>
 
-        <div v-if="businessType === 'TICKET' && ticketDetail" class="ticket-process-panel ticket-section">
+        <div v-if="businessType === 'TICKET' && ticketDetail && showVisitInfoPanel" class="ticket-process-panel ticket-section">
           <div class="section-head">
             <h3 class="section-title">回访信息</h3>
           </div>
           <el-descriptions class="detail-summary" :column="2" border>
             <el-descriptions-item label="回访方式">{{ visitModeLabel(ticketDetail.visitMode) }}</el-descriptions-item>
             <el-descriptions-item label="回访状态">{{ visitStatusLabel(normalizedVisitStatus) }}</el-descriptions-item>
-            <el-descriptions-item label="满意度" :span="2">{{ ticketDetail.aiSatisfaction || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="客户意见" :span="2">
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail.aiSatisfaction)" label="满意度" :span="2">{{ ticketDetail.aiSatisfaction }}</el-descriptions-item>
+            <el-descriptions-item v-if="hasDisplayText(ticketDetail.aiCustomerOpinion)" label="客户意见" :span="2">
               <div class="opinion-block">
                 <span class="desc-multiline" :class="{ 'desc-multiline--clamp': !opinionExpanded }">
-                  {{ ticketDetail.aiCustomerOpinion || '-' }}
+                  {{ ticketDetail.aiCustomerOpinion }}
                 </span>
                 <el-button
                   v-if="hasLongOpinion"
@@ -919,7 +1034,7 @@ import { listCallRecords } from '@/api/callcenter/call-record';
 import RecentCallerTags from '@/components/IncomingCallScreenPop/RecentCallerTags.vue';
 import { hangupCauseLabel } from '@/api/callcenter/call-record/display';
 import { CallDirection, CallRecordVO } from '@/api/callcenter/call-record/types';
-import { useAgentDialBus } from '@/composables/useAgentDial';
+import { resolveTicketVisitPhone, useAgentDialBus } from '@/composables/useAgentDial';
 import {
   approveAgentAssistTicketDraft,
   getAgentAssist,
@@ -933,6 +1048,7 @@ import type { AiTicketDraftVO } from '@/api/callcenter/ai-ticket-draft';
 import { mergeConsecutiveAiSegments } from '@/utils/callcenter/transcript';
 import {
   callSourceLabel,
+  districtLabel,
   formatProcessEventContent,
   formatProcessEventTitle,
   parseProcessEventFields,
@@ -1053,6 +1169,8 @@ const dispatchAttachmentItems = computed(() => parseDispatchAttachments(waterDis
 const dispatchImageItems = computed(() => dispatchAttachmentItems.value.filter((item) => item.isImage));
 const dispatchFileItems = computed(() => dispatchAttachmentItems.value.filter((item) => !item.isImage));
 const dispatchImageUrls = computed(() => dispatchImageItems.value.map((item) => item.url));
+const dispatchFollowUps = computed(() => waterDispatch.value?.followUps?.filter((item) => item?.content || item?.attachments) || []);
+const followUpAttachments = (item: { attachments?: string }) => parseDispatchAttachments(item?.attachments);
 const processEvents = ref<TicketProcessEventVO[]>([]);
 const processEventsLoading = ref(false);
 const processBusy = ref(false);
@@ -1483,6 +1601,144 @@ const customFields = computed(() => {
   const wide = items.filter((item) => item.wide);
   return [...compact, ...wide];
 });
+
+/** 页模式「来电信息」已展示的字段，避免在「其他字段」重复 */
+const INTAKE_SHOWN_CODES = new Set([
+  'callSource',
+  'sourceChannel',
+  'callerNumber',
+  'accountNo',
+  'contactName',
+  'customerName',
+  'contactPhone',
+  'phone',
+  'address',
+  'contactAddress',
+  'communityName',
+  'community',
+  'estateName',
+  'district',
+  'region',
+  'bizCategory',
+  'ticketCategory',
+  'category',
+  'bizTopic',
+  'ticketSubject',
+  'subject',
+  'callReason',
+  'issueDescription'
+]);
+const INTAKE_SHOWN_LABELS = new Set([
+  '工单来源',
+  '来源',
+  '来电号码',
+  '户号',
+  '联系人',
+  '联系电话',
+  '地址',
+  '联系地址',
+  '小区名称',
+  '小区',
+  '所属区域',
+  '区域',
+  '工单类别',
+  '工单类型',
+  '业务类别',
+  '工单主题',
+  '业务主题',
+  '二级主题',
+  '问题描述'
+]);
+const hasDisplayText = (value?: unknown) => {
+  const text = value == null ? '' : String(value).trim();
+  return Boolean(text && text !== '-' && text !== '—');
+};
+/** 关键字段始终占位展示，空值用 -，避免整行消失 */
+const displayOrDash = (value?: unknown) => (hasDisplayText(value) ? String(value).trim() : '-');
+const intakeDisplay = (codes: string[], labels: string[] = []) => {
+  const hit = customFields.value.find(
+    (field) => codes.includes(field.code) || labels.includes(field.label)
+  );
+  const text = hit?.value == null ? '' : String(hit.value).trim();
+  return text && text !== '-' ? text : '-';
+};
+/** 优先模版「工单来源」填写值（如市政府），再回退系统来电渠道码 */
+const intakeCallSourceDisplay = () => {
+  const byLabel = customFields.value.find((field) => field.label === '工单来源' || field.label === '来源');
+  if (byLabel?.value && byLabel.value !== '-') return byLabel.value;
+  const byCode = intakeDisplay(['callSource', 'sourceChannel', 'ticketSource'], []);
+  if (byCode && byCode !== '-') return byCode;
+  return callSourceLabel(ticketDetail.value?.callSource);
+};
+const intakeAccountNo = computed(() =>
+  ticketDetail.value?.accountNo || intakeDisplay(['accountNo'], ['户号'])
+);
+const intakeContactName = computed(() => intakeDisplay(['contactName', 'customerName'], ['联系人']));
+const intakeContactPhone = computed(
+  () => intakeDisplay(['contactPhone', 'phone'], ['联系电话']) || ticketDetail.value?.callerNumber || '-'
+);
+const intakeAddress = computed(() => intakeDisplay(['address', 'contactAddress'], ['地址', '联系地址']));
+const intakeCommunity = computed(() =>
+  intakeDisplay(['communityName', 'community', 'estateName'], ['小区名称', '小区'])
+);
+const intakeDistrict = computed(() =>
+  districtLabel(ticketDetail.value?.district || intakeDisplay(['district', 'region'], ['所属区域', '区域']))
+);
+const intakeBizCategory = computed(
+  () =>
+    ticketDetail.value?.bizCategoryLabel ||
+    ticketDetail.value?.bizCategory ||
+    intakeDisplay(['bizCategory', 'ticketCategory', 'category'], ['工单类型', '工单类别', '业务类别'])
+);
+const intakeBizTopic = computed(
+  () =>
+    ticketDetail.value?.bizTopicLabel ||
+    ticketDetail.value?.bizTopic ||
+    intakeDisplay(['bizTopic', 'ticketSubject', 'subject'], ['业务主题', '工单主题', '二级主题'])
+);
+const intakeProblem = computed(
+  () => ticketDetail.value?.callReason || intakeDisplay(['callReason', 'issueDescription'], ['问题描述'])
+);
+const extraCustomFields = computed(() => {
+  if (!isPage.value) return customFields.value;
+  return customFields.value.filter(
+    (field) => !INTAKE_SHOWN_CODES.has(field.code) && !INTAKE_SHOWN_LABELS.has(field.label)
+  );
+});
+/** 页模式：空值 / 「-」不展示，减少无信息噪声 */
+const visibleExtraCustomFields = computed(() =>
+  extraCustomFields.value.filter((field) => field.fieldType === 'FILE' || hasDisplayText(field.value))
+);
+const showVisitInfoPanel = computed(() => {
+  const ticket = ticketDetail.value;
+  if (!ticket) return false;
+  const mode = String(ticket.visitMode || '').toUpperCase();
+  if (mode && mode !== 'NONE') return true;
+  const status = String(normalizedVisitStatus.value || '').toUpperCase();
+  if (status && status !== 'NONE') return true;
+  return hasDisplayText(ticket.aiSatisfaction) || hasDisplayText(ticket.aiCustomerOpinion);
+});
+const hasDispatchCloseBlock = computed(() => {
+  const d = waterDispatch.value;
+  if (!d) return false;
+  return Boolean(
+    d.arrivalOnTime ||
+      d.overtime ||
+      d.qualified ||
+      d.misjudged ||
+      d.resent ||
+      d.terminated ||
+      d.urged ||
+      d.satisfaction ||
+      d.closeTime ||
+      d.closer ||
+      d.responsibility ||
+      d.workHours != null ||
+      d.userOpinion ||
+      d.remark
+  );
+});
+
 const phoneTypeLabel = (type?: string) => ({ MOBILE: '手机', HOME: '家庭', WORK: '工作', OTHER: '其他' })[type || 'OTHER'] || '其他';
 
 const openPhoneDialog = (phone?: CustomerPhoneVO) => {
@@ -1756,17 +2012,24 @@ const continueAiVisit = async () => {
 const applyVisitMode = async (mode: 'MANUAL' | 'AI') => {
   if (!props.businessId || processBusy.value || !canVisitOrSatisfaction.value) return;
   const isManual = mode === 'MANUAL';
+  const visitPhone = isManual ? resolveTicketVisitPhone(ticketDetail.value) : '';
+  if (isManual && !visitPhone) {
+    ElMessage.warning('工单缺少可外呼的联系电话，请先核对来电号码/联系电话');
+    return;
+  }
   const switching = hasVisitPlan.value && currentVisitMode.value !== mode;
   const title = switching ? (isManual ? '改为人工回访' : '改为智能体回访') : isManual ? '确认人工回访' : '确认智能体回访';
   const message = switching
-    ? `当前为「${visitModeLabel(currentVisitMode.value)}」，确认改为「${visitModeLabel(mode)}」？`
+    ? isManual
+      ? `当前为「${visitModeLabel(currentVisitMode.value)}」，确认改为「人工回访」并用本机话机拨打 ${visitPhone}？`
+      : `当前为「${visitModeLabel(currentVisitMode.value)}」，确认改为「${visitModeLabel(mode)}」？`
     : isManual
-      ? '将本工单标记为「人工回访」。确定后请登记回访结果（满意度/客户意见）。是否继续？'
+      ? `将本工单标记为「人工回访」，并用当前坐席话机拨打 ${visitPhone}。通话结束后请登记回访结果。是否继续？`
       : '将本工单标记为「智能体回访」，并自动取号加入外呼队列。回访完成后再办结。是否继续？';
   try {
     await ElMessageBox.confirm(message, title, {
       type: 'warning',
-      confirmButtonText: '确定',
+      confirmButtonText: isManual ? '外呼并回访' : '确定',
       cancelButtonText: '取消'
     });
   } catch {
@@ -1778,8 +2041,12 @@ const applyVisitMode = async (mode: 'MANUAL' | 'AI') => {
     detail.value = data;
     await loadProcessEvents();
     if (isManual) {
-      ElMessage.success('已标记人工回访，请登记回访结果');
-      openProcessDialog('SATISFACTION', { edit: true });
+      agentDialBus.emit({
+        destination: visitPhone,
+        customerId: ticketDetail.value?.customerId,
+        source: 'TICKET_MANUAL_VISIT'
+      });
+      ElMessage.success(`已发起外呼 ${visitPhone}，通话结束后请点「登记结果」`);
     } else {
       await armTicketAiCallback(props.businessId);
       ElMessage.success('已标记智能体回访，并自动加入外呼队列');
@@ -2501,6 +2768,45 @@ defineExpose({
   color: var(--el-color-primary);
   font-size: 13px;
   word-break: break-all;
+}
+.dispatch-followups {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #e5e7eb;
+}
+.dispatch-followups__title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+.dispatch-followups__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dispatch-followups__item {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #eef2f7;
+}
+.dispatch-followups__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #606266;
+}
+.dispatch-followups__content {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #303133;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .text-muted {
   color: #909399;

@@ -5,6 +5,49 @@ export const ticketStatusLabel = (status?: string) =>
   status ||
   '-';
 
+/** 片区码 / 简称 → 中文（表单存 westDistrict 等时展示用） */
+const DISTRICT_LABELS: Record<string, string> = {
+  eastDistrict: '城东区',
+  east_district: '城东区',
+  east: '城东区',
+  westDistrict: '城西区',
+  west_district: '城西区',
+  west: '城西区',
+  northDistrict: '城北区',
+  north_district: '城北区',
+  north: '城北区',
+  southDistrict: '城南新区',
+  south_district: '城南新区',
+  southNewDistrict: '城南新区',
+  south_new_district: '城南新区',
+  south: '城南新区',
+  haihuNewDistrict: '海湖新区',
+  haihu_new_district: '海湖新区',
+  economicDevelopmentZone: '经开区',
+  economic_development_zone: '经开区',
+  biotechPark: '生物园区',
+  biotech_park: '生物园区',
+  equipmentPark: '装备园区',
+  equipment_park: '装备园区',
+  duoba: '多巴',
+  other: '其他',
+  东区: '城东区',
+  西区: '城西区',
+  北区: '城北区',
+  南区: '城南新区'
+};
+
+export const districtLabel = (district?: string) => {
+  const raw = String(district || '').trim();
+  if (!raw || raw === '-') return '-';
+  if (DISTRICT_LABELS[raw]) return DISTRICT_LABELS[raw];
+  const camel = raw.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+  if (DISTRICT_LABELS[camel]) return DISTRICT_LABELS[camel];
+  const lower = raw.toLowerCase();
+  const hit = Object.entries(DISTRICT_LABELS).find(([k]) => k.toLowerCase() === lower);
+  return hit?.[1] || raw;
+};
+
 /** 工单节点/流程状态展示（英文码转中文；已是中文则原样返回） */
 export const ticketNodeLabel = (node?: string) => {
   const raw = String(node || '').trim();
@@ -41,11 +84,21 @@ export const ticketKindLabel = (kind?: string) => {
 export const callSourceLabel = (source?: string) => {
   const raw = String(source || '').trim();
   if (!raw) return '-';
-  // 系统码 → 中文；模板自定义文案（用户/市政府等）原样展示
+  // camelCase / snake / 纯大写统一后再查表；模板自定义中文文案原样展示
+  const key = raw
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toUpperCase();
   return (
-    ({ USER: '用户来电', GOV_12345: '12345转办', MEDIA: '媒体来电', DEPT: '部门反馈', OTHER: '其他' })[
-      raw.toUpperCase()
-    ] || raw
+    ({
+      USER: '用户来电',
+      GOV_12345: '12345转办',
+      GOV: '政府工单',
+      MEDIA: '媒体来电',
+      DEPT: '部门反馈',
+      INTERNAL_STAFF: '内部人员',
+      OTHER: '其他'
+    })[key] || raw
   );
 };
 
