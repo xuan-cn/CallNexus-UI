@@ -13,7 +13,12 @@ export interface HomeBusinessOverview {
   customerUnassigned: number;
   ticketTotal: number;
   ticketSimple: number;
+  /** 正式工单合计（二级 + 内部） */
   ticketFormal: number;
+  /** 正式·二级推送 */
+  ticketFormalSecondary?: number;
+  /** 正式·内部本地 */
+  ticketFormalInternal?: number;
   ticketGov: number;
   ticketOpen: number;
   ticketProcessing: number;

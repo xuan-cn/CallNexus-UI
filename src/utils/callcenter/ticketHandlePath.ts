@@ -28,6 +28,15 @@ export function isSecondaryHandlePath(handlePath?: string | null): boolean {
   return !path || path === TICKET_HANDLE_SECONDARY;
 }
 
+/** 列表/统计展示：二级推送 | 内部办理 */
+export function handlePathLabel(handlePath?: string | null): string {
+  return isInternalHandlePath(handlePath) ? '内部办理' : '二级推送';
+}
+
+export function handlePathTagType(handlePath?: string | null): 'success' | 'warning' | 'info' {
+  return isInternalHandlePath(handlePath) ? 'success' : 'warning';
+}
+
 /** Map legacy internal node names for display */
 export function normalizeInternalNode(nodeName?: string | null): string {
   const n = String(nodeName || '').trim();

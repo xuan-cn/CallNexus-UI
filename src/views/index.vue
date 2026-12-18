@@ -346,12 +346,23 @@ const metrics = computed(() => [
     label: '正式工单',
     value: overview.value?.ticketFormal || 0,
     suffix: '',
-    change: '当前存量',
+    change: `二级 ${overview.value?.ticketFormalSecondary ?? 0} · 内部 ${overview.value?.ticketFormalInternal ?? 0}`,
     positive: true,
     alert: false,
     tone: 'blue',
     icon: Tickets,
     onClick: () => openTicketByKind('formal')
+  },
+  {
+    label: '正式·内部',
+    value: overview.value?.ticketFormalInternal || 0,
+    suffix: '',
+    change: '本地办理',
+    positive: true,
+    alert: false,
+    tone: 'green',
+    icon: Tickets,
+    onClick: () => openTicket({ ticketKind: 'formal', handlePath: 'INTERNAL' })
   },
   {
     label: '政府工单',
@@ -797,6 +808,7 @@ const resolveTicketPathByKind = (ticketKind?: string, callSource?: string) => {
     simple: ['简易工单'],
     ALL: ['全部工单', '正式工单'],
     gov: ['政府工单'],
+    internal: ['内部工单'],
     aiDrafts: ['智能体草稿']
   };
   const titles = titleMap[kind] || titleMap.ALL;
@@ -809,12 +821,20 @@ const resolveTicketPathByKind = (ticketKind?: string, callSource?: string) => {
 };
 
 const openTicket = (query: Record<string, string> = {}) => {
-  const kind = query.ticketKind || 'ALL';
+  const handlePath = String(query.handlePath || '').trim().toUpperCase();
+  const kind =
+    handlePath === 'INTERNAL' ? 'internal' : query.ticketKind || 'ALL';
   const path = resolveTicketPathByKind(kind, query.callSource);
   if (!path || !isNavigablePath(path)) return;
   const nextQuery = { ticketKind: 'ALL', ...query };
   if (String(nextQuery.callSource || '').toUpperCase() === 'GOV_12345') {
     nextQuery.callSource = 'GOV';
+  }
+  if (handlePath === 'INTERNAL') {
+    nextQuery.ticketKind = 'formal';
+    nextQuery.handlePath = 'INTERNAL';
+  } else if (String(nextQuery.ticketKind || '') === 'formal' && !nextQuery.handlePath) {
+    nextQuery.handlePath = 'SECONDARY';
   }
   void router.push({ path, query: nextQuery });
 };

@@ -151,6 +151,22 @@
             <el-tag size="small" :type="ticketKindTagType(row.ticketKind)" effect="light">{{ ticketKindLabel(row.ticketKind) }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column
+          v-if="activeTab === 'ALL' || activeTab === 'gov'"
+          label="办理路径"
+          width="100"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-tag
+              v-if="isFormalTicket(row)"
+              size="small"
+              effect="plain"
+              :type="handlePathTagType(row.handlePath)"
+            >{{ handlePathLabel(row.handlePath) }}</el-tag>
+            <span v-else class="text-muted">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="紧急程度" width="110" align="center">
           <template #default="{ row }">
             <el-dropdown v-if="canChangeUrgency" trigger="click" @command="(levelId) => changeUrgency(row, levelId)">
@@ -266,6 +282,8 @@ import {
   INTERNAL_DISPATCH_STEPS,
   TICKET_HANDLE_INTERNAL,
   TICKET_HANDLE_SECONDARY,
+  handlePathLabel,
+  handlePathTagType,
   normalizeInternalNode
 } from '@/utils/callcenter/ticketHandlePath';
 import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
@@ -331,11 +349,11 @@ const isInternalView = computed(() => activeTab.value === 'internal');
 const showTicketList = computed(() => activeTab.value !== 'aiDrafts');
 const canViewAiDrafts = checkPermi(['callcenter:ai-ticket-draft:list']);
 const kindLabels: Record<TicketViewMode, string> = {
-  formal: '正式工单',
+  formal: '正式工单（二级）',
   simple: '简易工单',
   ALL: '全部工单',
   gov: '政府工单',
-  internal: '内部工单',
+  internal: '正式工单（内部）',
   aiDrafts: '智能体草稿'
 };
 const currentKindLabel = computed(() => kindLabels[activeTab.value] || '工单列表');
