@@ -73,6 +73,25 @@ export function ingestRealtimeNotice(raw: string, source = 'Realtime'): boolean 
       noticePath = `/callcenter/ticket/process/${encodeURIComponent(String(event.ticketId))}`;
       title = '工单时限提醒（点击查看）';
       duration = 8000;
+    } else if (
+      (event.type === 'TICKET_INTERNAL_ASSIGN_DEPT' || event.type === 'TICKET_INTERNAL_ASSIGN_HANDLER') &&
+      event.ticketId
+    ) {
+      eventId = typeof event.eventId === 'string' ? event.eventId : `ticket-internal:${event.type}:${event.ticketId}`;
+      const ticketNo = String(event.ticketNo || event.ticketId);
+      const deptName = typeof event.assignDeptName === 'string' ? event.assignDeptName.trim() : '';
+      const built =
+        event.type === 'TICKET_INTERNAL_ASSIGN_HANDLER'
+          ? `内部工单 ${ticketNo} 已派工给您，请及时办理`
+          : `内部工单 ${ticketNo}${deptName ? ` 已交办「${deptName}」` : ''}，请签收办理`;
+      const serverMsg = typeof event.message === 'string' ? event.message.trim() : '';
+      noticeMessage = serverMsg && !looksMojibake(serverMsg) ? serverMsg : built;
+      noticePath = `/callcenter/ticket/process/${encodeURIComponent(String(event.ticketId))}`;
+      title =
+        event.type === 'TICKET_INTERNAL_ASSIGN_HANDLER'
+          ? '内部工单派工（点击办理）'
+          : '内部工单交办（点击签收）';
+      duration = 8000;
     } else if (event.type === 'AI_TICKET_DRAFT_READY' && event.draftId) {
       eventId = typeof event.eventId === 'string' ? event.eventId : `ai-draft-ready:${event.draftId}`;
       const draftTitle = typeof event.title === 'string' && event.title.trim() ? event.title.trim() : String(event.draftId);
