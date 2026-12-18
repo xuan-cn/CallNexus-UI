@@ -354,17 +354,6 @@ const metrics = computed(() => [
     onClick: () => openTicketByKind('formal')
   },
   {
-    label: '正式·内部',
-    value: overview.value?.ticketFormalInternal || 0,
-    suffix: '',
-    change: '本地办理',
-    positive: true,
-    alert: false,
-    tone: 'green',
-    icon: Tickets,
-    onClick: () => openTicket({ ticketKind: 'formal', handlePath: 'INTERNAL' })
-  },
-  {
     label: '政府工单',
     value: overview.value?.ticketGov || 0,
     suffix: '',
