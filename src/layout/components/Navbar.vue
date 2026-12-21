@@ -37,7 +37,7 @@
         <el-dropdown class="right-menu-item hover-effect" trigger="click" @command="handleCommand">
           <div class="avatar-wrapper">
             <img :src="userStore.avatar" class="user-avatar" />
-            <el-icon><caret-bottom /></el-icon>
+            <span class="user-name" :title="displayName">{{ displayName }}</span>
           </div>
           <template #dropdown>
             <el-dropdown-menu>
@@ -86,6 +86,7 @@ const agentToolbarRef = ref<InstanceType<typeof AgentToolbar>>();
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
 const userId = ref(userStore.userId);
+const displayName = computed(() => userStore.nickname || '用户');
 const canUseAiAssistant = computed(() => userStore.permissions.includes('*:*:*') || userStore.permissions.includes('callcenter:ai-conversation:chat'));
 const navType = computed(() => settingsStore.navType);
 const showLogo = computed(() => settingsStore.sidebarLogo);
@@ -209,7 +210,7 @@ watch(
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  padding-right: 8px;
+  //padding-right: 8px;
   gap: 8px;
 
   .navbar-agent-phone {
@@ -272,7 +273,7 @@ watch(
     display: flex;
     align-items: center;
     gap: 2px;
-    margin-left: 0;
+    margin-left: auto;
     flex: none;
     padding-right: 8px;
 
@@ -305,8 +306,8 @@ watch(
     }
 
     .avatar-container {
-      margin: 0 4px 0 8px;
-      padding-left: 10px;
+      //margin: 0 4px 0 8px;
+      //padding-left: 10px;
       border-left: 1px solid #f0f0f0;
 
       .right-menu-item {
@@ -331,13 +332,17 @@ watch(
           margin-top: 0;
           display: block;
           object-fit: cover;
+          flex: none;
         }
 
-        i {
-          cursor: pointer;
-          position: static;
-          font-size: 12px;
-          color: #909399;
+        .user-name {
+          max-width: 120px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          font-size: 14px;
+          line-height: 1;
+          color: #303133;
         }
       }
     }
@@ -354,6 +359,10 @@ html.dark .navbar {
 
   .user-avatar {
     border-color: var(--el-border-color);
+  }
+
+  .user-name {
+    color: var(--el-text-color-primary);
   }
 }
 </style>
