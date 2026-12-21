@@ -243,7 +243,7 @@ export const getTicket = (id: string | number) => request<TicketVO>({ url: `/api
 
 /** 进处理页自动认领：无人则占用；已被他人认领则返回占用信息 */
 export const claimTicket = (id: string | number) =>
-  request<TicketVO>({ url: `/api/v1/tickets/${id}/claim`, method: 'post' });
+  request<TicketVO>({ url: `/api/v1/tickets/${id}/claim`, method: 'post', skipErrorNotify: true } as any);
 
 /** 工单详情 PDF 导出（预留能力） */
 export const exportTicketPdf = (id: string | number) =>

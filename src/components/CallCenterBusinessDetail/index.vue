@@ -81,17 +81,17 @@
 
         <div v-if="canProcessTicket || (isFormalTicket && hasVisitPlan)" class="ticket-action-bar">
           <template v-if="canProcessTicket">
-            <span class="ticket-action-bar__label">办理操作</span>
+          <span class="ticket-action-bar__label">办理操作</span>
             <el-button size="small" :disabled="processBusy" @click="openProcessDialog('FOLLOW')">跟进</el-button>
             <template v-if="showSecondaryOps">
               <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsDisabledHint" placement="top">
                 <span class="ticket-action-bar__wrap">
-                  <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('URGE')">催办</el-button>
+          <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('URGE')">催办</el-button>
                 </span>
               </el-tooltip>
               <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsDisabledHint" placement="top">
                 <span class="ticket-action-bar__wrap">
-                  <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('RESEND')">重发</el-button>
+          <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('RESEND')">重发</el-button>
                 </span>
               </el-tooltip>
               <el-tooltip :disabled="canTerminateFormal" :content="secondaryOpsDisabledHint" placement="top">
@@ -238,12 +238,12 @@
         </div>
         <!-- 客户：元数据 + 自定义字段同一张表 -->
         <el-descriptions v-if="businessType === 'CUSTOMER' && detail" class="detail-summary detail-unified" :column="2" border>
-          <el-descriptions-item label="主号码">{{ customerDetail?.primaryPhone }}</el-descriptions-item>
-          <el-descriptions-item label="客户姓名">{{ customerDetail?.customerName || '未提供' }}</el-descriptions-item>
+            <el-descriptions-item label="主号码">{{ customerDetail?.primaryPhone }}</el-descriptions-item>
+            <el-descriptions-item label="客户姓名">{{ customerDetail?.customerName || '未提供' }}</el-descriptions-item>
           <el-descriptions-item label="来源通话">
             <el-button v-if="detail.sourceCallId" link type="primary" @click="activeTab = 'calls'">查看通话记录</el-button>
             <span v-else>-</span>
-          </el-descriptions-item>
+            </el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ detail.createTime }}</el-descriptions-item>
           <el-descriptions-item
             v-for="field in customFields"
@@ -262,7 +262,7 @@
             <div class="section-head">
               <h3 class="section-title">基本信息</h3>
               <el-button v-if="detail.sourceCallId" link type="primary" @click="scrollToCalls">已关联通话</el-button>
-            </div>
+          </div>
             <el-descriptions class="detail-summary" :column="2" border>
               <el-descriptions-item label="工单编号">
                 <span class="mono-value">{{ ticketDetail.ticketNo }}</span>
@@ -296,7 +296,7 @@
               <el-descriptions-item label="来电号码">{{ displayOrDash(ticketDetail.callerNumber) }}</el-descriptions-item>
               <el-descriptions-item label="来电时间">
                 <span class="mono-value">{{ displayOrDash(detail.createTime) }}</span>
-              </el-descriptions-item>
+            </el-descriptions-item>
               <el-descriptions-item v-if="hasDisplayText(intakeAccountNo)" label="户号">{{ intakeAccountNo }}</el-descriptions-item>
               <el-descriptions-item label="联系人">{{ displayOrDash(intakeContactName) }}</el-descriptions-item>
               <el-descriptions-item label="联系电话">{{ displayOrDash(intakeContactPhone) }}</el-descriptions-item>
@@ -310,7 +310,7 @@
               <el-descriptions-item label="业务主题" :span="2">{{ displayOrDash(intakeBizTopic) }}</el-descriptions-item>
               <el-descriptions-item label="问题描述" :span="2">
                 <span class="desc-multiline desc-multiline--block">{{ displayOrDash(intakeProblem) }}</span>
-              </el-descriptions-item>
+            </el-descriptions-item>
             </el-descriptions>
           </div>
 
@@ -321,25 +321,25 @@
             <el-descriptions class="detail-summary" :column="2" border>
               <el-descriptions-item v-if="hasDisplayText(detail.createTime)" label="发单时间">
                 <span class="mono-value">{{ detail.createTime }}</span>
-              </el-descriptions-item>
+            </el-descriptions-item>
               <el-descriptions-item
                 v-if="hasDisplayText(ticketDetail.assignDeptName || ticketDetail.suggestedDeptName)"
                 label="发送部门"
               >{{ ticketDetail.assignDeptName || ticketDetail.suggestedDeptName }}</el-descriptions-item>
               <el-descriptions-item label="紧急程度">
                 <el-tag effect="plain" size="small" :style="urgencyTagStyle(ticketDetail)">{{ ticketDetail.urgencyName || '普通' }}</el-tag>
-              </el-descriptions-item>
+            </el-descriptions-item>
               <el-descriptions-item label="当前状态">
                 <template v-if="isFormalTicket">{{ currentDispatchStatus }}</template>
                 <template v-else>{{ ticketStatusLabel(ticketDetail.ticketStatus) }}</template>
-              </el-descriptions-item>
+            </el-descriptions-item>
               <el-descriptions-item
                 v-if="hasDisplayText(ticketDetail.externalTicketNo || waterDispatch?.externalTicketNo)"
                 label="外业工单号"
                 :span="2"
               >
                 <span class="mono-value">{{ ticketDetail.externalTicketNo || waterDispatch?.externalTicketNo }}</span>
-              </el-descriptions-item>
+            </el-descriptions-item>
             </el-descriptions>
           </div>
 
@@ -614,31 +614,31 @@
               <el-descriptions-item v-if="hasDisplayText(waterDispatch.reporter)" label="上报人">{{ waterDispatch.reporter }}</el-descriptions-item>
               <el-descriptions-item v-if="dispatchAttachmentItems.length" label="办理附件" :span="2">
                 <div class="dispatch-attach">
-                  <div v-if="dispatchImageItems.length" class="dispatch-attach__images">
-                    <el-image
-                      v-for="(item, idx) in dispatchImageItems"
-                      :key="`img-${idx}-${item.url}`"
-                      :src="item.url"
-                      :preview-src-list="dispatchImageUrls"
-                      :initial-index="idx"
-                      fit="cover"
-                      preview-teleported
-                      class="dispatch-attach__thumb"
-                    />
-                  </div>
-                  <div v-if="dispatchFileItems.length" class="dispatch-attach__files">
-                    <a
-                      v-for="(item, idx) in dispatchFileItems"
-                      :key="`file-${idx}-${item.url}`"
-                      class="dispatch-attach__link"
-                      :href="item.url"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >{{ item.name }}</a>
-                  </div>
+                <div v-if="dispatchImageItems.length" class="dispatch-attach__images">
+                  <el-image
+                    v-for="(item, idx) in dispatchImageItems"
+                    :key="`img-${idx}-${item.url}`"
+                    :src="item.url"
+                    :preview-src-list="dispatchImageUrls"
+                    :initial-index="idx"
+                    fit="cover"
+                    preview-teleported
+                    class="dispatch-attach__thumb"
+                  />
                 </div>
-              </el-descriptions-item>
-            </el-descriptions>
+                <div v-if="dispatchFileItems.length" class="dispatch-attach__files">
+                  <a
+                    v-for="(item, idx) in dispatchFileItems"
+                    :key="`file-${idx}-${item.url}`"
+                    class="dispatch-attach__link"
+                    :href="item.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >{{ item.name }}</a>
+                </div>
+              </div>
+            </el-descriptions-item>
+          </el-descriptions>
             <div v-if="dispatchFollowUps.length" class="dispatch-followups">
               <h4 class="dispatch-followups__title">二级跟进</h4>
               <ul class="dispatch-followups__list">
@@ -833,7 +833,7 @@
               </div>
             </el-tab-pane>
           </el-tabs>
-        </div>
+      </div>
 
       </div>
 
@@ -1058,21 +1058,21 @@
               </el-table>
             </el-tab-pane>
             <el-tab-pane label="跟进记录" name="followUp">
-              <el-input v-model="followUpContent" type="textarea" :rows="3" maxlength="2000" show-word-limit placeholder="填写本次跟进内容" />
-              <div class="follow-up-actions">
-                <el-button type="primary" :loading="followUpSubmitting" :disabled="!followUpContent.trim()" @click="submitFollowUp">
-                  添加跟进
-                </el-button>
-              </div>
-              <el-timeline v-if="followUps.length">
-                <el-timeline-item v-for="item in followUps" :key="String(item.id)" :timestamp="item.followUpTime" placement="top">
-                  <el-card shadow="never">
+                <el-input v-model="followUpContent" type="textarea" :rows="3" maxlength="2000" show-word-limit placeholder="填写本次跟进内容" />
+                <div class="follow-up-actions">
+                  <el-button type="primary" :loading="followUpSubmitting" :disabled="!followUpContent.trim()" @click="submitFollowUp">
+                    添加跟进
+                  </el-button>
+                </div>
+                <el-timeline v-if="followUps.length">
+                  <el-timeline-item v-for="item in followUps" :key="String(item.id)" :timestamp="item.followUpTime" placement="top">
+                    <el-card shadow="never">
                     <div class="follow-up-content">{{ formatFollowUpContent(item.content) }}</div>
                     <div class="follow-up-user">跟进人：{{ formatFollowUpOperator(item.followUpByName || item.followUpBy) }}</div>
-                  </el-card>
-                </el-timeline-item>
-              </el-timeline>
-              <el-empty v-else description="暂无跟进记录" :image-size="70" />
+                    </el-card>
+                  </el-timeline-item>
+                </el-timeline>
+                <el-empty v-else description="暂无跟进记录" :image-size="70" />
             </el-tab-pane>
             <el-tab-pane label="通话记录" name="calls">
               <div v-if="callRecords.length" class="call-record-list">
@@ -2456,7 +2456,7 @@ const loadCallRecords = async () => {
     const ticketKey = String(props.businessId);
     const byTicketRaw =
       (await listCallRecords({ pageNum: 1, pageSize: 100, ticketId: ticketKey })).rows || [];
-    if (request !== callRecordRequest) return;
+  if (request !== callRecordRequest) return;
     // 后端若未带上 ticketId 条件会返回坐席可见全量；前端再按真实关联收紧
     const byTicket = byTicketRaw.filter((record) => String(record.ticketId ?? '') === ticketKey);
     const sourceCallId = String(ticketDetail.value?.sourceCallId || detail.value?.sourceCallId || '').trim();
@@ -2786,7 +2786,7 @@ const submitProcessAction = async () => {
     } else if (action === 'URGE' || action === 'RESEND' || action === 'TERMINATE' || action === 'REDISPATCH') {
       payload.content = processForm.content || (action === 'REDISPATCH' ? '终止后重新派发' : undefined);
       if (action !== 'REDISPATCH') {
-        payload.callerNumber = processForm.callerNumber || undefined;
+      payload.callerNumber = processForm.callerNumber || undefined;
       }
       if (action === 'RESEND') {
         payload.suggestedDeptName = processForm.suggestedDeptName || undefined;
@@ -4504,7 +4504,7 @@ defineExpose({
 
   &[data-dir='other'] {
     background: #f4f4f5;
-    color: #909399;
+  color: #909399;
   }
 }
 
@@ -4560,7 +4560,7 @@ defineExpose({
 
   dd {
     margin: 0;
-    color: #606266;
+  color: #606266;
     font-size: 12px;
     font-weight: 600;
     line-height: 1.5;

@@ -149,6 +149,10 @@
         </div>
       </div>
 
+      <div v-if="showClaimReadonlyBanner" class="claim-readonly-banner" role="status">
+        {{ claimReadonlyTip }}
+      </div>
+
       <div class="process-banner__footer">
         <div class="process-banner__flow">
           <span class="flow-label">环节</span>
@@ -1091,6 +1095,7 @@ const claimReadonlyTip = computed(() =>
     ? `工单已被「${ticket.value.claimUserName}」认领，您当前为只读`
     : '工单已被其他坐席认领，您当前为只读'
 );
+const showClaimReadonlyBanner = computed(() => !!ticket.value?.claimUserId && !canWriteClaim.value);
 /** 正式单上报后才可回访/满意度；简易不限制。正式办结后仅允许补登/查看，不可新建分流 */
 const canVisitOrSatisfaction = computed(() => {
   if (!canWriteClaim.value) return false;
@@ -2309,6 +2314,15 @@ watch(ticketId, () => {
     --el-button-hover-bg-color: #e6a23c;
     --el-button-hover-border-color: #e6a23c;
   }
+}
+
+.claim-readonly-banner {
+  padding: 8px 16px 8px 19px;
+  border-top: 1px solid #ffe7ba;
+  background: #fff7e6;
+  color: #ad6800;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .process-banner__footer {

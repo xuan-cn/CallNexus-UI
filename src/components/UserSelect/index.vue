@@ -52,7 +52,7 @@
         <section class="user-select-main">
           <div class="user-select-search">
             <el-form ref="queryFormRef" :model="queryParams" :inline="true" size="small" @submit.prevent>
-              <el-form-item label="用户名称" prop="userName">
+              <el-form-item label="用户账号" prop="userName">
                 <el-input
                   v-model="queryParams.userName"
                   placeholder="账号/名称"

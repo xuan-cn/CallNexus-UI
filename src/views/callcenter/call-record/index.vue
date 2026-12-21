@@ -713,8 +713,8 @@ import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.
 
 const queryExpanded = ref(false);
 
-/** 通话详情里拉转写 / SSE 需要 AI 语音查询权限，与 call-record:query 分离 */
-const canViewTranscript = () => checkPermi(['callcenter:ai-speech:list']);
+/** 通话详情转写跟随通话记录查询权限，转写操作仍走语音转写权限 */
+const canViewTranscript = () => checkPermi(['callcenter:ai-speech:list', 'callcenter:call-record:list', 'callcenter:call-record:query']);
 const canRunTranscribe = () => checkPermi(['callcenter:ai-speech:transcribe']);
 
 const props = withDefaults(defineProps<{ missedOnly?: boolean }>(), {

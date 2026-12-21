@@ -221,7 +221,7 @@ const data = reactive<PageData<TenantForm, TenantQuery>>({
     companyName: [{ required: true, message: '企业名称不能为空', trigger: 'blur' }],
     username: [
       { required: true, message: '用户名不能为空', trigger: 'blur' },
-      { min: 2, max: 20, message: '用户名称长度必须介于 2 和 20 之间', trigger: 'blur' }
+      { min: 2, max: 20, message: '用户账号长度必须介于 2 和 20 之间', trigger: 'blur' }
     ],
     password: [
       { required: true, message: '密码不能为空', trigger: 'blur' },

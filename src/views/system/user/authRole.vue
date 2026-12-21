@@ -10,7 +10,7 @@
             </el-form-item>
           </el-col>
           <el-col :span="2.5">
-            <el-form-item label="登录账号" prop="userName">
+            <el-form-item label="用户账号" prop="userName">
               <el-input v-model="form.userName" disabled />
             </el-form-item>
           </el-col>

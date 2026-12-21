@@ -5,8 +5,8 @@
       <div class="page-head-mesh" aria-hidden="true" />
       <div class="page-head-copy">
         <div class="eyebrow"><span class="live-dot"></span>{{ periodKicker }}</div>
-        <h1>智能客服业务看板</h1>
-        <p>电话与智能体跟所选时段；工单看当前存量。</p>
+        <h1>{{ dashboardTitle }}</h1>
+        <p>{{ dashboardSubtitle }}</p>
       </div>
       <div class="page-head-aside">
         <div class="page-head-meta">
@@ -15,7 +15,7 @@
             刷新
           </el-button>
         </div>
-        <div class="period-filter">
+        <div v-if="showPeriodFilter" class="period-filter">
           <span class="period-hint">发生量时段</span>
           <el-radio-group v-model="periodMode" size="small" @change="handlePeriodModeChange">
             <el-radio-button value="day">本日</el-radio-button>
@@ -38,7 +38,7 @@
       </div>
     </section>
 
-    <section class="metric-grid">
+    <section v-if="metrics.length" class="metric-grid" :style="{ '--metric-cols': String(Math.min(metrics.length, 5)) }">
       <article
         v-for="item in metrics"
         :key="item.label"
@@ -60,8 +60,8 @@
       </article>
     </section>
 
-    <section class="main-grid">
-      <article class="panel overview-panel">
+    <section v-if="showTicketPanel || showAiPanel" class="main-grid" :class="{ 'is-single': !(showTicketPanel && showAiPanel) }">
+      <article v-if="showTicketPanel" class="panel overview-panel">
         <div class="panel-header">
           <div class="panel-title">
             <h2>工单 · 按节点</h2>
@@ -69,7 +69,7 @@
           </div>
           <div class="panel-header-aside">
             <span class="panel-meta">在办 {{ ticketActiveTotal }} · 办结 {{ ticketResolvedTotal }}</span>
-            <el-button text type="primary" @click="openTicket({ ticketKind: 'formal' })">正式工单</el-button>
+            <el-button v-if="ticketPanelActionLabel" text type="primary" @click="openTicketPanel">{{ ticketPanelActionLabel }}</el-button>
           </div>
         </div>
         <div class="overview-body overview-body--nodes">
@@ -97,13 +97,13 @@
         </div>
       </article>
 
-      <article class="panel overview-panel">
+      <article v-if="showAiPanel" class="panel overview-panel">
         <div class="panel-header">
           <div class="panel-title">
             <h2>智能体状态</h2>
             <span class="panel-scope">{{ periodPrefix }}发生量</span>
           </div>
-          <el-button text type="primary" @click="openAiTickets">智能体工单</el-button>
+          <el-button text type="primary" @click="openAiTickets">{{ hasAiDrafts ? '智能体草稿' : '智能体工单' }}</el-button>
         </div>
         <div class="overview-body">
           <div ref="aiChartRef" class="overview-chart" />
@@ -126,7 +126,7 @@
       </article>
     </section>
 
-    <section class="panel traffic-panel">
+    <section v-if="hasCallRecord" class="panel traffic-panel">
       <div class="panel-header">
         <div class="panel-title">
           <h2>{{ periodPrefix }}呼入</h2>
@@ -158,8 +158,8 @@
       </div>
     </section>
 
-    <section class="bottom-grid">
-      <article class="panel panel-fill">
+    <section v-if="showTodoPanel || visibleQuickActions.length" class="bottom-grid" :class="{ 'is-single': !(showTodoPanel && visibleQuickActions.length) }">
+      <article v-if="showTodoPanel" class="panel panel-fill">
         <div class="panel-header">
           <div class="panel-title">
             <h2>待办提醒</h2>
@@ -185,16 +185,26 @@
         </div>
       </article>
 
-      <article class="panel panel-fill quick-entry">
+      <article
+        v-if="visibleQuickActions.length"
+        class="panel panel-fill quick-entry"
+        :class="{ 'is-one': visibleQuickActions.length === 1 }"
+      >
         <div class="panel-header">
           <div class="panel-title">
             <h2>快捷入口</h2>
           </div>
           <span class="quick-entry__badge">常用功能</span>
         </div>
-        <div class="quick-entry__grid">
+        <div
+          class="quick-entry__grid"
+          :class="{
+            'is-one': visibleQuickActions.length === 1,
+            'is-odd': visibleQuickActions.length > 1 && visibleQuickActions.length % 2 === 1
+          }"
+        >
           <button
-            v-for="action in quickActions"
+            v-for="action in visibleQuickActions"
             :key="action.label"
             type="button"
             class="quick-tile"
@@ -207,6 +217,10 @@
               <span class="quick-tile__desc">{{ action.desc }}</span>
             </span>
             <el-icon class="quick-tile__arrow"><ArrowRight /></el-icon>
+            <span v-if="visibleQuickActions.length === 1" class="quick-tile__enter">
+              进入
+              <el-icon><ArrowRight /></el-icon>
+            </span>
           </button>
         </div>
       </article>
@@ -232,11 +246,13 @@ import { getHomeBusinessOverview, type HomeBusinessOverview } from '@/api/callce
 import { ElMessage } from 'element-plus';
 import * as echarts from 'echarts';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
-import type { RouteRecordNormalized } from 'vue-router';
+import type { RouteRecordRaw } from 'vue-router';
+import { usePermissionStore } from '@/store/modules/permission';
 
 type PeriodMode = 'day' | 'week' | 'month';
 
 const router = useRouter();
+const permissionStore = usePermissionStore();
 
 const loading = ref(false);
 const overview = ref<HomeBusinessOverview>();
@@ -282,6 +298,7 @@ const periodPrefix = computed(() => {
 });
 
 const periodKicker = computed(() => {
+  if (!showPeriodFilter.value) return hasTicketMenu.value ? '工单存量' : '业务入口';
   if (periodMode.value === 'month') return '本月发生量';
   if (periodMode.value === 'week') return '本周发生量';
   if (isSingleToday.value) return '今日发生量';
@@ -319,52 +336,75 @@ const periodQuery = () => {
   return { beginDate, endDate };
 };
 
-const metrics = computed(() => [
-  {
-    label: '工单总量',
-    value: overview.value?.ticketTotal || 0,
-    suffix: '',
-    change: '当前存量',
-    positive: true,
-    alert: false,
-    tone: 'blue',
-    icon: Tickets,
-    onClick: () => openTicket()
-  },
-  {
-    label: '简易工单',
-    value: overview.value?.ticketSimple || 0,
-    suffix: '',
-    change: '当前存量',
-    positive: true,
-    alert: false,
-    tone: 'blue',
-    icon: Document,
-    onClick: () => openTicketByKind('simple')
-  },
-  {
-    label: '正式工单',
-    value: overview.value?.ticketFormal || 0,
-    suffix: '',
-    change: `二级 ${overview.value?.ticketFormalSecondary ?? 0} · 内部 ${overview.value?.ticketFormalInternal ?? 0}`,
-    positive: true,
-    alert: false,
-    tone: 'blue',
-    icon: Tickets,
-    onClick: () => openTicketByKind('formal')
-  },
-  {
-    label: '政府工单',
-    value: overview.value?.ticketGov || 0,
-    suffix: '',
-    change: '来源 12345',
-    positive: true,
-    alert: false,
-    tone: 'green',
-    icon: Share,
-    onClick: () => openTicket({ ticketKind: 'ALL', callSource: 'GOV' })
+const metrics = computed(() => {
+  const items = [];
+  if (hasTicketListMenu.value) {
+    items.push({
+      label: '工单总量',
+      value: overview.value?.ticketTotal || 0,
+      suffix: '',
+      change: '当前存量',
+      positive: true,
+      alert: false,
+      tone: 'blue',
+      icon: Tickets,
+      onClick: () => openTicket()
+    });
   }
-]);
+  if (hasSimpleTicket.value) {
+    items.push({
+      label: '简易工单',
+      value: overview.value?.ticketSimple || 0,
+      suffix: '',
+      change: '当前存量',
+      positive: true,
+      alert: false,
+      tone: 'blue',
+      icon: Document,
+      onClick: () => openTicketByKind('simple')
+    });
+  }
+  if (hasFormalTicket.value) {
+    items.push({
+      label: '正式工单',
+      value: overview.value?.ticketFormalSecondary ?? overview.value?.ticketFormal ?? 0,
+      suffix: '',
+      change: '二级推送',
+      positive: true,
+      alert: false,
+      tone: 'blue',
+      icon: Tickets,
+      onClick: () => openTicketByKind('formal')
+    });
+  }
+  if (hasInternalTicket.value) {
+    items.push({
+      label: '内部工单',
+      value: overview.value?.ticketFormalInternal || 0,
+      suffix: '',
+      change: '当前存量',
+      positive: true,
+      alert: false,
+      tone: 'blue',
+      icon: Tickets,
+      onClick: () => openTicketByKind('internal')
+    });
+  }
+  if (hasGovTicket.value) {
+    items.push({
+      label: '政府工单',
+      value: overview.value?.ticketGov || 0,
+      suffix: '',
+      change: '来源 12345',
+      positive: true,
+      alert: false,
+      tone: 'green',
+      icon: Share,
+      onClick: () => openTicket({ ticketKind: 'ALL', callSource: 'GOV' })
+    });
+  }
+  return items;
+});
 
 const TICKET_NODE_COLORS: Record<string, string> = {
   未推送: '#94a3b8',
@@ -543,7 +583,7 @@ const trafficStats = computed(() => [
     suffix: '',
     warn: false,
     icon: Share,
-    onClick: () => openTicket({ ...periodQuery(), visitMode: 'AI' })
+    onClick: () => hasTicketListMenu.value && openTicket({ ...periodQuery(), visitMode: 'AI' })
   }
 ]);
 
@@ -559,38 +599,46 @@ type TodoItem = {
   action?: TodoAction;
 };
 
-const todos = computed<TodoItem[]>(() => [
-  {
-    title: '待回访客户',
-    description: (overview.value?.ticketVisitPending || 0) > 0 ? '人工 / 智能体待回访' : '暂无待回访',
-    count: `${overview.value?.ticketVisitPending || 0} 单`,
-    tone: 'blue',
-    tagType: 'warning',
-    icon: Share,
-    urgent: (overview.value?.ticketVisitPending || 0) > 0,
-    action: 'VISIT'
-  },
-  {
-    title: '待流转工单',
-    description: (overview.value?.ticketFlowPending || 0) > 0 ? '正式单待处理' : '暂无待流转',
-    count: `${overview.value?.ticketFlowPending || 0} 单`,
-    tone: 'blue',
-    tagType: 'info',
-    icon: Document,
-    urgent: (overview.value?.ticketFlowPending || 0) > 0,
-    action: 'FLOW'
-  },
-  {
-    title: '待办结工单',
-    description: (overview.value?.ticketResolvePending || 0) > 0 ? '处理中待办结' : '暂无待办结',
-    count: `${overview.value?.ticketResolvePending || 0} 单`,
-    tone: 'green',
-    tagType: 'success',
-    icon: Tickets,
-    urgent: (overview.value?.ticketResolvePending || 0) > 0,
-    action: 'RESOLVE'
+const todos = computed<TodoItem[]>(() => {
+  const items: TodoItem[] = [];
+  if (hasTicketListMenu.value) {
+    items.push({
+      title: '待回访客户',
+      description: (overview.value?.ticketVisitPending || 0) > 0 ? '人工 / 智能体待回访' : '暂无待回访',
+      count: `${overview.value?.ticketVisitPending || 0} 单`,
+      tone: 'blue',
+      tagType: 'warning',
+      icon: Share,
+      urgent: (overview.value?.ticketVisitPending || 0) > 0,
+      action: 'VISIT'
+    });
   }
-]);
+  if (showTicketPanel.value) {
+    items.push({
+      title: '待流转工单',
+      description: (overview.value?.ticketFlowPending || 0) > 0 ? '正式单待处理' : '暂无待流转',
+      count: `${overview.value?.ticketFlowPending || 0} 单`,
+      tone: 'blue',
+      tagType: 'info',
+      icon: Document,
+      urgent: (overview.value?.ticketFlowPending || 0) > 0,
+      action: 'FLOW'
+    });
+  }
+  if (hasTicketListMenu.value) {
+    items.push({
+      title: '待办结工单',
+      description: (overview.value?.ticketResolvePending || 0) > 0 ? '处理中待办结' : '暂无待办结',
+      count: `${overview.value?.ticketResolvePending || 0} 单`,
+      tone: 'green',
+      tagType: 'success',
+      icon: Tickets,
+      urgent: (overview.value?.ticketResolvePending || 0) > 0,
+      action: 'RESOLVE'
+    });
+  }
+  return items;
+});
 
 const activeTodoCount = computed(() => todos.value.filter((item) => item.urgent).length);
 
@@ -610,66 +658,6 @@ type QuickAction = {
   routeKey: DashboardLinkKey;
 };
 
-type DashboardRouteTarget = {
-  titles: string[];
-  names: string[];
-  pathEnds: string[];
-  fallbacks: string[];
-};
-
-const dashboardRouteTargets: Record<DashboardLinkKey, DashboardRouteTarget> = {
-  ticket: {
-    titles: ['正式工单', '工单列表', '工单', '工单管理', '全部工单', '政府工单'],
-    names: ['Ticket', 'ticket'],
-    pathEnds: [
-      '/ticket/ticket',
-      '/biz-center/ticket',
-      '/callcenter/ticket',
-      '/ticket-all',
-      '/ticket-simple',
-      '/ticket-gov',
-      '/ticket'
-    ],
-    fallbacks: ['/callcenter/ticket', '/ticket/ticket']
-  },
-  callRecord: {
-    titles: ['通话记录'],
-    names: ['call-record', 'CallRecord'],
-    pathEnds: ['/call-record', '/callcenter/call-record'],
-    fallbacks: ['/callcenter/call-record', '/call-record']
-  },
-  workspace: {
-    titles: ['坐席工作台', '工作台'],
-    names: ['agent-workspace', 'AgentWorkspace'],
-    pathEnds: ['/callcenter/agent-workspace', '/agent-workspace'],
-    fallbacks: ['/callcenter/agent-workspace']
-  },
-  report: {
-    titles: ['话务量一览', '客服业务报表', '统计报表'],
-    names: ['traffic', 'Traffic'],
-    pathEnds: ['/water-report/legacy/traffic', '/report/traffic'],
-    fallbacks: ['/water-report/legacy/traffic']
-  },
-  screenHome: {
-    titles: ['热线数据大屏', '首页大屏'],
-    names: ['ScreenHomeMenu', 'ScreenHome'],
-    pathEnds: ['/water-hotline-screen', '/screen/home', '/data-screen/home'],
-    fallbacks: ['/water-hotline-screen', '/screen/home']
-  },
-  outage: {
-    titles: ['停水管理'],
-    names: ['water-outage', 'WaterOutage'],
-    pathEnds: ['/callcenter/water-outage', '/water-outage'],
-    fallbacks: ['/callcenter/water-outage']
-  },
-  ticketVisit: {
-    titles: ['全部工单', '正式工单', '回访管理', '工单回访'],
-    names: ['ticket-all', 'TicketAll', 'ticket-visit', 'TicketVisit'],
-    pathEnds: ['/ticket-all', '/callcenter/ticket-visit', '/ticket-visit'],
-    fallbacks: ['/callcenter/ticket']
-  }
-};
-
 const quickActions: QuickAction[] = [
   { label: '工作台', desc: '坐席接听处理', tone: 'blue', icon: Headset, routeKey: 'workspace' },
   { label: '工单管理', desc: '工单闭环处理', tone: 'blue', icon: Tickets, routeKey: 'ticket' },
@@ -679,18 +667,69 @@ const quickActions: QuickAction[] = [
   { label: '停水管理', desc: '停水计划发布', tone: 'blue', icon: Warning, routeKey: 'outage' }
 ];
 
-const EXCLUDED_DASHBOARD_ROUTE_NAMES = new Set(['TicketWorkflowForm', 'CustomerDetailWorkspace']);
-
-const isDashboardPageRoute = (route: RouteRecordNormalized) => {
-  const path = route.path || '';
-  if (!path || path.includes('pathMatch') || path.includes('legacy') || path.includes(':')) return false;
-  if (route.children?.length) return false;
-  if (!route.components?.default) return false;
-  if (route.meta?.hidden) return false;
-  const name = String(route.name || '');
-  if (!name || EXCLUDED_DASHBOARD_ROUTE_NAMES.has(name)) return false;
-  return true;
+const joinRoutePath = (parent: string, path?: string) => {
+  const current = String(path || '');
+  if (!current) return parent || '/';
+  if (current.startsWith('/')) return current;
+  const base = !parent || parent === '/' ? '' : parent.replace(/\/$/, '');
+  return `${base}/${current}`.replace(/\/+/g, '/');
 };
+
+type SidebarPage = { path: string; title: string; name: string; query: Record<string, string> };
+
+const parseRouteQuery = (query: unknown): Record<string, string> => {
+  if (!query) return {};
+  if (typeof query === 'string') {
+    try {
+      const parsed = JSON.parse(query);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  if (typeof query === 'object') {
+    return Object.fromEntries(
+      Object.entries(query as Record<string, unknown>).map(([key, value]) => [key, String(value ?? '')])
+    );
+  }
+  return {};
+};
+
+const lastPathSeg = (path: string) => path.split('/').filter(Boolean).pop() || '';
+
+const collectSidebarPages = (routes: RouteRecordRaw[] = [], parent = ''): SidebarPage[] => {
+  const pages: SidebarPage[] = [];
+  routes.forEach((route) => {
+    if (route.hidden) return;
+    const fullPath = joinRoutePath(parent, route.path);
+    if (route.children?.length) {
+      pages.push(...collectSidebarPages(route.children, fullPath));
+      return;
+    }
+    const title = String(route.meta?.title || '');
+    if (!title) return;
+    pages.push({
+      path: fullPath,
+      title,
+      name: String(route.name || ''),
+      query: parseRouteQuery((route as RouteRecordRaw & { query?: unknown }).query)
+    });
+  });
+  return pages;
+};
+
+const sidebarPages = computed(() => collectSidebarPages(permissionStore.sidebarRouters as RouteRecordRaw[]));
+
+const isWaterReportPage = (page: SidebarPage) => page.path.includes('/water-report') || page.path.includes('water-hotline');
+const isTicketListPage = (page: SidebarPage) =>
+  !isWaterReportPage(page) && ['ticket', 'ticket-simple', 'ticket-all', 'ticket-internal', 'ticket-gov'].includes(lastPathSeg(page.path));
+const isCallRecordPage = (page: SidebarPage) => lastPathSeg(page.path) === 'call-record';
+const isWorkspacePage = (page: SidebarPage) => lastPathSeg(page.path) === 'agent-workspace';
+const isPlanReportPage = (page: SidebarPage) =>
+  page.path.includes('/plan/') && ['ops', 'flow', 'sla', 'ai', 'topic', 'agent'].includes(lastPathSeg(page.path));
+const isHotlineScreenPage = (page: SidebarPage) => lastPathSeg(page.path) === 'screen' && page.path.includes('water-report');
+const isOutagePage = (page: SidebarPage) => lastPathSeg(page.path) === 'water-outage';
+const isAiDraftPage = (page: SidebarPage) => lastPathSeg(page.path) === 'ticket-ai-drafts';
 
 const isNavigablePath = (path: string) => {
   try {
@@ -712,43 +751,76 @@ const pickBestPath = (paths: string[]) => {
   return matched[0];
 };
 
-const resolveDashboardPath = (key: DashboardLinkKey) => {
-  const target = dashboardRouteTargets[key];
-  const pages = router.getRoutes().filter(isDashboardPageRoute);
-  const sortedEnds = [...target.pathEnds].sort((a, b) => b.length - a.length);
-
-  const byExact = pickBestPath(
-    sortedEnds.filter((end) => pages.some((route) => route.path === end))
-  );
-  if (byExact) return byExact;
-
-  const byPath = pickBestPath(
-    pages
-      .filter((route) => sortedEnds.some((end) => route.path === end || route.path.endsWith(end)))
-      .map((route) => route.path)
-  );
-  if (byPath) return byPath;
-
-  const byName = pickBestPath(
-    pages
-      .filter((route) => {
-        const name = String(route.name || '');
-        // 后端路由名是 capitalize(path)+menuId，如 Customer9004；避免误匹配 Customer-assignment*
-        return target.names.some((item) => name === item || (name.startsWith(item) && /^\d+$/.test(name.slice(item.length))));
-      })
-      .map((route) => route.path)
-  );
-  if (byName) return byName;
-
-  const byTitle = pickBestPath(
-    pages
-      .filter((route) => target.titles.includes(String(route.meta?.title || '')))
-      .map((route) => route.path)
-  );
-  if (byTitle) return byTitle;
-
-  return pickBestPath(target.fallbacks) || '';
+const matchDashboardPages = (key: DashboardLinkKey) => {
+  const pages = sidebarPages.value;
+  if (key === 'ticket' || key === 'ticketVisit') return pages.filter(isTicketListPage);
+  if (key === 'callRecord') return pages.filter(isCallRecordPage);
+  if (key === 'workspace') return pages.filter(isWorkspacePage);
+  if (key === 'report') return pages.filter(isPlanReportPage);
+  if (key === 'screenHome') return pages.filter(isHotlineScreenPage);
+  if (key === 'outage') return pages.filter(isOutagePage);
+  return [];
 };
+
+const resolveDashboardPath = (key: DashboardLinkKey) => {
+  const pages = matchDashboardPages(key);
+  if (!pages.length) return '';
+  if (key === 'ticket' || key === 'ticketVisit') {
+    const order = ['ticket-all', 'ticket', 'ticket-simple', 'ticket-internal', 'ticket-gov'];
+    for (const leaf of order) {
+      const hit = pages.find((page) => lastPathSeg(page.path) === leaf);
+      if (hit && isNavigablePath(hit.path)) return hit.path;
+    }
+  }
+  if (key === 'report') {
+    const order = ['ops', 'flow', 'sla', 'ai', 'topic', 'agent'];
+    for (const leaf of order) {
+      const hit = pages.find((page) => lastPathSeg(page.path) === leaf);
+      if (hit && isNavigablePath(hit.path)) return hit.path;
+    }
+  }
+  return pickBestPath(pages.map((page) => page.path)) || '';
+};
+
+const hasDashboardLink = (key: DashboardLinkKey) => !!resolveDashboardPath(key);
+const hasPageLeaf = (leaf: string) => sidebarPages.value.some((page) => lastPathSeg(page.path) === leaf && !isWaterReportPage(page));
+const hasCallRecord = computed(() => sidebarPages.value.some(isCallRecordPage));
+const hasFormalTicket = computed(() => hasPageLeaf('ticket'));
+const hasSimpleTicket = computed(() => hasPageLeaf('ticket-simple'));
+const hasAllTicket = computed(() => hasPageLeaf('ticket-all'));
+const hasInternalTicket = computed(() => hasPageLeaf('ticket-internal'));
+const hasGovTicket = computed(() => hasPageLeaf('ticket-gov'));
+const hasAiDrafts = computed(() => sidebarPages.value.some(isAiDraftPage));
+const hasTicketListMenu = computed(
+  () =>
+    hasFormalTicket.value ||
+    hasSimpleTicket.value ||
+    hasAllTicket.value ||
+    hasInternalTicket.value ||
+    hasGovTicket.value
+);
+const hasTicketMenu = computed(() => hasTicketListMenu.value || hasAiDrafts.value);
+const showTicketPanel = computed(() => hasFormalTicket.value || hasInternalTicket.value || hasAllTicket.value);
+const showTodoPanel = computed(() => hasTicketListMenu.value);
+const ticketPanelActionLabel = computed(() => {
+  if (hasFormalTicket.value) return '正式工单';
+  if (hasInternalTicket.value) return '内部工单';
+  if (hasAllTicket.value) return '全部工单';
+  return '';
+});
+const showAiPanel = computed(() => hasCallRecord.value || hasAiDrafts.value);
+const showPeriodFilter = computed(() => showAiPanel.value || hasCallRecord.value);
+const dashboardTitle = computed(() => {
+  if (hasCallRecord.value) return '智能客服业务看板';
+  if (hasTicketMenu.value) return '工单业务看板';
+  return '业务看板';
+});
+const dashboardSubtitle = computed(() => {
+  if (hasCallRecord.value) return '电话与智能体跟所选时段；工单看当前存量。';
+  if (hasTicketMenu.value) return '按当前账号可见的工单菜单汇总存量与待办。';
+  return '首页只展示当前账号已授权菜单对应的入口。';
+});
+const visibleQuickActions = computed(() => quickActions.filter((action) => hasDashboardLink(action.routeKey)));
 
 const loadDashboard = async () => {
   loading.value = true;
@@ -781,8 +853,8 @@ const refreshDashboard = async () => {
 const navigateDashboard = (key: DashboardLinkKey, query?: Record<string, string>) => {
   const path = resolveDashboardPath(key);
   if (!path || !isNavigablePath(path)) return;
-  if (key === 'screenHome' && (path.includes('water-hotline-screen') || path.includes('/screen/'))) {
-    window.open(path, '_blank');
+  if (key === 'screenHome' && (path.includes('water-hotline-screen') || path.includes('/screen/') || path.endsWith('/screen'))) {
+    window.open(path.includes('/water-report/screen') ? '/water-hotline-screen' : path, '_blank');
     return;
   }
   void router.push(query ? { path, query } : path);
@@ -792,20 +864,18 @@ const resolveTicketPathByKind = (ticketKind?: string, callSource?: string) => {
   const source = String(callSource || '').toUpperCase();
   const kind =
     source === 'GOV' || source === 'GOVERNMENT' || source === 'GOV_12345' ? 'gov' : String(ticketKind || 'ALL');
-  const titleMap: Record<string, string[]> = {
-    formal: ['正式工单'],
-    simple: ['简易工单'],
-    ALL: ['全部工单', '正式工单'],
-    gov: ['政府工单'],
-    internal: ['内部工单'],
-    aiDrafts: ['智能体草稿']
+  const leafMap: Record<string, string[]> = {
+    formal: ['ticket'],
+    simple: ['ticket-simple'],
+    ALL: ['ticket-all', 'ticket'],
+    gov: ['ticket-gov'],
+    internal: ['ticket-internal'],
+    aiDrafts: ['ticket-ai-drafts']
   };
-  const titles = titleMap[kind] || titleMap.ALL;
-  const pages = router.getRoutes().filter(isDashboardPageRoute);
-  const byTitle = pickBestPath(
-    pages.filter((route) => titles.includes(String(route.meta?.title || ''))).map((route) => route.path)
-  );
-  if (byTitle) return byTitle;
+  const leaves = leafMap[kind] || leafMap.ALL;
+  const pages = sidebarPages.value.filter((page) => leaves.includes(lastPathSeg(page.path)) && !isWaterReportPage(page));
+  const byLeaf = pickBestPath(pages.map((page) => page.path));
+  if (byLeaf) return byLeaf;
   return resolveDashboardPath('ticket');
 };
 
@@ -828,16 +898,47 @@ const openTicket = (query: Record<string, string> = {}) => {
   void router.push({ path, query: nextQuery });
 };
 const openTicketByKind = (ticketKind: string) => openTicket({ ticketKind });
-const openTicketByNode = (dispatchStatus?: string) => {
-  if (!dispatchStatus) {
+const openTicketPanel = () => {
+  if (hasFormalTicket.value) {
     openTicket({ ticketKind: 'formal' });
     return;
   }
-  openTicket({ ticketKind: 'formal', dispatchStatus });
+  if (hasInternalTicket.value) {
+    openTicket({ ticketKind: 'internal', handlePath: 'INTERNAL' });
+    return;
+  }
+  openTicket({ ticketKind: 'ALL' });
 };
-const openCallRecord = (extra?: Record<string, string>) =>
+const openTicketByNode = (dispatchStatus?: string) => {
+  if (!dispatchStatus) {
+    openTicketPanel();
+    return;
+  }
+  if (hasFormalTicket.value) {
+    openTicket({ ticketKind: 'formal', dispatchStatus });
+    return;
+  }
+  if (hasInternalTicket.value) {
+    openTicket({ ticketKind: 'internal', handlePath: 'INTERNAL', dispatchStatus });
+    return;
+  }
+  openTicket({ ticketKind: 'ALL', dispatchStatus });
+};
+const openCallRecord = (extra?: Record<string, string>) => {
+  if (!hasCallRecord.value) return;
   navigateDashboard('callRecord', { ...periodQuery(), ...extra });
-const openAiTickets = () => openTicket({ ...periodQuery(), ticketKind: 'ALL', aiSource: '1' });
+};
+const openAiTickets = () => {
+  if (hasAiDrafts.value) {
+    const path = pickBestPath(sidebarPages.value.filter(isAiDraftPage).map((page) => page.path));
+    if (path && isNavigablePath(path)) {
+      void router.push({ path, query: { ticketKind: 'aiDrafts' } });
+      return;
+    }
+  }
+  if (!hasTicketListMenu.value) return;
+  openTicket({ ...periodQuery(), ticketKind: 'ALL', aiSource: '1' });
+};
 const openTicketVisit = () => {
   // 回访入口统一落到工单列表（带 visitOnly），不再依赖独立回访菜单
   openTicket({ visitOnly: '1', ticketKind: 'ALL' });
@@ -1135,7 +1236,7 @@ onBeforeUnmount(() => {
 
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--metric-cols, 4), minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 0;
 }
@@ -1289,6 +1390,11 @@ onBeforeUnmount(() => {
   grid-template-columns: 1fr 1fr;
 }
 
+.main-grid.is-single,
+.bottom-grid.is-single {
+  grid-template-columns: 1fr;
+}
+
 .bottom-grid {
   grid-template-columns: 1.05fr 1fr;
   align-items: stretch;
@@ -1303,6 +1409,7 @@ onBeforeUnmount(() => {
 
 .panel-fill {
   height: 100%;
+  align-self: stretch;
 }
 
 .panel-header {
@@ -1789,6 +1896,102 @@ onBeforeUnmount(() => {
   gap: 8px;
   align-content: stretch;
   min-height: 0;
+}
+
+.quick-entry__grid.is-one {
+  grid-template-columns: 1fr;
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.quick-entry__grid.is-odd .quick-tile:last-child {
+  grid-column: 1 / -1;
+}
+
+.quick-entry.is-one .quick-entry__grid {
+  min-height: 148px;
+}
+
+.quick-entry.is-one .quick-tile {
+  height: 100%;
+  min-height: 148px;
+  padding: 24px 22px;
+  gap: 16px;
+  overflow: hidden;
+  border-radius: 14px;
+  border-color: rgba(37, 99, 235, 0.12);
+  background:
+    linear-gradient(135deg, rgba(37, 99, 235, 0.1) 0%, rgba(14, 165, 233, 0.05) 42%, #fff 100%);
+}
+
+.quick-entry.is-one .quick-tile.is-green {
+  border-color: rgba(15, 118, 110, 0.14);
+  background:
+    linear-gradient(135deg, rgba(15, 118, 110, 0.1) 0%, rgba(20, 184, 166, 0.05) 42%, #fff 100%);
+}
+
+.quick-entry.is-one .quick-tile::after {
+  content: '';
+  position: absolute;
+  right: -36px;
+  bottom: -48px;
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  background: rgba(37, 99, 235, 0.06);
+  pointer-events: none;
+}
+
+.quick-entry.is-one .quick-tile.is-green::after {
+  background: rgba(15, 118, 110, 0.07);
+}
+
+.quick-entry.is-one .quick-tile__icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  font-size: 24px;
+}
+
+.quick-entry.is-one .quick-tile__title {
+  font-size: 18px;
+}
+
+.quick-entry.is-one .quick-tile__desc {
+  margin-top: 2px;
+  font-size: 13px;
+}
+
+.quick-entry.is-one .quick-tile__arrow {
+  display: none;
+}
+
+.quick-tile__enter {
+  display: none;
+}
+
+.quick-entry.is-one .quick-tile__enter {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.quick-entry.is-one .quick-tile.is-green .quick-tile__enter {
+  background: #0f766e;
+}
+
+.quick-entry.is-one .quick-tile:hover .quick-tile__enter {
+  filter: brightness(1.05);
 }
 
 .quick-tile {
