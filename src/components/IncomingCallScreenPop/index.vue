@@ -479,6 +479,7 @@ import {
   type WaterDeptSuggestion,
   type WaterOutageResult
 } from '@/api/callcenter/water-integration';
+import { previewTicketRouting } from '@/api/callcenter/ticket/routing';
 import { listDept } from '@/api/system/dept';
 import type { DeptVO } from '@/api/system/dept/types';
 import { handleTree } from '@/utils/callnexus';
@@ -979,7 +980,35 @@ const applyAiDeptSuggestion = async (formData?: Record<string, unknown>, options
     delete (payload as Record<string, unknown>).assignDeptName;
     delete (payload as Record<string, unknown>)['转办部门'];
 
-    // 规则仍按业务主题建议部门名，再映射到系统部门树
+    // 优先用工单转派同一套样本推荐，避免和「改部门」结果不一致
+    if (ticketTemplateId.value && (intake.bizTopic || intake.callReason)) {
+      try {
+        const preview = (
+          await previewTicketRouting({
+            templateId: ticketTemplateId.value,
+            category: intake.bizCategory,
+            topic: intake.bizTopic,
+            region: intake.region || linkedProfile.value?.region,
+            text: intake.callReason || handoff.value?.summary
+          })
+        ).data;
+        if (preview?.systemDeptId && preview?.deptName) {
+          aiDeptSuggestion.value = {
+            deptCode: String(preview.systemDeptId),
+            deptName: preview.deptName,
+            reason: preview.reason || '与工单转派推荐一致'
+          };
+          applyDeptSelection(String(preview.systemDeptId), preview.deptName);
+          aiDeptSource.value = 'suggest';
+          deptReviewState.value = options?.autoAccept ? 'accepted' : 'pending';
+          return;
+        }
+      } catch {
+        // 推荐服务不可用时再走本地/水务规则兜底
+      }
+    }
+
+    // 兜底：水务接口或本地主题规则
     const suggestion = await suggestWaterDepartmentRemote(payload, []);
     if (!suggestion) {
       aiDeptSuggestion.value = null;

@@ -99,6 +99,25 @@ export const configureDraftSampleClassification = (
   data: { enabled: boolean; categoryField: string; topicField: string; dataReviewed: boolean }
 ) => request({ url: base + '/sample-index/' + templateId + '/classification', method: 'put', data });
 export const trialTicketRouting = (data: RoutingTrialRequest) => request<RoutingTrialResult>({ url: base + '/trial', method: 'post', data });
+
+export interface RoutingPreviewRequest {
+  templateId: string | number;
+  category?: string;
+  topic?: string;
+  region?: string;
+  text?: string;
+}
+
+export interface RoutingPreviewResult {
+  recommendedCode?: string;
+  systemDeptId?: string;
+  deptName?: string;
+  reason?: string;
+  candidates?: RoutingResult['candidates'];
+}
+
+export const previewTicketRouting = (data: RoutingPreviewRequest) =>
+  request<RoutingPreviewResult>({ url: base + '/preview', method: 'post', data, headers: { repeatSubmit: false }, skipErrorNotify: true } as any);
 export const getRoutingResult = (id: string | number) => request<RoutingResult | null>({ url: base + '/tickets/' + id, method: 'get' });
 export const refreshRoutingResult = (id: string | number) => request<RoutingResult>({ url: base + '/tickets/' + id + '/refresh', method: 'post' });
 export const confirmRoutingDepartment = (id: string | number, departmentCode: string) =>
