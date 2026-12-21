@@ -50,7 +50,8 @@
             <el-tag size="small" :type="row.classificationApproved ? 'success' : 'info'">{{
               row.classificationApproved ? '分类已审核' : '分类待审核'
             }}</el-tag>
-            <el-tag size="small" class="ml-1" :type="row.departmentApproved ? 'success' : 'info'">{{
+            <el-tag v-if="classificationOnly(row)" size="small" class="ml-1" type="info">仅分类</el-tag>
+            <el-tag v-else size="small" class="ml-1" :type="row.departmentApproved ? 'success' : 'info'">{{
               row.departmentApproved ? '部门已审核' : '部门待审核'
             }}</el-tag>
           </template>
@@ -186,7 +187,7 @@
           <el-option v-for="option in reviewTopicOptions" :key="option.value" :value="option.value" :label="option.label" />
         </el-select>
       </el-form-item>
-      <el-form-item label="实际主办部门">
+      <el-form-item v-if="!classificationOnly(current)" label="实际主办部门">
         <el-select v-model="current.departmentId" clearable filterable :disabled="current.withdrawn">
           <el-option v-for="department in departments" :key="department.id" :value="department.id" :label="department.name" />
         </el-select>
@@ -199,7 +200,7 @@
         <el-button type="danger" plain :loading="busy" @click="save('WITHDRAW')">撤回</el-button>
         <el-button :loading="busy" @click="save('SAVE')">保存修改</el-button>
         <el-button type="primary" :loading="busy" :disabled="!redactionChecked" @click="save('CLASSIFY')">审核分类</el-button>
-        <el-button type="success" :loading="busy" @click="save('DEPARTMENT')">确认主办部门</el-button>
+        <el-button v-if="!classificationOnly(current)" type="success" :loading="busy" @click="save('DEPARTMENT')">确认主办部门</el-button>
       </template>
     </template>
   </el-dialog>
@@ -275,7 +276,9 @@ const batchFailures = computed(() =>
       sourceKey: batchSamples.value.find((sample) => sample.id === row.id)?.sourceKey || row.id
     }))
 );
-const canSelectSample = (sample: TicketSample) => !sample.withdrawn && (!sample.classificationApproved || !sample.departmentApproved);
+const classificationOnly = (sample: TicketSample) => sample.sourceKey.startsWith('SIMPLE:');
+const canSelectSample = (sample: TicketSample) =>
+  !sample.withdrawn && (!sample.classificationApproved || (!classificationOnly(sample) && !sample.departmentApproved));
 const departments = ref<{ id: string; name: string }[]>([]);
 const current = ref<TicketSample>();
 const reviewVisible = ref(false);
