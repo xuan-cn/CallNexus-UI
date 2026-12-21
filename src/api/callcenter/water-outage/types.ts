@@ -45,6 +45,8 @@ export interface WaterOutageNotice {
   canPublish?: boolean;
   status: WaterOutageStatus | string;
   statusLabel?: string;
+  expired?: boolean;
+  accountsIncomplete?: boolean;
   extra?: Record<string, any>;
   accountCount?: number;
   accounts?: WaterOutageAccountItem[];
@@ -112,6 +114,7 @@ export const OUTAGE_TYPE_FILTER_OPTIONS = [
 export const OUTAGE_STATUS_OPTIONS = [
   { value: 'DRAFT', label: '草稿' },
   { value: 'ACTIVE', label: '生效中' },
+  { value: 'EXPIRED', label: '已到期' },
   { value: 'RESTORED', label: '已通水' },
   { value: 'VOID', label: '已作废' }
 ] as const;

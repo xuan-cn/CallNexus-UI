@@ -48,9 +48,20 @@
           </div>
         </div>
 
-        <!-- 平台切换 -->
+        <!-- 页签：二级回写单独一页，平台配置各看各的 -->
         <div class="platform-switch">
           <div class="platform-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              class="platform-tab platform-tab--callback"
+              :class="{ active: configTab === 'callback' }"
+              @click="configTab = 'callback'"
+            >
+              <span class="platform-tab__name">二级回写</span>
+              <span class="platform-tab__meta">本系统接收</span>
+            </button>
+            <span class="platform-tabs__split" aria-hidden="true" />
             <button
               v-for="platform in form.platforms"
               :key="platform.code"
@@ -58,10 +69,10 @@
               role="tab"
               class="platform-tab"
               :class="{
-                active: platform.code === activePlatformCode,
+                active: configTab === 'platform' && platform.code === activePlatformCode,
                 off: !platform.enabled
               }"
-              @click="activePlatformCode = platform.code"
+              @click="openPlatformTab(platform.code)"
             >
               <span class="platform-tab__name">{{ platform.name || platform.code }}</span>
               <span class="platform-tab__meta">
@@ -77,12 +88,11 @@
       </div>
 
       <div class="water-scroll">
-      <!-- 二级回写：入站地址，与平台绑定无关，单独成块 -->
-      <section class="callback-panel">
+      <section v-if="configTab === 'callback'" class="callback-panel">
         <div class="callback-panel__head">
           <div>
             <h4>二级状态回写</h4>
-            <p>对齐热线 SynOrderState，仅 URL 换我方 · 二级状态变更时回调此地址</p>
+            <p>二级平台状态变更时，回写到本系统。所有平台共用这一处。</p>
           </div>
           <div class="callback-panel__tags">
             <el-tag size="small" :type="ticketCallbackEnabled ? 'success' : 'info'" effect="plain">
@@ -93,18 +103,7 @@
             </el-tag>
           </div>
         </div>
-        <div class="callback-panel__body">
-          <div class="callback-panel__field">
-            <label>回调验签</label>
-            <el-input
-              v-model="form.callbackSecret"
-              type="password"
-              show-password
-              placeholder="二级回调 Header: X-Callback-Secret（建议填写）"
-              autocomplete="new-password"
-              clearable
-            />
-          </div>
+        <div class="callback-panel__grid">
           <div class="callback-panel__url-box">
             <div class="callback-panel__url-row">
               <label>回写地址（发给二级平台）</label>
@@ -112,28 +111,36 @@
             </div>
             <code>{{ synOrderStateCallbackUrl }}</code>
           </div>
-          <div class="callback-panel__sample">
-            <div class="callback-panel__sample-title">请求约定</div>
-            <ul>
-              <li><strong>POST</strong> JSON</li>
-              <li>
-                Body：
-                <code>responseID</code> 工单编号 ·
-                <code>responseState</code> 状态 ·
-                <code>responseUpdateTime</code> <em>yyyyMMddHHmmss</em>
-              </li>
-              <li>可选 Header：<code>X-Tenant-Id</code>、<code>X-Callback-Secret</code></li>
-            </ul>
-            <pre>{{ synOrderStateSampleBody }}</pre>
+          <div class="callback-panel__field">
+            <label>回调验签</label>
+            <el-input
+              v-model="form.callbackSecret"
+              type="password"
+              show-password
+              placeholder="对方请求头 X-Callback-Secret，建议填写"
+              autocomplete="new-password"
+              clearable
+            />
           </div>
-          <p class="callback-panel__tip">
-            在下方「工单流转」启用「工单状态回调(SynOrderState)」→ 保存 → 把回写地址给二级。此入口不占用平台绑定。
-          </p>
+        </div>
+        <div class="callback-panel__sample">
+          <div class="callback-panel__sample-title">对方回写时这样传</div>
+          <ul>
+            <li><strong>POST</strong> JSON，无需本系统登录</li>
+            <li>
+              Body：
+              <code>responseID</code> 工单编号 ·
+              <code>responseState</code> 状态 ·
+              <code>responseUpdateTime</code> <em>yyyyMMddHHmmss</em>
+            </li>
+            <li>已设验签时，请求头带 <code>X-Callback-Secret</code></li>
+          </ul>
+          <pre>{{ synOrderStateSampleBody }}</pre>
         </div>
       </section>
 
       <!-- 当前平台详情 -->
-      <template v-if="currentPlatform">
+      <template v-else-if="currentPlatform">
         <section class="work-panel">
           <div class="work-panel__head">
             <div>
@@ -309,14 +316,14 @@
         </section>
       </template>
 
-      <section v-else class="work-panel work-panel--empty">
+      <section v-else-if="configTab === 'platform'" class="work-panel work-panel--empty">
         <el-empty description="请添加并选择一个对接平台" :image-size="72">
           <el-button type="primary" @click="addPlatform">添加平台</el-button>
         </el-empty>
       </section>
 
       <!-- 强制转人工 -->
-      <section class="fold-panel">
+      <section v-if="configTab === 'platform'" class="fold-panel">
         <button type="button" class="fold-panel__toggle" @click="forceRulesOpen = !forceRulesOpen">
           <span class="fold-panel__arrow" :class="{ open: forceRulesOpen }">›</span>
           <strong>强制转人工规则</strong>
@@ -484,10 +491,16 @@ const AUTH_LABELS: Record<WaterAuthType, string> = {
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const form = reactive<WaterIntegrationConfig>(createDefaultForm());
 const activePlatformCode = ref('P1');
+const configTab = ref<'callback' | 'platform'>('platform');
 const saving = ref(false);
 const loading = ref(false);
 const forceRulesOpen = ref(false);
 const endpointFilter = ref<'all' | 'mine' | 'free'>('all');
+
+const openPlatformTab = (code: string) => {
+  configTab.value = 'platform';
+  activePlatformCode.value = code;
+};
 
 const synOrderStateCallbackUrl = computed(() => {
   const base = String(import.meta.env.VITE_APP_BASE_API || '').replace(/\/$/, '');
@@ -632,6 +645,7 @@ const addPlatform = () => {
     remark: ''
   });
   activePlatformCode.value = code;
+  configTab.value = 'platform';
 };
 
 const removePlatform = async (code: string) => {
@@ -1091,19 +1105,26 @@ const formatSample = (sample: unknown) => JSON.stringify(sample, null, 2);
 }
 
 .callback-panel {
-  margin-bottom: 14px;
-  padding: 16px 18px;
-  border-radius: 12px;
-  background: #fff;
-  border: 1px solid var(--line);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 3%);
+  margin: 0 0 14px;
+  padding: 14px 16px 12px;
+  border-radius: 10px;
+  background: #f7faff;
+  border: 1px solid #d6e4ff;
+  box-shadow: none;
+
+  &__kicker {
+    margin-bottom: 4px;
+    color: var(--brand);
+    font-size: 12px;
+    font-weight: 700;
+  }
 
   &__head {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
 
     h4 {
       margin: 0;
@@ -1115,6 +1136,36 @@ const formatSample = (sample: unknown) => JSON.stringify(sample, null, 2);
       margin: 4px 0 0;
       font-size: 12px;
       color: var(--muted);
+      line-height: 1.5;
+    }
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr);
+    gap: 12px;
+    align-items: end;
+  }
+
+  &__more {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 10px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--brand);
+    font-size: 12px;
+    cursor: pointer;
+
+    span {
+      display: inline-block;
+      transition: transform 0.15s ease;
+
+      &.open {
+        transform: rotate(90deg);
+      }
     }
   }
 
@@ -1123,11 +1174,6 @@ const formatSample = (sample: unknown) => JSON.stringify(sample, null, 2);
     flex-wrap: wrap;
     gap: 6px;
     flex-shrink: 0;
-  }
-
-  &__body {
-    display: grid;
-    gap: 12px;
   }
 
   &__field {
@@ -1214,12 +1260,42 @@ const formatSample = (sample: unknown) => JSON.stringify(sample, null, 2);
 
 .platform-switch {
   margin-bottom: 8px;
+  padding-top: 2px;
+}
+
+.platform-switch__label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+
+  strong {
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  span {
+    font-size: 12px;
+    color: var(--muted);
+  }
 }
 
 .platform-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.platform-tabs__split {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 2px;
+  background: var(--line);
+}
+
+.platform-tab--callback {
+  border-style: dashed;
+  background: #f7faff;
 }
 
 .platform-tab {
@@ -1577,6 +1653,10 @@ const formatSample = (sample: unknown) => JSON.stringify(sample, null, 2);
     &__span2 {
       grid-column: 1;
     }
+  }
+
+  .callback-panel__grid {
+    grid-template-columns: 1fr;
   }
 }
 

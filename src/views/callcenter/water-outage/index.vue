@@ -74,14 +74,20 @@
               <span class="scope-text">{{ row.impactScope || '—' }}</span>
             </template>
           </el-table-column>
+          <el-table-column label="户数" width="88" align="center">
+            <template #default="{ row }">
+              <span>{{ row.accountCount ?? 0 }}</span>
+              <span v-if="row.accountsIncomplete" class="account-flag">未齐</span>
+            </template>
+          </el-table-column>
           <el-table-column label="停水时段" width="210">
             <template #default="{ row }">
               <span class="time-text">{{ shortTime(row.startTime) || '—' }} ~ {{ shortTime(row.endTime) || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="84" align="center">
+          <el-table-column label="状态" width="96" align="center">
             <template #default="{ row }">
-              <span class="status-dot" :class="`status-dot--${row.status}`">
+              <span class="status-dot" :class="row.expired ? 'status-dot--EXPIRED' : `status-dot--${row.status}`">
                 {{ row.statusLabel || statusLabel(row.status) }}
               </span>
             </template>
@@ -141,7 +147,7 @@
     <el-drawer
       v-model="dialog.visible"
       :title="dialog.title"
-      size="560px"
+      size="680px"
       destroy-on-close
       append-to-body
       class="outage-drawer"
@@ -301,17 +307,6 @@
               style="width: 100%"
             />
           </el-form-item>
-          <div v-if="form.accounts.length" class="account-preview">
-            <div class="account-preview__head">
-              <strong>圈选回传户号</strong>
-              <span>共 {{ form.accounts.length }} 户{{ form.accounts.length > 50 ? '（预览前 50）' : '' }}</span>
-            </div>
-            <el-table :data="form.accounts.slice(0, 50)" size="small" max-height="160">
-              <el-table-column prop="accountNo" label="户号" min-width="100" />
-              <el-table-column prop="accountName" label="户名" min-width="80" />
-              <el-table-column prop="address" label="地址" min-width="120" show-overflow-tooltip />
-            </el-table>
-          </div>
         </section>
 
         <section v-if="form.templateCode === 'TEMPORARY'" class="form-section">
@@ -342,16 +337,79 @@
               {{ form.geomJson ? '已接收范围几何' : '已回传户号' }} · {{ form.accounts.length }} 户
             </div>
           </div>
-          <div v-if="form.accounts.length" class="account-preview">
-            <div class="account-preview__head">
-              <strong>地图回传户号</strong>
-              <span>共 {{ form.accounts.length }} 户</span>
+        </section>
+
+        <section v-if="form.templateCode === 'PLANNED' || form.templateCode === 'TEMPORARY'" class="form-section">
+          <div class="account-panel">
+            <div class="account-panel__head">
+              <div>
+                <strong>影响户号</strong>
+                <p>手工添加，或按通知户号模板导入</p>
+              </div>
+              <span class="section-chip" :class="{ ready: form.accounts.length > 0 }">{{ form.accounts.length }} 户</span>
             </div>
-            <el-table :data="form.accounts.slice(0, 50)" size="small" max-height="160">
-              <el-table-column prop="accountNo" label="户号" min-width="100" />
-              <el-table-column prop="accountName" label="户名" min-width="80" />
-              <el-table-column prop="address" label="地址" min-width="120" show-overflow-tooltip />
-            </el-table>
+            <div class="account-panel__body">
+              <div v-if="!dialog.readonly" class="account-panel__toolbar">
+                <el-button type="primary" size="small" @click="openAccountEditor()">添加户号</el-button>
+                <el-button size="small" @click="downloadTemplate">下载模板</el-button>
+                <el-upload
+                  :key="importUploadKey"
+                  ref="importUploadRef"
+                  :auto-upload="false"
+                  :show-file-list="false"
+                  :limit="1"
+                  accept=".xlsx,.xls"
+                  :disabled="importing"
+                  :on-change="(file) => onImportFile(file, 'append')"
+                  :on-exceed="(files) => onImportExceed(files, 'append')"
+                >
+                  <el-button size="small" :loading="importing">导入</el-button>
+                </el-upload>
+                <el-button size="small" :disabled="!form.accounts.length" @click="clearAccounts">清空</el-button>
+              </div>
+              <el-input
+                v-model="accountKeyword"
+                :disabled="false"
+                clearable
+                size="small"
+                placeholder="按户号 / 户名 / 地址搜索"
+                class="account-search"
+              >
+                <template #prefix>
+                  <el-icon><Search /></el-icon>
+                </template>
+              </el-input>
+              <div v-if="!filteredAccounts.length" class="account-empty">
+                <strong>{{ accountKeyword.trim() ? '没有匹配的户号' : '尚未维护户号' }}</strong>
+                <span>{{ accountKeyword.trim() ? '换个关键词再搜' : '添加或导入后，名单会显示在这里' }}</span>
+              </div>
+              <el-table v-else :data="pagedAccounts" size="small" max-height="240" class="account-table">
+                <el-table-column prop="accountNo" label="户号" min-width="110" />
+                <el-table-column prop="accountName" label="户名" min-width="90">
+                  <template #default="{ row }">{{ row.accountName || '—' }}</template>
+                </el-table-column>
+                <el-table-column prop="address" label="地址" min-width="140" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.address || '—' }}</template>
+                </el-table-column>
+                <el-table-column v-if="!dialog.readonly" label="操作" width="110" align="right">
+                  <template #default="{ row }">
+                    <el-button link type="primary" @click="openAccountEditor(row)">编辑</el-button>
+                    <el-button link type="danger" @click="removeAccount(row.accountNo)">删除</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <div v-if="filteredAccounts.length" class="account-pager">
+                <el-pagination
+                  v-model:current-page="accountPage"
+                  :disabled="false"
+                  small
+                  background
+                  layout="total, prev, pager, next"
+                  :page-size="accountPageSize"
+                  :total="filteredAccounts.length"
+                />
+              </div>
+            </div>
           </div>
         </section>
 
@@ -367,11 +425,44 @@
         </div>
       </template>
     </el-drawer>
+
+    <el-dialog
+      v-model="accountEditor.visible"
+      :title="accountEditor.originalNo ? '编辑户号' : '添加户号'"
+      width="440px"
+      append-to-body
+      class="account-editor-dialog"
+    >
+      <p class="account-editor-dialog__hint">户号必填，户名和地址可稍后补。</p>
+      <el-form label-position="top" class="account-editor-form">
+        <el-form-item label="户号" required>
+          <el-input v-model="accountEditor.accountNo" maxlength="64" placeholder="请填写户号" />
+        </el-form-item>
+        <el-form-item>
+          <template #label>
+            <span>户名</span>
+            <em>选填</em>
+          </template>
+          <el-input v-model="accountEditor.accountName" maxlength="64" placeholder="请填写户名" />
+        </el-form-item>
+        <el-form-item>
+          <template #label>
+            <span>地址</span>
+            <em>选填</em>
+          </template>
+          <el-input v-model="accountEditor.address" maxlength="200" placeholder="请填写地址" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="accountEditor.visible = false">取消</el-button>
+        <el-button type="primary" @click="saveAccountEditor">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts" name="WaterOutage">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import ArrearsOutagePanel from '@/views/callcenter/water-arrears-outage/ArrearsOutagePanel.vue';
 import {
@@ -491,6 +582,34 @@ const emptyForm = (): WaterOutageSaveRequest & {
 });
 
 const form = reactive(emptyForm());
+const accountKeyword = ref('');
+const accountPage = ref(1);
+const accountPageSize = 10;
+const accountEditor = reactive({
+  visible: false,
+  originalNo: '',
+  accountNo: '',
+  accountName: '',
+  address: ''
+});
+
+const filteredAccounts = computed(() => {
+  const kw = accountKeyword.value.trim().toLowerCase();
+  const list = form.accounts || [];
+  if (!kw) return list;
+  return list.filter((row) =>
+    [row.accountNo, row.accountName, row.address].some((value) => String(value || '').toLowerCase().includes(kw))
+  );
+});
+
+const pagedAccounts = computed(() => {
+  const start = (accountPage.value - 1) * accountPageSize;
+  return filteredAccounts.value.slice(start, start + accountPageSize);
+});
+
+watch(accountKeyword, () => {
+  accountPage.value = 1;
+});
 
 const timeRange = computed({
   get: () => (form.startTime || form.endTime ? [form.startTime || '', form.endTime || ''] : null),
@@ -719,6 +838,9 @@ const loadMapUrl = async (opts: { silent?: boolean } = {}) => {
 
 const resetForm = () => {
   Object.assign(form, emptyForm());
+  accountKeyword.value = '';
+  accountPage.value = 1;
+  accountEditor.visible = false;
 };
 
 const openCreate = async () => {
@@ -816,6 +938,8 @@ const applyLegacyMapResult = (data: any) => {
         address: a.address,
         remark: a.remark
       }));
+    accountPage.value = 1;
+    accountKeyword.value = '';
   }
 };
 
@@ -836,7 +960,9 @@ const applyGisAffectedUsersResult = (payload: any) => {
     seen.add(accountNo);
     accounts.push({ accountNo });
   }
-  form.accounts = accounts;
+    form.accounts = accounts;
+    accountPage.value = 1;
+    accountKeyword.value = '';
 
   if (!form.impactScope?.trim()) {
     form.impactScope = accounts.length
@@ -928,14 +1054,60 @@ const onImportExceed = (files: File[], mode: 'replace' | 'append') => {
   onImportFile({ name: raw.name, raw, status: 'ready', uid: Date.now() } as UploadFile, mode);
 };
 
-const clearAccounts = () => {
+const clearAccounts = async () => {
+  if (dialog.readonly || !form.accounts.length) return;
+  await ElMessageBox.confirm(`确认清空当前 ${form.accounts.length} 户？`, '清空户号', { type: 'warning' });
   form.accounts = [];
+  accountPage.value = 1;
   resetImportUpload();
 };
 
-const removeAccountAt = (index: number) => {
-  if (dialog.readonly || index < 0 || index >= form.accounts.length) return;
+const removeAccount = (accountNo: string) => {
+  if (dialog.readonly) return;
+  const index = form.accounts.findIndex((row) => row.accountNo === accountNo);
+  if (index < 0) return;
   form.accounts.splice(index, 1);
+  const maxPage = Math.max(1, Math.ceil(filteredAccounts.value.length / accountPageSize) || 1);
+  if (accountPage.value > maxPage) accountPage.value = maxPage;
+};
+
+const openAccountEditor = (row?: WaterOutageAccountItem) => {
+  if (dialog.readonly) return;
+  accountEditor.originalNo = row?.accountNo || '';
+  accountEditor.accountNo = row?.accountNo || '';
+  accountEditor.accountName = row?.accountName || '';
+  accountEditor.address = row?.address || '';
+  accountEditor.visible = true;
+};
+
+const saveAccountEditor = () => {
+  const accountNo = accountEditor.accountNo.trim();
+  if (!accountNo) {
+    ElMessage.warning('请填写户号');
+    return;
+  }
+  const duplicated = form.accounts.some(
+    (row) => row.accountNo === accountNo && row.accountNo !== accountEditor.originalNo
+  );
+  if (duplicated) {
+    ElMessage.warning('该户号已在名单中');
+    return;
+  }
+  if (accountEditor.originalNo) {
+    const current = form.accounts.find((row) => row.accountNo === accountEditor.originalNo);
+    if (current) {
+      current.accountNo = accountNo;
+      current.accountName = accountEditor.accountName.trim() || undefined;
+      current.address = accountEditor.address.trim() || undefined;
+    }
+  } else {
+    form.accounts.push({
+      accountNo,
+      accountName: accountEditor.accountName.trim() || undefined,
+      address: accountEditor.address.trim() || undefined
+    });
+  }
+  accountEditor.visible = false;
 };
 
 const downloadTemplate = async () => {
@@ -943,7 +1115,7 @@ const downloadTemplate = async () => {
   const url = window.URL.createObjectURL(blob?.data || blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = '停水户号导入模板.xlsx';
+  a.download = '停水通知户号导入模板.xlsx';
   a.click();
   window.URL.revokeObjectURL(url);
 };
@@ -967,9 +1139,23 @@ const buildPayload = (status: 'DRAFT' | 'ACTIVE'): WaterOutageSaveRequest => ({
 
 const submit = async (status: 'DRAFT' | 'ACTIVE') => {
   pendingSubmitStatus.value = status;
-  if (status === 'ACTIVE' && form.templateCode === 'ARREARS' && !form.accounts.length) {
-    ElMessage.warning('生效前请先导入户号名单');
+  if (status === 'ACTIVE' && form.templateCode === 'PLANNED' && !form.accounts.length) {
+    ElMessage.warning('计划停水生效前请先维护户号名单');
     return;
+  }
+  if (status === 'ACTIVE' && form.templateCode === 'TEMPORARY' && !form.accounts.length) {
+    try {
+      await ElMessageBox.confirm('当前尚未维护户号名单，确认先保存并生效？', '名单未齐', { type: 'warning' });
+    } catch {
+      return;
+    }
+  }
+  if (dialog.mode === 'edit' && form.templateCode === 'PLANNED' && !form.accounts.length) {
+    const current = rows.value.find((row) => String(row.id) === String(dialog.id));
+    if (current?.status === 'ACTIVE') {
+      ElMessage.warning('生效中的计划停水不能清空户号名单');
+      return;
+    }
   }
   await formRef.value?.validate().catch(() => Promise.reject());
   saving.value = true;
@@ -989,7 +1175,16 @@ const submit = async (status: 'DRAFT' | 'ACTIVE') => {
 };
 
 const doActivate = async (row: WaterOutageNotice) => {
-  await ElMessageBox.confirm(`确认生效「${row.title}」？`, '生效', { type: 'warning' });
+  if (row.templateCode === 'PLANNED' && !(row.accountCount || 0)) {
+    ElMessage.warning('计划停水生效前请先维护户号名单');
+    return;
+  }
+  const incompleteTemp = row.templateCode === 'TEMPORARY' && !(row.accountCount || 0);
+  await ElMessageBox.confirm(
+    incompleteTemp ? `「${row.title}」尚未维护户号名单，确认先使其生效？` : `确认生效「${row.title}」？`,
+    incompleteTemp ? '名单未齐' : '生效',
+    { type: 'warning' }
+  );
   await activateWaterOutageNotice(row.id);
   ElMessage.success('已生效');
   await reload();
@@ -1240,6 +1435,85 @@ onUnmounted(() => {
 }
 .status-dot--ACTIVE::before {
   background: #ef4444;
+}
+.status-dot--EXPIRED::before {
+  background: #d97706;
+}
+.account-flag {
+  display: inline-block;
+  margin-left: 4px;
+  color: #d97706;
+  font-size: 11px;
+}
+.account-panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+.account-panel__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: #f5f8fc;
+}
+.account-panel__head strong {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+}
+.account-panel__head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.account-panel__body {
+  padding: 10px 12px 12px;
+}
+.account-panel__toolbar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.account-search {
+  margin: 10px 0 8px;
+}
+.account-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 88px;
+  padding: 16px 12px;
+  border: 1px dashed #d7e0ea;
+  border-radius: 8px;
+  background: #f8fafc;
+  text-align: center;
+}
+.account-empty strong {
+  color: #5b6775;
+  font-size: 13px;
+  font-weight: 600;
+}
+.account-empty span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.account-table {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.account-pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
 }
 .status-dot--RESTORED::before {
   background: #22c55e;
@@ -1742,5 +2016,50 @@ onUnmounted(() => {
   margin: 0 0 10px;
   color: var(--muted);
   font-size: 13px;
+}
+</style>
+
+<style>
+.account-editor-dialog.el-dialog {
+  border-radius: 12px;
+  overflow: hidden;
+}
+.account-editor-dialog .el-dialog__header {
+  margin-right: 0;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid #e8edf3;
+}
+.account-editor-dialog .el-dialog__title {
+  color: #1f2a37;
+  font-size: 16px;
+  font-weight: 700;
+}
+.account-editor-dialog .el-dialog__body {
+  padding: 14px 20px 6px;
+}
+.account-editor-dialog .el-dialog__footer {
+  padding: 12px 20px 16px;
+}
+.account-editor-dialog__hint {
+  margin: 0 0 12px;
+  color: #8a94a6;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.account-editor-form .el-form-item {
+  margin-bottom: 14px;
+}
+.account-editor-form .el-form-item__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #1f2a37;
+  font-weight: 600;
+}
+.account-editor-form .el-form-item__label em {
+  color: #8a94a6;
+  font-style: normal;
+  font-weight: 400;
+  font-size: 12px;
 }
 </style>
