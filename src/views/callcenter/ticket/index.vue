@@ -15,23 +15,56 @@
         :class="{ 'is-collapsed': !queryExpanded }"
       >
         <el-form-item label="工单编号">
-          <el-input v-model="query.ticketNo" clearable @keyup.enter="load" />
+          <el-input v-model="query.ticketNo" clearable @keyup.enter="handleSearch" />
         </el-form-item>
         <el-form-item label="来电号码">
-          <el-input v-model="query.callerNumber" clearable @keyup.enter="load" />
+          <el-input v-model="query.callerNumber" clearable @keyup.enter="handleSearch" />
         </el-form-item>
         <el-form-item label="状态">
-          <el-select v-model="query.ticketStatus" clearable>
-            <el-option label="待处理" value="OPEN" /><el-option label="处理中" value="PROCESSING" />
-            <el-option label="已办结" value="RESOLVED" /><el-option label="已关闭" value="CLOSED" />
+          <el-select v-model="statusFilter" clearable placeholder="全部">
+            <el-option label="待处理" value="OPEN" />
+            <el-option label="处理中" value="PROCESSING" />
+            <el-option label="已办结" value="RESOLVED" />
+            <el-option label="已关闭" value="CLOSED" />
+            <el-option label="已终止" value="TERMINATED" />
+            <el-option label="已重发" value="RESENT" />
           </el-select>
         </el-form-item>
-        <el-form-item label="紧急程度">
-          <el-select v-model="query.urgencyCode" clearable placeholder="全部">
-            <el-option v-for="level in urgencyLevels" :key="String(level.id)" :label="level.levelName" :value="level.levelCode" />
+        <el-form-item label="工单类型">
+          <el-select v-model="query.bizCategory" clearable filterable placeholder="全部">
+            <el-option v-for="item in bizCategoryOptions" :key="item" :label="item" :value="item" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="办理部门">
+          <el-select v-model="query.assignDeptName" clearable filterable allow-create default-first-option placeholder="全部">
+            <el-option v-for="item in assignDeptOptions" :key="item" :label="item" :value="item" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="工单来源">
+          <el-select
+            :model-value="callSourceSelectValue"
+            clearable
+            filterable
+            placeholder="全部"
+            @update:model-value="onCallSourceSelect"
+          >
+            <el-option v-for="item in visibleCallSourceOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="关键字">
+          <el-input v-model="query.keyword" clearable placeholder="标题 / 内容 / 诉求" @keyup.enter="handleSearch" />
+        </el-form-item>
+        <el-form-item label="城区">
+          <el-select v-model="query.district" clearable filterable placeholder="全部">
+            <el-option v-for="item in districtOptions" :key="item" :label="item" :value="item" />
           </el-select>
         </el-form-item>
         <template v-if="queryExpanded">
+          <el-form-item label="紧急程度">
+            <el-select v-model="query.urgencyCode" clearable placeholder="全部">
+              <el-option v-for="level in urgencyLevels" :key="String(level.id)" :label="level.levelName" :value="level.levelCode" />
+            </el-select>
+          </el-form-item>
           <el-form-item v-if="showDispatchNode" label="当前节点">
             <el-select v-model="query.dispatchStatus" clearable placeholder="全部">
               <template v-if="isInternalView">
@@ -132,7 +165,20 @@
         <el-table-column label="工单标题" min-width="180" show-overflow-tooltip fixed="left">
           <template #default="{ row }">{{ row.title || '-' }}</template>
         </el-table-column>
-        <el-table-column label="当前节点" width="100" align="center" fixed="left">
+        <el-table-column label="工单类型" min-width="100" show-overflow-tooltip>
+          <template #default="{ row }">{{ bizCategoryText(row) }}</template>
+        </el-table-column>
+        <el-table-column label="工单主题" min-width="120" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.bizTopicLabel || row.bizTopic || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="联系电话" prop="callerNumber" min-width="130" />
+        <el-table-column label="办理部门" min-width="120" show-overflow-tooltip>
+          <template #default="{ row }">{{ formatAssignDept(row) }}</template>
+        </el-table-column>
+        <el-table-column label="城区" min-width="100" show-overflow-tooltip>
+          <template #default="{ row }">{{ districtLabel(row.district) }}</template>
+        </el-table-column>
+        <el-table-column label="当前节点" width="100" align="center">
           <template #default="{ row }">
             <el-tag
               v-if="showDispatchNode && isFormalTicket(row)"
@@ -146,7 +192,7 @@
             <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>
-        <el-table-column v-if="activeTab === 'ALL'" label="工单类型" width="100" align="center">
+        <el-table-column v-if="activeTab === 'ALL'" label="办理类型" width="100" align="center">
           <template #default="{ row }">
             <el-tag size="small" :type="ticketKindTagType(row.ticketKind)" effect="light">{{ ticketKindLabel(row.ticketKind) }}</el-tag>
           </template>
@@ -189,6 +235,9 @@
             <el-tag size="small" effect="light" :type="ticketStatusTagType(row.ticketStatus)">{{ ticketStatusLabel(row.ticketStatus) }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="户号" min-width="120" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.accountNo || '-' }}</template>
+        </el-table-column>
         <el-table-column label="回访方式" width="100" align="center" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag size="small" effect="plain" :type="visitModeTagType(row.visitMode)">
@@ -203,19 +252,6 @@
             }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="业务类型" min-width="100" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.bizCategoryLabel || row.bizCategory || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="业务主题" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.bizTopicLabel || row.bizTopic || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="转办部门" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">{{ formatAssignDept(row) }}</template>
-        </el-table-column>
-        <el-table-column label="来电号码" prop="callerNumber" min-width="130" />
-        <el-table-column label="户号" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.accountNo || '-' }}</template>
-        </el-table-column>
         <el-table-column v-for="field in listVisibleTicketFields" :key="field.fieldCode" :label="field.fieldName" min-width="110" show-overflow-tooltip>
           <template #default="{ row }">{{ formatDynamicFieldValue(row.formData?.[field.fieldCode], field) }}</template>
         </el-table-column>
@@ -223,7 +259,7 @@
         <el-table-column label="操作" fixed="right" min-width="150" width="180" class-name="ticket-operation-column">
           <template #default="{ row }">
             <el-button link type="primary" @click="showDetail(row)">
-              {{ isTicketFinished(row) ? '查看' : '处理' }}
+              {{ ticketActionLabel(row) }}
             </el-button>
             <el-button v-if="showVisitAction(row)" link type="warning" @click="openVisitAction(row)">
               {{ visitActionLabel(row) }}
@@ -272,27 +308,33 @@ import TicketRoutingDrawer from './TicketRoutingDrawer.vue';
 import { checkPermi } from '@/utils/permission';
 import { WATER_DISPATCH_STEPS } from '@/api/callcenter/water-integration';
 import {
+  districtLabel,
   ticketKindLabel,
   visitModeLabel,
   visitNeedsFollowUp,
   visitStatusTagType,
   visitStatusWithSatisfaction
 } from '@/utils/callcenter/ticketLabels';
+import { resolveWaterBizCategory, WATER_BIZ_CATEGORY_OPTIONS } from '@/utils/callcenter/water-taxonomy';
+import { listDept } from '@/api/system/dept';
 import {
   INTERNAL_DISPATCH_STEPS,
   TICKET_HANDLE_INTERNAL,
   TICKET_HANDLE_SECONDARY,
+  canOperateInternalTicket,
   handlePathLabel,
   handlePathTagType,
   isPipeNetworkDept,
   normalizeInternalNode
 } from '@/utils/callcenter/ticketHandlePath';
+import { useUserStore } from '@/store/modules/user';
 import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
 
 const queryExpanded = ref(false);
 
 const route = useRoute();
 const router = useRouter();
+const userStore = useUserStore();
 /** 默认收起次要筛选项，下钻/高级条件时自动展开 */
 const loading = ref(false);
 const rows = ref<TicketVO[]>([]);
@@ -303,6 +345,66 @@ const canChangeUrgency = checkPermi(['callcenter:ticket:update-urgency']);
 const canManageRouting = checkPermi(['callcenter:ticket-routing:manage']);
 const routingDrawer = ref<InstanceType<typeof TicketRoutingDrawer>>();
 const query = reactive<TicketQuery>({ pageNum: 1, pageSize: 20, ticketKind: 'formal' });
+const statusFilter = ref<string | undefined>();
+const bizCategoryOptions = WATER_BIZ_CATEGORY_OPTIONS;
+const districtOptions = ['城东区', '城西区', '城北区', '城南新区', '经开区', '海湖新区', '生物园区', '装备园区', '多巴', '其他'];
+const callSourceOptions = [
+  { label: '用户来电', value: 'USER' },
+  { label: '内部人员', value: 'internalStaff' },
+  { label: '市政府', value: 'municipalGovernment' },
+  { label: '物业公司', value: 'propertyManagementCompany' },
+  { label: '12345转办', value: 'GOV_12345' },
+  { label: '媒体来电', value: 'MEDIA' },
+  { label: '部门反馈', value: 'DEPT' }
+];
+const govCallSourceOptions = [
+  { label: '市政府', value: 'municipalGovernment' },
+  { label: '12345转办', value: 'GOV_12345' }
+];
+const visibleCallSourceOptions = computed(() => (activeTab.value === 'gov' ? govCallSourceOptions : callSourceOptions));
+const isGovListSource = (value?: string) => {
+  const source = String(value || '').trim();
+  if (!source || source.toUpperCase() === 'GOV' || source.toUpperCase() === 'GOVERNMENT') return true;
+  return govCallSourceOptions.some((item) => item.value === source);
+};
+const callSourceSelectValue = computed(() => {
+  const value = query.callSource;
+  if (activeTab.value === 'gov' && isGovListSource(value) && (!value || ['GOV', 'GOVERNMENT'].includes(String(value).toUpperCase()))) {
+    return undefined;
+  }
+  return value;
+});
+const onCallSourceSelect = (value?: string) => {
+  if (activeTab.value === 'gov') {
+    query.callSource = value || 'GOV';
+    return;
+  }
+  query.callSource = value || undefined;
+};
+const fallbackAssignDepts = [
+  '管网管理部',
+  '生产管理部',
+  '营销管理部',
+  '水质检测中心',
+  '二次供水管理部',
+  '多巴水司',
+  '计量中心',
+  '水务工程建设公司',
+  '规划建设部',
+  '客服中心'
+];
+const assignDeptOptions = ref<string[]>([...fallbackAssignDepts]);
+const syncStatusFilter = () => {
+  const value = statusFilter.value;
+  if (value === 'TERMINATED' || value === 'RESENT') {
+    query.ticketStatus = undefined;
+    query.handleState = value;
+    return;
+  }
+  query.handleState = undefined;
+  query.ticketStatus = value ? (value as TicketQuery['ticketStatus']) : undefined;
+};
+const bizCategoryText = (row: TicketVO) => resolveWaterBizCategory(row.bizCategoryLabel || row.bizCategory) || '-';
 /** 创建时间区间（日期）；查询时展开为起止时分秒 */
 const createTimeRange = ref<[string, string] | undefined>();
 const syncCreateTimeRange = () => {
@@ -363,7 +465,7 @@ const kindHints: Record<TicketViewMode, string> = {
   simple: '简易办结（含原信息反馈）查询；建单请在来电弹屏完成',
   ALL: '全部工单合并查看（含正式二级/正式内部/简易）；建单请在来电弹屏完成',
   gov: '政府类来源工单（12345 / 市政府等）',
-  internal: '正式·内部本地办理（非管网转办）；统计计入正式工单，仅转办部门可见可操作',
+  internal: '正式·内部本地办理（非管网转办）；统计计入正式工单。转办部门办理本部门工单，业务管理员和超级管理员可查看全部',
   aiDrafts: '审核智能体根据通话自动生成的工单草稿，通过后写入正式业务单'
 };
 const kindHint = computed(() => kindHints[activeTab.value] || '');
@@ -421,6 +523,8 @@ const listCacheKey = () =>
     query.ticketNo || '',
     query.callerNumber || '',
     query.ticketStatus || '',
+    query.handleState || '',
+    query.keyword || '',
     query.urgencyCode || '',
     query.dispatchStatus || '',
     query.createTimeBegin || '',
@@ -458,6 +562,7 @@ const load = async (options?: { soft?: boolean }) => {
   else if (!rows.value.length) loading.value = true;
   try {
     syncCreateTimeRange();
+    syncStatusFilter();
     query.dynamicFilters = buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value);
     const searchQuery = {
       ...query,
@@ -475,6 +580,7 @@ const load = async (options?: { soft?: boolean }) => {
 };
 const exportCurrentTickets = async () => {
   syncCreateTimeRange();
+  syncStatusFilter();
   const dynamicFilters = buildDynamicFilters(querySchemaFields.value, dynamicQueryValues.value);
   const data = {
     ...query,
@@ -493,6 +599,9 @@ const resetQuery = () => {
   query.ticketNo = '';
   query.callerNumber = '';
   query.ticketStatus = undefined;
+  query.handleState = undefined;
+  statusFilter.value = undefined;
+  query.keyword = undefined;
   query.urgencyCode = undefined;
   query.dispatchStatus = undefined;
   // 保留字段模板与动态筛选项，只清空已填值，避免重置后条件行变少
@@ -543,10 +652,12 @@ const applyReportDrillQuery = () => {
   applyViewMode(mode);
   if (fromDashboardTodo) {
     query.ticketStatus = 'OPEN';
+    statusFilter.value = 'OPEN';
   } else if (fromDashboardStatus) {
     const status = String(q.ticketStatus).toUpperCase();
     if (['OPEN', 'PROCESSING', 'RESOLVED', 'CLOSED'].includes(status)) {
       query.ticketStatus = status as TicketQuery['ticketStatus'];
+      statusFilter.value = status;
     }
   }
   if (q.callSource) query.callSource = String(q.callSource);
@@ -563,10 +674,7 @@ const applyReportDrillQuery = () => {
     fromDashboardNode
     || fromDashboardVisit
     || q.beginDate
-    || q.bizCategory
     || q.bizTopic
-    || q.district
-    || q.assignDeptName
   ) {
     queryExpanded.value = true;
   }
@@ -575,10 +683,7 @@ const applyReportDrillQuery = () => {
 const drillFilterTags = computed(() => {
   const tags: Array<{ key: string; label: string }> = [];
   if (query.visitOnly) tags.push({ key: 'visitOnly', label: '仅回访工单' });
-  if (query.bizCategory) tags.push({ key: 'bizCategory', label: `类别：${query.bizCategory}` });
   if (query.bizTopic) tags.push({ key: 'bizTopic', label: `主题：${query.bizTopic}` });
-  if (query.district) tags.push({ key: 'district', label: `片区：${query.district}` });
-  if (query.assignDeptName) tags.push({ key: 'assignDeptName', label: `部门：${query.assignDeptName}` });
   return tags;
 });
 
@@ -633,11 +738,25 @@ const isTicketFinished = (row: TicketVO) => {
   const status = String(row.ticketStatus || '').toUpperCase();
   return status === 'RESOLVED' || status === 'CLOSED';
 };
+const canOperateTicketRow = (row: TicketVO) =>
+  canOperateInternalTicket({
+    handlePath: row.handlePath,
+    assignDeptName: row.assignDeptName,
+    assignDeptCode: row.assignDeptCode,
+    roles: userStore.roles,
+    deptId: userStore.deptId,
+    deptName: userStore.deptName
+  });
+const ticketActionLabel = (row: TicketVO) => {
+  if (isTicketFinished(row) || (isInternalTicket(row) && !canOperateTicketRow(row))) return '查看';
+  return '处理';
+};
 /** 未办结：待回访/进行中/失败可点；已办结：仅失败/未完成保留「继续回访」 */
 const showVisitAction = (row: TicketVO) => {
   const mode = String(row.visitMode || '').toUpperCase();
   if (mode !== 'MANUAL' && mode !== 'AI') return false;
   const status = String(row.visitStatus || '').toUpperCase();
+  if (isInternalTicket(row) && !canOperateTicketRow(row)) return status === 'DONE';
   if (isTicketFinished(row)) return visitNeedsFollowUp(status);
   return status === 'PENDING' || status === 'IN_PROGRESS' || visitNeedsFollowUp(status) || status === 'DONE';
 };
@@ -727,10 +846,23 @@ const nodeTitleOf = (row: TicketVO) => {
 const openCreatedTicket = (id: string | number) => {
   openProcessPage(id);
 };
+const loadAssignDepts = async () => {
+  try {
+    const response = await listDept();
+    const names = (response.data || [])
+      .map((item) => String(item.deptName || '').trim())
+      .filter((name) => name && name !== '西宁供水');
+    if (names.length) {
+      assignDeptOptions.value = [...new Set([...fallbackAssignDepts, ...names])];
+    }
+  } catch {
+    assignDeptOptions.value = [...fallbackAssignDepts];
+  }
+};
 onMounted(async () => {
   applyReportDrillQuery();
   applyViewMode(resolveViewMode());
-  const [templates] = await Promise.all([listFormTemplates('TICKET'), loadUrgencyLevels(), load()]);
+  const [templates] = await Promise.all([listFormTemplates('TICKET'), loadUrgencyLevels(), loadAssignDepts(), load()]);
   ticketTemplates.value = (templates.data || []).filter((template) => template.enabled);
   // 单模板：不展示下拉、不把 templateId 带进列表查询（避免滤掉旧单），只预载动态筛选项
   if (ticketTemplates.value.length === 1) {
@@ -761,14 +893,13 @@ watch(
     const mode = resolveViewMode();
     const expectedKind =
       mode === 'gov' || mode === 'ALL' ? 'ALL' : mode === 'internal' ? 'formal' : mode;
-    const expectedSource = mode === 'gov' ? 'GOV' : undefined;
     const expectedHandle =
       mode === 'internal' ? TICKET_HANDLE_INTERNAL : mode === 'formal' ? TICKET_HANDLE_SECONDARY : undefined;
     if (
       mode === activeTab.value &&
       mode !== 'aiDrafts' &&
       query.ticketKind === expectedKind &&
-      (expectedSource ? query.callSource === expectedSource : true) &&
+      (mode === 'gov' ? isGovListSource(query.callSource) : true) &&
       (expectedHandle ? query.handlePath === expectedHandle : true)
     ) {
       return;

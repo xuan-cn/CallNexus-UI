@@ -783,9 +783,14 @@ let transcriptStreamSessionId: string | number | undefined;
 const directionOptions: Array<{ label: string; value: CallDirection }> = [
   { label: '呼入', value: 'INBOUND' },
   { label: '呼出', value: 'OUTBOUND' },
-  { label: '内部通话', value: 'INTERNAL' },
   { label: '未知', value: 'UNKNOWN' }
 ];
+const directionLabels: Record<string, string> = {
+  INBOUND: '呼入',
+  OUTBOUND: '呼出',
+  INTERNAL: '内部通话',
+  UNKNOWN: '未知'
+};
 const statusOptions: Array<{ label: string; value: CallStatus }> = [
   { label: '已创建', value: 'CREATED' },
   { label: '振铃中', value: 'RINGING' },
@@ -825,7 +830,7 @@ const queryParams = reactive<CallRecordQuery>({
 });
 const startedAtRange = ref<[string, string]>();
 
-const directionLabel = (value: CallDirection) => directionOptions.find((item) => item.value === value)?.label || value;
+const directionLabel = (value: CallDirection) => directionLabels[value] || value;
 const statusLabel = (value: CallStatus) => statusOptions.find((item) => item.value === value)?.label || value;
 const isMissedCall = (record: Partial<CallRecordVO>) => record.direction === 'INBOUND' && record.callStatus === 'ENDED' && !record.answeredAt;
 /** 未接回拨号码：呼入取主叫 */

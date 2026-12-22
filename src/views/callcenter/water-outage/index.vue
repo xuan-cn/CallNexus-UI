@@ -57,35 +57,40 @@
           class="outage-table"
           empty-text="暂无停水通知，点击右上角新增"
         >
-          <el-table-column label="类型" width="96">
+          <el-table-column label="类型" width="88">
             <template #default="{ row }">
               <span class="type-chip" :class="`type-chip--${row.templateCode}`">
                 {{ row.templateLabel || templateLabel(row.templateCode) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="标题" min-width="160" show-overflow-tooltip>
+          <el-table-column label="标题" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="notice-title">{{ row.title || '未命名通知' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="影响范围" min-width="160" show-overflow-tooltip>
+          <el-table-column label="影响范围" min-width="120" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="scope-text">{{ row.impactScope || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="户数" width="88" align="center">
+          <el-table-column label="阀门口径" width="84" align="center" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span>{{ valveSizeOf(row) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="户数" width="72" align="center">
             <template #default="{ row }">
               <span>{{ row.accountCount ?? 0 }}</span>
               <span v-if="row.accountsIncomplete" class="account-flag">未齐</span>
             </template>
           </el-table-column>
-          <el-table-column label="停水时段" width="210">
+          <el-table-column label="停水时段" min-width="200" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="time-text">{{ shortTime(row.startTime) || '—' }} ~ {{ shortTime(row.endTime) || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="96" align="center">
+          <el-table-column label="状态" width="88" align="center">
             <template #default="{ row }">
               <span class="status-dot" :class="row.expired ? 'status-dot--EXPIRED' : `status-dot--${row.status}`">
                 {{ row.statusLabel || statusLabel(row.status) }}
@@ -199,6 +204,9 @@
             <el-form-item label="发布单位" prop="sourceUnit" required>
               <el-input v-model="form.sourceUnit" placeholder="如：城北分公司" />
             </el-form-item>
+            <el-form-item label="阀门口径">
+              <el-input v-model="form.extra.valveSize" maxlength="20" placeholder="如：DN100" />
+            </el-form-item>
           </template>
 
           <template v-else-if="form.templateCode === 'TEMPORARY'">
@@ -233,6 +241,11 @@
               <el-col v-if="form.subTemplate === 'REPAIR_VALVE'" :span="12">
                 <el-form-item label="关阀位置">
                   <el-input v-model="form.extra.valveLocation" placeholder="如：某某路某某号阀门" />
+                </el-form-item>
+              </el-col>
+              <el-col v-if="form.subTemplate === 'REPAIR_VALVE'" :span="12">
+                <el-form-item label="阀门口径">
+                  <el-input v-model="form.extra.valveSize" maxlength="20" placeholder="如：DN100" />
                 </el-form-item>
               </el-col>
               <el-col v-if="form.subTemplate === 'REPAIR_VALVE'" :span="12">
@@ -679,6 +692,10 @@ const templateLabel = (code?: string) =>
   || code
   || '-';
 const statusLabel = (code?: string) => OUTAGE_STATUS_OPTIONS.find((i) => i.value === code)?.label || code || '-';
+const valveSizeOf = (row: WaterOutageNotice) => {
+  const value = String(row.extra?.valveSize || '').trim();
+  return value || '—';
+};
 const templateHint = (code: string) => {
   if (code === 'PLANNED') return '天地图画范围';
   if (code === 'TEMPORARY') return '维修 / 加压站';

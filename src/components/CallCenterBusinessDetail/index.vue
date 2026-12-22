@@ -80,7 +80,7 @@
         </ol>
 
         <div v-if="canProcessTicket || (isFormalTicket && hasVisitPlan)" class="ticket-action-bar">
-          <template v-if="canProcessTicket">
+          <template v-if="canProcessTicket && canOperateInternalTicketFlag">
           <span class="ticket-action-bar__label">办理操作</span>
             <el-button size="small" :disabled="processBusy" @click="openProcessDialog('FOLLOW')">跟进</el-button>
             <template v-if="showSecondaryOps">
@@ -128,14 +128,14 @@
                   @click="openVisitRecords"
                 >查看回访</el-button>
                 <el-button
-                  v-if="hasVisitPlan && !visitDone"
+                  v-if="hasVisitPlan && !visitDone && canOperateInternalTicketFlag"
                   size="small"
                   type="primary"
                   :disabled="processBusy"
                   @click="openProcessDialog('SATISFACTION', { edit: true })"
                 >登记结果</el-button>
                 <el-button
-                  v-else-if="hasVisitPlan && visitDone"
+                  v-else-if="hasVisitPlan && visitDone && canOperateInternalTicketFlag"
                   size="small"
                   :disabled="processBusy"
                   @click="openProcessDialog('SATISFACTION', { edit: true })"
@@ -426,18 +426,19 @@
               <div class="dispatch-attach">
                 <div v-if="internalArrivalAttachItems.length" class="dispatch-attach__block">
                   <span class="dispatch-attach__group">进场</span>
-                  <div class="dispatch-attach__images">
-                    <a
+                  <div v-if="internalArrivalImageUrls.length" class="dispatch-attach__images">
+                    <el-image
                       v-for="(file, fIdx) in internalArrivalAttachItems.filter((f) => f.isImage)"
                       :key="`arr-img-${fIdx}-${file.url}`"
                       class="dispatch-attach__thumb"
-                      :href="file.url"
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      :src="file.url"
+                      :alt="file.name"
+                      :preview-src-list="internalArrivalImageUrls"
+                      :initial-index="fIdx"
+                      fit="cover"
+                      preview-teleported
                       :title="file.name"
-                    >
-                      <img :src="file.url" :alt="file.name" />
-                    </a>
+                    />
                   </div>
                   <div class="dispatch-attach__files">
                     <a
@@ -452,18 +453,19 @@
                 </div>
                 <div v-if="internalHandleAttachItems.length" class="dispatch-attach__block">
                   <span class="dispatch-attach__group">处理</span>
-                  <div class="dispatch-attach__images">
-                    <a
+                  <div v-if="internalHandleImageUrls.length" class="dispatch-attach__images">
+                    <el-image
                       v-for="(file, fIdx) in internalHandleAttachItems.filter((f) => f.isImage)"
                       :key="`hdl-img-${fIdx}-${file.url}`"
                       class="dispatch-attach__thumb"
-                      :href="file.url"
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      :src="file.url"
+                      :alt="file.name"
+                      :preview-src-list="internalHandleImageUrls"
+                      :initial-index="fIdx"
+                      fit="cover"
+                      preview-teleported
                       :title="file.name"
-                    >
-                      <img :src="file.url" :alt="file.name" />
-                    </a>
+                    />
                   </div>
                   <div class="dispatch-attach__files">
                     <a
@@ -489,20 +491,21 @@
                 </div>
                 <p class="dispatch-followups__content">{{ item.content || '-' }}</p>
                 <div v-if="internalFollowAttachItems(item).length" class="dispatch-attach">
-                  <div class="dispatch-attach__images">
-                    <a
+                  <div v-if="attachImageUrls(internalFollowAttachItems(item)).length" class="dispatch-attach__images">
+                    <el-image
                       v-for="(file, fIdx) in internalFollowAttachItems(item).filter((f) => f.isImage)"
                       :key="`ifu-img-${idx}-${fIdx}`"
                       class="dispatch-attach__thumb"
-                      :href="file.url"
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      :src="file.url"
+                      :alt="file.name"
+                      :preview-src-list="attachImageUrls(internalFollowAttachItems(item))"
+                      :initial-index="fIdx"
+                      fit="cover"
+                      preview-teleported
                       :title="file.name"
-                    >
-                      <img :src="file.url" :alt="file.name" />
-                    </a>
+                    />
                   </div>
-                  <div class="dispatch-attach__files">
+                  <div v-if="internalFollowAttachItems(item).some((f) => !f.isImage)" class="dispatch-attach__files">
                     <a
                       v-for="(file, fIdx) in internalFollowAttachItems(item).filter((f) => !f.isImage)"
                       :key="`ifu-file-${idx}-${fIdx}`"
@@ -649,14 +652,30 @@
                   </div>
                   <p class="dispatch-followups__content">{{ item.content || '-' }}</p>
                   <div v-if="followUpAttachments(item).length" class="dispatch-attach">
-                    <a
-                      v-for="(file, fIdx) in followUpAttachments(item)"
-                      :key="`fu-file-${idx}-${fIdx}`"
-                      class="dispatch-attach__link"
-                      :href="file.url"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >{{ file.name }}</a>
+                    <div v-if="attachImageUrls(followUpAttachments(item)).length" class="dispatch-attach__images">
+                      <el-image
+                        v-for="(file, fIdx) in followUpAttachments(item).filter((f) => f.isImage)"
+                        :key="`fu-img-${idx}-${fIdx}`"
+                        class="dispatch-attach__thumb"
+                        :src="file.url"
+                        :alt="file.name"
+                        :preview-src-list="attachImageUrls(followUpAttachments(item))"
+                        :initial-index="fIdx"
+                        fit="cover"
+                        preview-teleported
+                        :title="file.name"
+                      />
+                    </div>
+                    <div v-if="followUpAttachments(item).some((f) => !f.isImage)" class="dispatch-attach__files">
+                      <a
+                        v-for="(file, fIdx) in followUpAttachments(item).filter((f) => !f.isImage)"
+                        :key="`fu-file-${idx}-${fIdx}`"
+                        class="dispatch-attach__link"
+                        :href="file.url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >{{ file.name }}</a>
+                    </div>
                   </div>
                 </li>
               </ul>
@@ -762,17 +781,19 @@
                           v-if="processEventAttachItems(item).some((f) => f.isImage)"
                           class="process-log__images"
                         >
-                          <a
+                          <el-image
                             v-for="(file, fIdx) in processEventAttachItems(item).filter((f) => f.isImage)"
                             :key="`pe-img-${item.id}-${fIdx}`"
                             class="process-log__thumb"
-                            :href="file.url"
-                            target="_blank"
-                            rel="noopener noreferrer"
+                            :src="file.url"
+                            :alt="file.name"
+                            :preview-src-list="attachImageUrls(processEventAttachItems(item))"
+                            :initial-index="fIdx"
+                            fit="cover"
+                            preview-teleported
+                            lazy
                             :title="file.name"
-                          >
-                            <img :src="file.url" :alt="file.name" loading="lazy" />
-                          </a>
+                          />
                         </div>
                         <div
                           v-if="processEventAttachItems(item).some((f) => !f.isImage)"
@@ -1434,10 +1455,12 @@ import {
 } from '@/api/callcenter/water-integration';
 import {
   INTERNAL_DISPATCH_STEPS,
+  canOperateInternalTicket,
   isInternalHandlePath,
   isPipeNetworkDept,
   normalizeInternalNode
 } from '@/utils/callcenter/ticketHandlePath';
+import { useUserStore } from '@/store/modules/user';
 import { useDict } from '@/utils/dict';
 import { listDept } from '@/api/system/dept';
 import type { DeptVO } from '@/api/system/dept/types';
@@ -1544,6 +1567,8 @@ const dispatchAttachmentItems = computed(() => parseDispatchAttachments(waterDis
 const dispatchImageItems = computed(() => dispatchAttachmentItems.value.filter((item) => item.isImage));
 const dispatchFileItems = computed(() => dispatchAttachmentItems.value.filter((item) => !item.isImage));
 const dispatchImageUrls = computed(() => dispatchImageItems.value.map((item) => item.url));
+const attachImageUrls = (items: Array<{ url: string; isImage: boolean }>) =>
+  items.filter((item) => item.isImage && item.url).map((item) => item.url);
 const dispatchFollowUps = computed(() => waterDispatch.value?.followUps?.filter((item) => item?.content || item?.attachments) || []);
 const followUpAttachments = (item: { attachments?: string }) => parseDispatchAttachments(item?.attachments);
 const processEvents = ref<TicketProcessEventVO[]>([]);
@@ -1669,6 +1694,18 @@ const isInternalTicket = computed(() => {
   if (isPipeNetworkDept(ticketDetail.value?.assignDeptName)) return false;
   return isInternalHandlePath(ticketDetail.value?.handlePath);
 });
+const userStore = useUserStore();
+const canOperateInternalTicketFlag = computed(() => {
+  if (!isInternalTicket.value) return true;
+  return canOperateInternalTicket({
+    handlePath: ticketDetail.value?.handlePath,
+    assignDeptName: ticketDetail.value?.assignDeptName,
+    assignDeptCode: ticketDetail.value?.assignDeptCode,
+    roles: userStore.roles,
+    deptId: userStore.deptId,
+    deptName: userStore.deptName
+  });
+});
 const isSecondaryFormalTicket = computed(() => isFormalTicket.value && !isInternalTicket.value);
 const formatInternalTime = (value?: string) => {
   const text = String(value || '').trim();
@@ -1771,6 +1808,8 @@ const mapOssIdsToItems = (raw?: string | null) => {
 };
 const internalArrivalAttachItems = computed(() => mapOssIdsToItems(ticketDetail.value?.arrivalAttachments));
 const internalHandleAttachItems = computed(() => mapOssIdsToItems(ticketDetail.value?.handleAttachments));
+const internalArrivalImageUrls = computed(() => attachImageUrls(internalArrivalAttachItems.value));
+const internalHandleImageUrls = computed(() => attachImageUrls(internalHandleAttachItems.value));
 const internalFollowAttachItems = (item: { attachments?: string }) => mapOssIdsToItems(item?.attachments);
 
 watch(
@@ -1843,7 +1882,7 @@ const canSecondarySync = computed(() => {
   return Boolean(ticketDetail.value?.externalTicketNo || waterDispatch.value?.externalTicketNo);
 });
 const canInternalSecondaryOps = computed(() => {
-  if (!isInternalTicket.value || !isFormalTicket.value || !canProcessTicket.value) return false;
+  if (!canOperateInternalTicketFlag.value || !isInternalTicket.value || !isFormalTicket.value || !canProcessTicket.value) return false;
   const status = currentDispatchStatus.value;
   return status !== '办结' && status !== '终止' && ticketDetail.value?.terminatedFlag !== '是';
 });
@@ -1868,6 +1907,7 @@ const secondaryOpsDisabledHint = computed(() => {
 });
 /** 正式单上报后才可回访/满意度；内部单上报/处理中也可；简易/反馈不限制 */
 const canVisitOrSatisfaction = computed(() => {
+  if (isInternalTicket.value && !canOperateInternalTicketFlag.value) return false;
   if (!isFormalTicket.value) return true;
   const status = currentDispatchStatus.value || '';
   if (isInternalTicket.value) {
@@ -3444,7 +3484,9 @@ defineExpose({
     box-shadow: 0 2px 8px rgba(37, 99, 235, 0.16);
   }
 
-  img {
+  img,
+  :deep(.el-image__inner),
+  :deep(.el-image__wrapper) {
     display: block;
     width: 100%;
     height: 100%;
@@ -3554,7 +3596,9 @@ defineExpose({
   cursor: pointer;
   background: #f5f7fa;
 
-  img {
+  img,
+  :deep(.el-image__inner),
+  :deep(.el-image__wrapper) {
     display: block;
     width: 100%;
     height: 100%;

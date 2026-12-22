@@ -12,6 +12,8 @@ export const useUserStore = defineStore('user', () => {
   const nickname = ref('');
   const userId = ref<string | number>('');
   const tenantId = ref<string>('');
+  const deptId = ref<string | number>('');
+  const deptName = ref('');
   const avatar = ref('');
   const roles = ref<Array<string>>([]); // 用户角色编码集合 → 判断路由权限
   const permissions = ref<Array<string>>([]); // 用户权限编码集合 → 判断按钮权限
@@ -52,6 +54,8 @@ export const useUserStore = defineStore('user', () => {
       avatar.value = profile;
       userId.value = user.userId;
       tenantId.value = user.tenantId;
+      deptId.value = user.deptId ?? '';
+      deptName.value = user.deptName || '';
       return Promise.resolve();
     }
     return Promise.reject(err);
@@ -67,6 +71,8 @@ export const useUserStore = defineStore('user', () => {
       token.value = '';
       roles.value = [];
       permissions.value = [];
+      deptId.value = '';
+      deptName.value = '';
       removeToken();
     }
   };
@@ -78,6 +84,8 @@ export const useUserStore = defineStore('user', () => {
   return {
     userId,
     tenantId,
+    deptId,
+    deptName,
     token,
     nickname,
     avatar,

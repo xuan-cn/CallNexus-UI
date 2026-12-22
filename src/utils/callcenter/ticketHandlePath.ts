@@ -2,6 +2,7 @@
 
 export const TICKET_HANDLE_SECONDARY = 'SECONDARY';
 export const TICKET_HANDLE_INTERNAL = 'INTERNAL';
+export const BIZ_ADMIN_ROLE_KEY = 'bizadmin';
 
 /** Exact system dept name that triggers secondary push */
 export const PIPE_NETWORK_DEPT_NAME = '管网管理部';
@@ -35,6 +36,51 @@ export function handlePathLabel(handlePath?: string | null): string {
 
 export function handlePathTagType(handlePath?: string | null): 'success' | 'warning' | 'info' {
   return isInternalHandlePath(handlePath) ? 'success' : 'warning';
+}
+
+function normalizeDeptName(name?: string | null): string {
+  return String(name || '')
+    .trim()
+    .replace(/[/\\]+\s*$/, '')
+    .trim();
+}
+
+function roleKeys(roles?: Array<string> | null): string[] {
+  return (roles || []).map((role) => String(role || '').trim().toLowerCase()).filter(Boolean);
+}
+
+/** 超管、业务管理员可查看全部内部工单 */
+export function canViewAllInternalTickets(roles?: Array<string> | null): boolean {
+  const keys = roleKeys(roles);
+  return keys.includes('superadmin') || keys.includes(BIZ_ADMIN_ROLE_KEY);
+}
+
+/**
+ * 内部工单办理：仅超管或转办部门人员。
+ * 业务管理员默认可看不可办；若本人就在转办部门，仍按部门人员办理。
+ */
+export function canOperateInternalTicket(options: {
+  handlePath?: string | null;
+  assignDeptName?: string | null;
+  assignDeptCode?: string | number | null;
+  roles?: Array<string> | null;
+  deptId?: string | number | null;
+  deptName?: string | null;
+}): boolean {
+  if (isPipeNetworkDept(options.assignDeptName) || !isInternalHandlePath(options.handlePath)) {
+    return true;
+  }
+  if (roleKeys(options.roles).includes('superadmin')) {
+    return true;
+  }
+  const assignCode = String(options.assignDeptCode ?? '').trim();
+  const deptId = options.deptId == null || options.deptId === '' ? '' : String(options.deptId);
+  if (assignCode && deptId && assignCode === deptId) {
+    return true;
+  }
+  const assignName = normalizeDeptName(options.assignDeptName);
+  const deptName = normalizeDeptName(options.deptName);
+  return Boolean(assignName && deptName && assignName === deptName);
 }
 
 /** Map legacy internal node names for display */

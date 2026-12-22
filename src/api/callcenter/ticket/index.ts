@@ -207,8 +207,12 @@ export interface TicketQuery extends PageQuery {
   bizCategory?: string;
   /** 业务主题（报表下钻） */
   bizTopic?: string;
-  /** 片区（报表下钻） */
+  /** 片区 / 城区（报表下钻与列表筛选） */
   district?: string;
+  /** 标题、诉求、来电号码或表单内容关键字 */
+  keyword?: string;
+  /** TERMINATED=已终止，RESENT=已重发 */
+  handleState?: string;
   /** 转办部门名称（报表下钻） */
   assignDeptName?: string;
   /** SECONDARY | INTERNAL */
