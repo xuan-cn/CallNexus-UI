@@ -129,7 +129,20 @@
 
             <div class="agent-card-foot">
               <span>签入 {{ agent.signedInAt || '-' }}</span>
-              <el-button v-hasPermi="['callcenter:agent-monitor:query']" link type="primary" @click="openDetail(agent)">查看详情</el-button>
+              <div class="agent-actions">
+                <el-button
+                  v-if="canMonitor(agent)"
+                  v-hasPermi="['callcenter:dispatch-control:monitor']"
+                  link
+                  type="primary"
+                  :loading="monitoringAgentId === agent.agentId"
+                  :disabled="monitoringAgentId != null"
+                  @click="startMonitor(agent)"
+                >
+                  监听
+                </el-button>
+                <el-button v-hasPermi="['callcenter:agent-monitor:query']" link type="primary" @click="openDetail(agent)">查看详情</el-button>
+              </div>
             </div>
           </article>
         </div>
@@ -215,6 +228,8 @@
 </template>
 
 <script setup name="AgentMonitor" lang="ts">
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { startDispatchMonitor } from '@/api/callcenter/dispatch-control';
 import {
   getAgentMonitorOverview,
   listAgentMonitor,
@@ -248,6 +263,7 @@ const total = ref(0);
 const callTotal = ref(0);
 const presenceTotal = ref(0);
 const agents = ref<AgentMonitorVO[]>([]);
+const monitoringAgentId = ref<AgentMonitorVO['agentId']>();
 const calls = ref<AgentMonitorCallVO[]>([]);
 const presenceLogs = ref<AgentMonitorPresenceLogVO[]>([]);
 const skillGroups = ref<AgentMonitorSkillGroupVO[]>([]);
@@ -307,6 +323,33 @@ const refreshAll = async (options: { initial?: boolean; manual?: boolean } = {})
     refreshing.value = false;
     initialLoading.value = false;
     manualRefreshing.value = false;
+  }
+};
+
+const canMonitor = (agent: AgentMonitorVO) =>
+  Boolean(agent.extension && agent.currentBusinessCallId && ['ANSWERED', 'BRIDGED'].includes(agent.currentCallState || ''));
+
+const startMonitor = async (agent: AgentMonitorVO) => {
+  const { agentId, extension, currentBusinessCallId } = agent;
+  if (monitoringAgentId.value != null || !currentBusinessCallId || !extension || !canMonitor(agent)) return;
+  monitoringAgentId.value = agentId;
+  try {
+    const confirmed = await ElMessageBox.confirm(
+      `确认监听 ${agent.agentName}（分机 ${extension}）的当前通话？请在调度台绑定的分机上接听，挂断该分机即可退出监听。`,
+      '监听确认',
+      { confirmButtonText: '开始监听', cancelButtonText: '取消' }
+    ).catch(() => false);
+    if (!confirmed) return;
+    // 确认期间页面可能已自动刷新，不能把监听请求转到下一通电话。
+    const current = agents.value.find((item) => item.agentId === agentId);
+    if (!current || current.currentBusinessCallId !== currentBusinessCallId || current.extension !== extension || !canMonitor(current)) {
+      ElMessage.warning('坐席通话已变化，请重新选择');
+      return;
+    }
+    await startDispatchMonitor(currentBusinessCallId, { targetExtension: extension });
+    ElMessage.success('监听呼叫已提交，请在调度分机上接听');
+  } finally {
+    monitoringAgentId.value = undefined;
   }
 };
 
@@ -679,6 +722,11 @@ onBeforeUnmount(() => {
   gap: 10px;
   min-height: 20px;
   margin-top: 3px;
+}
+
+.agent-actions {
+  display: flex;
+  flex-shrink: 0;
 }
 
 .agent-card-foot > span {
