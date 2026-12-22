@@ -922,6 +922,7 @@ import {
 } from '@/utils/callcenter/ticketLabels';
 import {
   INTERNAL_DISPATCH_STEPS,
+  canOperateInternalTicket,
   isInternalHandlePath,
   isPipeNetworkDept,
   normalizeInternalNode
@@ -961,6 +962,18 @@ const isFormal = computed(() => !ticket.value?.ticketKind || ticket.value.ticket
 const isInternalTicket = computed(() => {
   if (isPipeNetworkDept(ticket.value?.assignDeptName)) return false;
   return isInternalHandlePath(ticket.value?.handlePath);
+});
+/** 内部工单：超管或转办部门可办理；业务管理员默认只看 */
+const canOperateInternal = computed(() => {
+  if (!isInternalTicket.value) return true;
+  return canOperateInternalTicket({
+    handlePath: ticket.value?.handlePath,
+    assignDeptName: ticket.value?.assignDeptName,
+    assignDeptCode: ticket.value?.assignDeptCode,
+    roles: userStore.roles,
+    deptId: userStore.deptId,
+    deptName: userStore.deptName
+  });
 });
 const isSecondaryFormal = computed(() => isFormal.value && !isInternalTicket.value);
 const dispatchStatus = computed(() => {
@@ -1011,30 +1024,33 @@ const canResolve = computed(() => {
   return hasReachedReport.value;
 });
 const canInternalSign = computed(
-  () => isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '待签收'
+  () => canOperateInternal.value && isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '待签收'
 );
 /** 首次派工：仅「已签收」 */
 const canInternalDispatchFirst = computed(
-  () => isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '已签收'
+  () => canOperateInternal.value && isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '已签收'
 );
 /** 已派工后允许改责任人，文案用「改派」，避免误以为未派工 */
 const canInternalRedispatch = computed(
-  () => isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '派工'
+  () => canOperateInternal.value && isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '派工'
 );
 const canInternalArrive = computed(
   () =>
+    canOperateInternal.value &&
     isInternalTicket.value &&
     isTicketActive.value &&
     (dispatchStatus.value === '派工' || dispatchStatus.value === '进场' || dispatchStatus.value === '处理中')
 );
 const canInternalProcess = computed(
   () =>
+    canOperateInternal.value &&
     isInternalTicket.value &&
     isTicketActive.value &&
     (dispatchStatus.value === '进场' || dispatchStatus.value === '处理中')
 );
 const canInternalReport = computed(
   () =>
+    canOperateInternal.value &&
     isInternalTicket.value &&
     isTicketActive.value &&
     (dispatchStatus.value === '处理中' ||
@@ -1042,7 +1058,7 @@ const canInternalReport = computed(
       dispatchStatus.value === '进场' ||
       (dispatchStatus.value === '派工' && Boolean(ticket.value?.skipArrival)))
 );
-const canInternalClose = computed(() => isInternalTicket.value && canResolve.value);
+const canInternalClose = computed(() => canOperateInternal.value && isInternalTicket.value && canResolve.value);
 /** 已派工且当前登录人不是责任人 → 同部门代办办结 */
 const internalCloseProxy = computed(() => {
   if (!isInternalTicket.value) return false;
@@ -1082,20 +1098,27 @@ const waterStatusLoading = ref(false);
 const visitBusy = ref<'MANUAL' | 'AI' | false>(false);
 /** 认领人可写；未认领时进页会自动认领；他人占用则只读 */
 const canWriteClaim = computed(() => {
+  if (isInternalTicket.value && !canOperateInternal.value) return false;
   if (!ticket.value?.claimUserId) return true;
   return ticket.value.claimedByMe === true;
 });
 const claimHint = computed(() => {
+  if (isInternalTicket.value && !canOperateInternal.value) return '只读查看';
   if (!ticket.value?.claimUserId) return '';
   if (ticket.value.claimedByMe) return `我已认领`;
   return `${ticket.value.claimUserName || '其他坐席'} 正在处理`;
 });
-const claimReadonlyTip = computed(() =>
-  ticket.value?.claimUserName
+const claimReadonlyTip = computed(() => {
+  if (isInternalTicket.value && !canOperateInternal.value) {
+    return '内部工单由转办部门办理，您当前为只读查看';
+  }
+  return ticket.value?.claimUserName
     ? `工单已被「${ticket.value.claimUserName}」认领，您当前为只读`
-    : '工单已被其他坐席认领，您当前为只读'
+    : '工单已被其他坐席认领，您当前为只读';
+});
+const showClaimReadonlyBanner = computed(
+  () => (isInternalTicket.value && !canOperateInternal.value) || (!!ticket.value?.claimUserId && !canWriteClaim.value)
 );
-const showClaimReadonlyBanner = computed(() => !!ticket.value?.claimUserId && !canWriteClaim.value);
 /** 正式单上报后才可回访/满意度；简易不限制。正式办结后仅允许补登/查看，不可新建分流 */
 const canVisitOrSatisfaction = computed(() => {
   if (!canWriteClaim.value) return false;
@@ -1122,10 +1145,11 @@ const showVisitOps = computed(() => {
   return true;
 });
 /** 办结/终止后不再展示跟进催办等办理按钮 */
-const showProcessOps = computed(() => isTicketActive.value);
+const showProcessOps = computed(() => isTicketActive.value && (!isInternalTicket.value || canOperateInternal.value));
 /** 已终止可重新派发（内部重开待签收；二级清空外业号后可再推） */
 const canRedispatch = computed(() => {
   if (!ticket.value || !canWriteClaim.value) return false;
+  if (isInternalTicket.value && !canOperateInternal.value) return false;
   if (dispatchStatus.value === '终止') return true;
   if (ticket.value.terminatedFlag === '是') return true;
   if (ticket.value.ticketStatus === 'CLOSED' && (dispatchStatus.value === '终止' || ticket.value.currentNodeName === '终止')) {
@@ -1232,7 +1256,17 @@ const loadTicketMeta = async () => {
     liveDispatchStatus.value = data?.dispatchStatus;
     // 活跃工单进处理页自动认领（无人则占用，已占用则只读）
     const active = data && !['RESOLVED', 'CLOSED'].includes(String(data.ticketStatus || ''));
-    if (active) {
+    const canClaim =
+      active &&
+      canOperateInternalTicket({
+        handlePath: data?.handlePath,
+        assignDeptName: data?.assignDeptName,
+        assignDeptCode: data?.assignDeptCode,
+        roles: userStore.roles,
+        deptId: userStore.deptId,
+        deptName: userStore.deptName
+      });
+    if (canClaim) {
       try {
         const claimed = (await claimTicket(ticketId.value)).data;
         ticket.value = claimed;

@@ -223,7 +223,7 @@
         <el-table-column label="操作" fixed="right" min-width="150" width="180" class-name="ticket-operation-column">
           <template #default="{ row }">
             <el-button link type="primary" @click="showDetail(row)">
-              {{ isTicketFinished(row) ? '查看' : '处理' }}
+              {{ ticketActionLabel(row) }}
             </el-button>
             <el-button v-if="showVisitAction(row)" link type="warning" @click="openVisitAction(row)">
               {{ visitActionLabel(row) }}
@@ -282,17 +282,20 @@ import {
   INTERNAL_DISPATCH_STEPS,
   TICKET_HANDLE_INTERNAL,
   TICKET_HANDLE_SECONDARY,
+  canOperateInternalTicket,
   handlePathLabel,
   handlePathTagType,
   isPipeNetworkDept,
   normalizeInternalNode
 } from '@/utils/callcenter/ticketHandlePath';
+import { useUserStore } from '@/store/modules/user';
 import CollapsibleSearchToggle from '@/components/CollapsibleSearchToggle/index.vue';
 
 const queryExpanded = ref(false);
 
 const route = useRoute();
 const router = useRouter();
+const userStore = useUserStore();
 /** 默认收起次要筛选项，下钻/高级条件时自动展开 */
 const loading = ref(false);
 const rows = ref<TicketVO[]>([]);
@@ -363,7 +366,7 @@ const kindHints: Record<TicketViewMode, string> = {
   simple: '简易办结（含原信息反馈）查询；建单请在来电弹屏完成',
   ALL: '全部工单合并查看（含正式二级/正式内部/简易）；建单请在来电弹屏完成',
   gov: '政府类来源工单（12345 / 市政府等）',
-  internal: '正式·内部本地办理（非管网转办）；统计计入正式工单，仅转办部门可见可操作',
+  internal: '正式·内部本地办理（非管网转办）；统计计入正式工单。转办部门办理本部门工单，业务管理员和超级管理员可查看全部',
   aiDrafts: '审核智能体根据通话自动生成的工单草稿，通过后写入正式业务单'
 };
 const kindHint = computed(() => kindHints[activeTab.value] || '');
@@ -633,11 +636,25 @@ const isTicketFinished = (row: TicketVO) => {
   const status = String(row.ticketStatus || '').toUpperCase();
   return status === 'RESOLVED' || status === 'CLOSED';
 };
+const canOperateTicketRow = (row: TicketVO) =>
+  canOperateInternalTicket({
+    handlePath: row.handlePath,
+    assignDeptName: row.assignDeptName,
+    assignDeptCode: row.assignDeptCode,
+    roles: userStore.roles,
+    deptId: userStore.deptId,
+    deptName: userStore.deptName
+  });
+const ticketActionLabel = (row: TicketVO) => {
+  if (isTicketFinished(row) || (isInternalTicket(row) && !canOperateTicketRow(row))) return '查看';
+  return '处理';
+};
 /** 未办结：待回访/进行中/失败可点；已办结：仅失败/未完成保留「继续回访」 */
 const showVisitAction = (row: TicketVO) => {
   const mode = String(row.visitMode || '').toUpperCase();
   if (mode !== 'MANUAL' && mode !== 'AI') return false;
   const status = String(row.visitStatus || '').toUpperCase();
+  if (isInternalTicket(row) && !canOperateTicketRow(row)) return status === 'DONE';
   if (isTicketFinished(row)) return visitNeedsFollowUp(status);
   return status === 'PENDING' || status === 'IN_PROGRESS' || visitNeedsFollowUp(status) || status === 'DONE';
 };

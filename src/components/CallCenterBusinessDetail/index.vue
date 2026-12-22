@@ -80,7 +80,7 @@
         </ol>
 
         <div v-if="canProcessTicket || (isFormalTicket && hasVisitPlan)" class="ticket-action-bar">
-          <template v-if="canProcessTicket">
+          <template v-if="canProcessTicket && canOperateInternalTicketFlag">
           <span class="ticket-action-bar__label">办理操作</span>
             <el-button size="small" :disabled="processBusy" @click="openProcessDialog('FOLLOW')">跟进</el-button>
             <template v-if="showSecondaryOps">
@@ -128,14 +128,14 @@
                   @click="openVisitRecords"
                 >查看回访</el-button>
                 <el-button
-                  v-if="hasVisitPlan && !visitDone"
+                  v-if="hasVisitPlan && !visitDone && canOperateInternalTicketFlag"
                   size="small"
                   type="primary"
                   :disabled="processBusy"
                   @click="openProcessDialog('SATISFACTION', { edit: true })"
                 >登记结果</el-button>
                 <el-button
-                  v-else-if="hasVisitPlan && visitDone"
+                  v-else-if="hasVisitPlan && visitDone && canOperateInternalTicketFlag"
                   size="small"
                   :disabled="processBusy"
                   @click="openProcessDialog('SATISFACTION', { edit: true })"
@@ -1434,10 +1434,12 @@ import {
 } from '@/api/callcenter/water-integration';
 import {
   INTERNAL_DISPATCH_STEPS,
+  canOperateInternalTicket,
   isInternalHandlePath,
   isPipeNetworkDept,
   normalizeInternalNode
 } from '@/utils/callcenter/ticketHandlePath';
+import { useUserStore } from '@/store/modules/user';
 import { useDict } from '@/utils/dict';
 import { listDept } from '@/api/system/dept';
 import type { DeptVO } from '@/api/system/dept/types';
@@ -1669,6 +1671,18 @@ const isInternalTicket = computed(() => {
   if (isPipeNetworkDept(ticketDetail.value?.assignDeptName)) return false;
   return isInternalHandlePath(ticketDetail.value?.handlePath);
 });
+const userStore = useUserStore();
+const canOperateInternalTicketFlag = computed(() => {
+  if (!isInternalTicket.value) return true;
+  return canOperateInternalTicket({
+    handlePath: ticketDetail.value?.handlePath,
+    assignDeptName: ticketDetail.value?.assignDeptName,
+    assignDeptCode: ticketDetail.value?.assignDeptCode,
+    roles: userStore.roles,
+    deptId: userStore.deptId,
+    deptName: userStore.deptName
+  });
+});
 const isSecondaryFormalTicket = computed(() => isFormalTicket.value && !isInternalTicket.value);
 const formatInternalTime = (value?: string) => {
   const text = String(value || '').trim();
@@ -1843,7 +1857,7 @@ const canSecondarySync = computed(() => {
   return Boolean(ticketDetail.value?.externalTicketNo || waterDispatch.value?.externalTicketNo);
 });
 const canInternalSecondaryOps = computed(() => {
-  if (!isInternalTicket.value || !isFormalTicket.value || !canProcessTicket.value) return false;
+  if (!canOperateInternalTicketFlag.value || !isInternalTicket.value || !isFormalTicket.value || !canProcessTicket.value) return false;
   const status = currentDispatchStatus.value;
   return status !== '办结' && status !== '终止' && ticketDetail.value?.terminatedFlag !== '是';
 });
@@ -1868,6 +1882,7 @@ const secondaryOpsDisabledHint = computed(() => {
 });
 /** 正式单上报后才可回访/满意度；内部单上报/处理中也可；简易/反馈不限制 */
 const canVisitOrSatisfaction = computed(() => {
+  if (isInternalTicket.value && !canOperateInternalTicketFlag.value) return false;
   if (!isFormalTicket.value) return true;
   const status = currentDispatchStatus.value || '';
   if (isInternalTicket.value) {
