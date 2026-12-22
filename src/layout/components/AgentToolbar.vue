@@ -85,6 +85,7 @@
         </div>
       </div>
 
+      <QueueWaitingBadge v-if="currentAgent.configured || canMonitorQueues" :all-queues="canMonitorQueues" />
       <div class="soft-actions">
         <!-- 电话框：未通话可拨打；通话中显示号码 + 挂断（沿用原 soft-dial 形态） -->
         <div v-if="!(incomingCall && !callActive)" class="soft-dial" :class="{ 'is-live': callActive }">
@@ -345,6 +346,8 @@ import {
   VideoPause
 } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import QueueWaitingBadge from './QueueWaitingBadge.vue';
+import { checkPermi } from '@/utils/permission';
 import {
   changeCurrentAgentStatus,
   getCurrentAgent,
@@ -412,6 +415,7 @@ const isDragging = ref(false);
 const signedIn = ref(false);
 const agentStatus = ref<AgentStatus>('idle');
 const currentAgent = ref<CurrentAgentVO>({ configured: false, status: 'OFFLINE' });
+const canMonitorQueues = computed(() => checkPermi(['callcenter:queue-monitor:list', 'callcenter:queue-monitor:query']));
 const dialNumber = ref('');
 const callActive = ref(false);
 const onSoftDialInput = (event: Event) => {

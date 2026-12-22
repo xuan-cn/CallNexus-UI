@@ -9,6 +9,9 @@ import {
   CallQueueTrendPointVO
 } from './types';
 
+export const getQueueWaitingCount = (): AxiosPromise<number | string> =>
+  request({ url: '/api/v1/call-queues/monitor/waiting-count', method: 'get', timeout: 8000, skipErrorNotify: true } as any);
+
 export const listCallQueueMonitor = (): AxiosPromise<CallQueueMonitorVO[]> => request({ url: '/api/v1/call-queues/monitor', method: 'get' });
 
 export const getCallQueueMonitorOverview = (params?: {
