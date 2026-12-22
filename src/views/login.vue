@@ -63,7 +63,7 @@
           </div>
 
           <div class="form-fields">
-            <el-form-item v-if="tenantEnabled" prop="tenantId">
+            <el-form-item v-if="showTenantSelect" prop="tenantId">
               <el-select
                 v-model="loginForm.tenantId"
                 filterable
@@ -181,6 +181,8 @@ const redirect = ref('/');
 const loginRef = ref<ElFormInstance>();
 // 租户列表
 const tenantList = ref<TenantVO[]>([]);
+// 仅多租户时展示选择框；单租户默认带上租户编号
+const showTenantSelect = computed(() => tenantEnabled.value && tenantList.value.length > 1);
 // 当前年份（用于版权信息）
 const currentYear = new Date().getFullYear();
 
@@ -263,8 +265,8 @@ const initTenantList = async () => {
   const { data } = await getTenantList(false);
   tenantEnabled.value = data.tenantEnabled === undefined ? true : data.tenantEnabled;
   if (tenantEnabled.value) {
-    tenantList.value = data.voList;
-    if (tenantList.value != null && tenantList.value.length !== 0) {
+    tenantList.value = data.voList || [];
+    if (tenantList.value.length !== 0) {
       loginForm.value.tenantId = tenantList.value[0].tenantId;
     }
   }

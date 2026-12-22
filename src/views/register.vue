@@ -5,7 +5,7 @@
         <h3 class="title">{{ title }}</h3>
         <lang-select />
       </div>
-      <el-form-item v-if="tenantEnabled" prop="tenantId">
+      <el-form-item v-if="showTenantSelect" prop="tenantId">
         <el-select v-model="registerForm.tenantId" filterable :placeholder="proxy.$t('register.selectPlaceholder')" style="width: 100%">
           <el-option v-for="item in tenantList" :key="item.tenantId" :label="item.companyName" :value="item.tenantId"> </el-option>
           <template #prefix><svg-icon icon-class="company" class="el-input__icon input-icon" /></template>
@@ -129,6 +129,7 @@ const captchaEnabled = ref(true);
 const registerRef = ref<ElFormInstance>();
 // 租户列表
 const tenantList = ref<TenantVO[]>([]);
+const showTenantSelect = computed(() => tenantEnabled.value && tenantList.value.length > 1);
 
 const handleRegister = () => {
   registerRef.value?.validate(async (valid: boolean) => {
@@ -167,8 +168,8 @@ const initTenantList = async () => {
   const { data } = await getTenantList(false);
   tenantEnabled.value = data.tenantEnabled === undefined ? true : data.tenantEnabled;
   if (tenantEnabled.value) {
-    tenantList.value = data.voList;
-    if (tenantList.value != null && tenantList.value.length !== 0) {
+    tenantList.value = data.voList || [];
+    if (tenantList.value.length !== 0) {
       registerForm.value.tenantId = tenantList.value[0].tenantId;
     }
   }

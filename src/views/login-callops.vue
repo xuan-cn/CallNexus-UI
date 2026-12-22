@@ -39,7 +39,7 @@
           </header>
 
           <el-form ref="loginRef" :model="loginForm" :rules="loginRules" class="login-form">
-            <el-form-item v-if="tenantEnabled" prop="tenantId">
+            <el-form-item v-if="showTenantSelect" prop="tenantId">
               <el-select
                 v-model="loginForm.tenantId"
                 filterable
@@ -176,6 +176,7 @@ const tenantEnabled = ref(true);
 const redirect = ref('/');
 const loginRef = ref<ElFormInstance>();
 const tenantList = ref<TenantVO[]>([]);
+const showTenantSelect = computed(() => tenantEnabled.value && tenantList.value.length > 1);
 const currentYear = new Date().getFullYear();
 
 watch(
@@ -239,8 +240,8 @@ const initTenantList = async () => {
   const { data } = await getTenantList(false);
   tenantEnabled.value = data.tenantEnabled === undefined ? true : data.tenantEnabled;
   if (tenantEnabled.value) {
-    tenantList.value = data.voList;
-    if (tenantList.value?.length) {
+    tenantList.value = data.voList || [];
+    if (tenantList.value.length) {
       loginForm.value.tenantId = tenantList.value[0].tenantId;
     }
   }
