@@ -1,4 +1,9 @@
 export default {
+  workspace: {
+    preparing: 'Preparing your workspace…',
+    failed: 'Could not initialize your workspace. Please reload.',
+    reload: 'Reload'
+  },
   // 路由国际化
   route: {
     dashboard: 'Dashboard',
@@ -26,7 +31,14 @@ export default {
     formHint: 'Sign in with your agent account',
     account: 'Account',
     rememberAccount: 'Remember password',
-    refreshCode: 'Refresh captcha',
+    brandHeadline: 'Smarter conversations, every time',
+    brandSubtitle: 'AI-powered enterprise communications',
+    accountHint: 'Sign in with your CallNexus account',
+    tenant: 'Tenant',
+    refreshCode: 'Refresh code',
+    codeLoading: 'Loading…',
+    codeRetry: 'Retry',
+    passwordHelp: 'Contact your system administrator to reset your password.',
     forgotPassword: 'Forgot password?',
     noAccount: "Don't have an account?",
     otherLogin: 'Other login methods',
@@ -95,6 +107,25 @@ export default {
   },
   // 导航栏国际化
   navbar: {
+    sidebarToggle: 'Toggle sidebar',
+    assistant: 'AI assistant',
+    tools: 'More tools',
+    agentPhone: 'Agent phone',
+    closeTab: 'Close tab',
+    signIn: 'Sign in',
+    signOut: 'Sign out',
+    offline: 'Not signed in',
+    signedOut: 'Signed out',
+    idle: 'Available',
+    notReady: 'Busy',
+    busy: 'On call',
+    ringing: 'Ringing',
+    afterCall: 'After call',
+    abnormal: 'Extension issue',
+    dialHint: 'Enter a phone number',
+    phoneSettings: 'Dial pad and device settings',
+    agentCode: 'Agent ID',
+    setIdle: 'Set available',
     full: 'Full Screen',
     language: 'Language',
     dashboard: 'Dashboard',

@@ -1,8 +1,8 @@
 <template>
-  <el-tooltip content="AI 助手" placement="bottom">
-    <div class="right-menu-item hover-effect ai-entry" @click="open">
+  <el-tooltip :content="$t('navbar.assistant')" placement="bottom">
+    <button type="button" class="nav-icon ai-entry" :aria-label="$t('navbar.assistant')" @click="open">
       <el-icon><ChatDotRound /></el-icon>
-    </div>
+    </button>
   </el-tooltip>
   <el-drawer v-model="visible" title="CallNexus AI 助手" size="520px" append-to-body>
     <div class="drawer-shell">

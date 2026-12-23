@@ -1,22 +1,16 @@
 <template>
   <div class="p-2">
-    <el-card shadow="never">
-      <div class="page-header">
-        <div>
-          <p>配置 AI 助手的多轮对话、意图分支和业务动作。已发布版本不会被草稿修改影响。</p>
-        </div>
-        <el-button v-hasPermi="['callcenter:ai-workflow:create']" type="primary" icon="Plus" @click="openForm()">新增编排</el-button>
-      </div>
-      <WorkflowLibrary
-        :workflows="workflows"
-        :loading="loading"
-        @design="openDesigner"
-        @edit="openForm"
-        @versions="openVersions"
-        @toggle="toggleEnabled"
-        @remove="remove"
-      />
-    </el-card>
+    <WorkflowLibrary
+      :workflows="workflows"
+      :loading="loading"
+      @create="openForm()"
+      @refresh="load"
+      @design="openDesigner"
+      @edit="openForm"
+      @versions="openVersions"
+      @toggle="toggleEnabled"
+      @remove="remove"
+    />
 
     <el-dialog v-model="formVisible" :title="formId ? '修改 AI 编排' : '新增 AI 编排'" width="640px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
@@ -675,22 +669,6 @@ onMounted(load);
 </script>
 
 <style scoped>
-.page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 18px;
-}
-.page-header h2 {
-  margin: 0 0 6px;
-  color: #16243a;
-  font-size: 20px;
-}
-.page-header p {
-  margin: 0;
-  color: #7b8798;
-  font-size: 13px;
-}
 .designer-header {
   min-height: 64px;
   display: flex;

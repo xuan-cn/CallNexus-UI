@@ -8,7 +8,7 @@
 import { RouteLocationNormalized } from 'vue-router';
 import { useTagsViewStore } from '@/store/modules/tagsView';
 
-const tagAndTagSpacing = ref(4);
+const tagAndTagSpacing = ref(0);
 
 const scrollContainerRef = ref<ElScrollbarInstance>();
 const scrollWrapper = computed(() => scrollContainerRef.value?.$refs.wrapRef);
@@ -17,7 +17,7 @@ onMounted(() => {
   scrollWrapper.value?.addEventListener('scroll', emitScroll, true);
 });
 onBeforeUnmount(() => {
-  scrollWrapper.value?.removeEventListener('scroll', emitScroll);
+  scrollWrapper.value?.removeEventListener('scroll', emitScroll, true);
 });
 
 const handleScroll = (e: WheelEvent) => {
@@ -92,20 +92,20 @@ defineExpose({
   position: relative;
   overflow: hidden;
   width: 100%;
-  height: 34px;
+  height: 38px;
 
   :deep(.el-scrollbar__bar) {
     bottom: 0px;
   }
 
   :deep(.el-scrollbar__wrap) {
-    height: 34px;
+    height: 38px;
   }
 
   :deep(.el-scrollbar__view) {
     display: flex;
     align-items: center;
-    height: 34px;
+    height: 38px;
   }
 }
 </style>

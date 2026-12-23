@@ -9,6 +9,7 @@ import { useUserStore } from '@/store/modules/user';
 import { useSettingsStore } from '@/store/modules/settings';
 import { usePermissionStore } from '@/store/modules/permission';
 import { ElMessage } from 'element-plus/es';
+import { beginWorkspace, failWorkspace, finishWorkspace, workspacePhase } from './workspaceTransition';
 
 // 默认 trickle 偏慢，菜单切换时顶栏会拖很久
 NProgress.configure({ showSpinner: false, speed: 180, trickleSpeed: 120, minimum: 0.25 });
@@ -36,12 +37,12 @@ const registerAccessRoutes = async () => {
 };
 
 router.beforeEach(async (to) => {
-  NProgress.start();
+  if (workspacePhase.value === 'idle' && (!getToken() || useUserStore().roles.length > 0)) NProgress.start();
   if (getToken()) {
     to.meta.title && useSettingsStore().setTitle(to.meta.title as string);
     /* has token*/
     if (to.path === '/login') {
-      NProgress.done(true);
+      NProgress.done();
       return { path: '/' };
     }
     if (isWhiteList(to.path)) {
@@ -49,11 +50,16 @@ router.beforeEach(async (to) => {
     }
     if (useUserStore().roles.length === 0) {
       isRelogin.show = true;
-      window.__setLoaderStatus?.('正在获取用户信息…');
+      beginWorkspace();
       // 判断当前用户是否已拉取完user_info信息
       const [err] = await tos(useUserStore().getInfo());
       if (err) {
-        await useUserStore().logout();
+        try {
+          await useUserStore().logout();
+        } finally {
+          isRelogin.show = false;
+          failWorkspace();
+        }
         ElMessage.error(err);
         return { path: '/' };
       }
@@ -61,14 +67,11 @@ router.beforeEach(async (to) => {
 
       // 大屏是常量路由，先放行进页；菜单权限后台补齐，避免整屏卡在启动加载
       if (isScreenPath(to.path)) {
-        window.__appLoaded?.();
         void registerAccessRoutes();
         return true;
       }
 
-      window.__setLoaderStatus?.('正在加载菜单权限…');
       await registerAccessRoutes();
-      window.__appLoaded?.();
       // 登录页可能携带上一个账号访问过的地址。当前账号没有该菜单时回到首页，
       // 避免动态路由加载完成后仍重新进入 catch-all 404。
       if (!isAccessibleRoute(to.fullPath)) {
@@ -90,9 +93,14 @@ router.beforeEach(async (to) => {
   return `/login?redirect=${redirect}`; // 否则全部重定向到登录页
 });
 
-router.afterEach(() => {
-  // force：菜单切换后立刻收起顶栏进度条
-  NProgress.done(true);
-  // 白名单/登录页等不走 beforeEach 完整流程，这里确保加载器也能淡出
-  window.__appLoaded?.();
+router.onError(() => {
+  NProgress.done();
+  failWorkspace();
+});
+
+router.afterEach((_to, _from, failure) => {
+  // 初始化使用全屏过渡，普通菜单跳转沿用顶部进度条。
+  NProgress.done();
+  if (failure) failWorkspace();
+  else if (workspacePhase.value === 'loading') void finishWorkspace();
 });

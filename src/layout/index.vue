@@ -11,7 +11,7 @@
         <app-main />
         <settings ref="settingRef" />
       </el-scrollbar> -->
-      <div :class="{ 'fixed-header': fixedHeader }">
+      <div class="workspace-nav" :class="{ 'fixed-header': fixedHeader }" :style="{ '--nav-blue': theme === defaultSettings.theme ? '#2563eb' : theme }">
         <navbar ref="navbarRef" @set-layout="setLayout" />
         <tags-view v-if="needTagsView" />
       </div>
@@ -29,6 +29,7 @@ import { useSettingsStore } from '@/store/modules/settings';
 import { NavTypeEnum } from '@/enums/NavTypeEnum';
 import { initWebSocket } from '@/utils/websocket';
 import { initSSE } from '@/utils/sse';
+import defaultSettings from '@/settings';
 
 const settingsStore = useSettingsStore();
 const theme = computed(() => settingsStore.theme);
@@ -123,6 +124,40 @@ const setLayout = () => {
   z-index: 999;
 }
 
+.workspace-nav {
+  --nav-icon: #475467;
+  --nav-text: #344054;
+  --nav-muted: #667085;
+  --nav-placeholder: #98a2b3;
+  --nav-line: #e5eaf1;
+  --nav-border: #e8edf3;
+  --nav-bg: #fff;
+  --nav-tags: #f8fafd;
+  --nav-hover: #f2f4f7;
+  --nav-blue-hover: #1d4ed8;
+  --nav-input: #dce3ed;
+  --nav-disabled: #d0d5dd;
+  --nav-avatar-hover: #f5f7fa;
+  position: relative;
+  z-index: 1000;
+  :deep(:focus-visible) {
+    outline: 2px solid var(--nav-blue);
+    outline-offset: -2px;
+  }
+}
+:global(html.dark .workspace-nav) {
+  --nav-icon: var(--el-text-color-regular);
+  --nav-text: var(--el-text-color-primary);
+  --nav-muted: var(--el-text-color-regular);
+  --nav-line: var(--el-border-color);
+  --nav-border: var(--el-border-color);
+  --nav-bg: var(--el-bg-color);
+  --nav-tags: var(--el-bg-color-page);
+  --nav-hover: var(--el-fill-color);
+  --nav-input: var(--el-border-color);
+  --nav-disabled: var(--el-fill-color-darker);
+  --nav-avatar-hover: var(--el-fill-color);
+}
 .fixed-header {
   position: fixed;
   top: 0;
@@ -131,7 +166,6 @@ const setLayout = () => {
   width: calc(100% - #{$base-sidebar-width});
   transition: width 0.28s;
   background: $fixed-header-bg;
-  box-shadow: 0 2px 8px rgba(0, 21, 41, 0.1);
   overflow: visible;
 }
 

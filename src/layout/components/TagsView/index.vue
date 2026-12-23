@@ -8,24 +8,25 @@
         :class="{ 'active': isActive(tag), 'has-icon': tagsIcon }"
         :to="{ path: tag.path ? tag.path : '', query: tag.query, fullPath: tag.fullPath ? tag.fullPath : '' }"
         class="tags-view-item"
-        :style="activeStyle(tag)"
+        @keydown.shift.f10.prevent="openKeyboardMenu(tag, $event)"
         @click.middle="!isAffix(tag) ? closeSelectedTag(tag) : ''"
         @contextmenu.prevent="openMenu(tag, $event)"
       >
         <menu-icon v-if="tagsIcon && tag.meta && tag.meta.icon && tag.meta.icon !== '#'" :icon-class="tag.meta.icon"/>
-        <span class="tags-view-item-title">{{ tag.title }}</span>
-        <span v-if="!isAffix(tag)" @click.prevent.stop="closeSelectedTag(tag)">
-          <close class="el-icon-close" style="width: 1em; height: 1em; vertical-align: middle" />
+        <span class="tags-view-item-title" :data-title="tag.title">{{ tag.title }}</span>
+        <span v-if="!isAffix(tag)" role="button" tabindex="0" class="tag-close" :title="$t('navbar.closeTab')" :aria-label="$t('navbar.closeTab') + ' ' + tag.title"
+          @keydown.enter.stop.prevent="closeSelectedTag(tag)" @keydown.space.stop.prevent="closeSelectedTag(tag)" @click.prevent.stop="closeSelectedTag(tag)">
+          <close />
         </span>
       </router-link>
     </scroll-pane>
-    <ul v-show="visible" :style="{ left: left + 'px', top: top + 'px' }" class="contextmenu">
-      <li @click="refreshSelectedTag(selectedTag)"><refresh-right style="width: 1em; height: 1em" /> 刷新页面</li>
-      <li v-if="!isAffix(selectedTag)" @click="closeSelectedTag(selectedTag)"><close style="width: 1em; height: 1em" /> 关闭当前</li>
-      <li @click="closeOthersTags"><circle-close style="width: 1em; height: 1em" /> 关闭其他</li>
-      <li v-if="!isFirstView()" @click="closeLeftTags"><back style="width: 1em; height: 1em" /> 关闭左侧</li>
-      <li v-if="!isLastView()" @click="closeRightTags"><right style="width: 1em; height: 1em" /> 关闭右侧</li>
-      <li @click="closeAllTags(selectedTag)"><circle-close style="width: 1em; height: 1em" /> 全部关闭</li>
+    <ul v-show="visible" @keydown.esc="closeMenu" :style="{ left: left + 'px', top: top + 'px' }" class="contextmenu">
+      <li><button type="button" @click="refreshSelectedTag(selectedTag)"><refresh-right style="width: 1em; height: 1em" /> 刷新页面</button></li>
+      <li v-if="!isAffix(selectedTag)"><button type="button" @click="closeSelectedTag(selectedTag)"><close style="width: 1em; height: 1em" /> 关闭当前</button></li>
+      <li><button type="button" @click="closeOthersTags"><circle-close style="width: 1em; height: 1em" /> 关闭其他</button></li>
+      <li v-if="!isFirstView()"><button type="button" @click="closeLeftTags"><back style="width: 1em; height: 1em" /> 关闭左侧</button></li>
+      <li v-if="!isLastView()"><button type="button" @click="closeRightTags"><right style="width: 1em; height: 1em" /> 关闭右侧</button></li>
+      <li><button type="button" @click="closeAllTags(selectedTag)"><circle-close style="width: 1em; height: 1em" /> 全部关闭</button></li>
     </ul>
   </div>
 </template>
@@ -51,7 +52,6 @@ const router = useRouter();
 
 const visitedViews = computed(() => useTagsViewStore().getVisitedViews());
 const routes = computed(() => usePermissionStore().getRoutes());
-const theme = computed(() => useSettingsStore().theme);
 const tagsIcon = computed(() => useSettingsStore().tagsIcon)
 
 watch(route, () => {
@@ -68,13 +68,6 @@ watch(visible, (value) => {
 
 const isActive = (r: RouteLocationNormalized): boolean => {
   return r.path === route.path;
-};
-const activeStyle = (tag: RouteLocationNormalized) => {
-  if (!isActive(tag)) return {};
-  return {
-    'background-color': 'var(--tags-view-active-bg)',
-    'border-color': 'var(--tags-view-active-border-color)'
-  };
 };
 const isAffix = (tag: RouteLocationNormalized) => {
   return tag?.meta && tag?.meta?.affix;
@@ -208,23 +201,19 @@ const toLastView = (visitedViews: RouteLocationNormalized[], view?: RouteLocatio
     }
   }
 };
-const openMenu = (tag: RouteLocationNormalized, e: MouseEvent) => {
-  const menuMinWidth = 105;
-  const offsetLeft = proxy?.$el.getBoundingClientRect().left; // container margin left
-  const offsetWidth = proxy?.$el.offsetWidth; // container width
-  const maxLeft = offsetWidth - menuMinWidth; // left boundary
-  const l = e.clientX - offsetLeft + 15; // 15: margin right
-
-  if (l > maxLeft) {
-    left.value = maxLeft;
-  } else {
-    left.value = l;
-  }
-
-  top.value = e.clientY;
-  visible.value = true;
-  selectedTag.value = tag;
+const openKeyboardMenu = (tag: RouteLocationNormalized, e: KeyboardEvent) => {
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  openMenu(tag, new MouseEvent('contextmenu', {clientX:rect.left, clientY:rect.bottom}));
+  nextTick(() => proxy?.$el.querySelector('.contextmenu button')?.focus());
 };
+const openMenu = (tag: RouteLocationNormalized, e: MouseEvent) => {
+  const rect = proxy?.$el.getBoundingClientRect();
+  left.value = Math.max(0,Math.min(rect.width - 130, e.clientX - rect.left));
+  top.value = e.clientY - rect.top;
+  selectedTag.value = tag;
+  visible.value = true;
+};
+onBeforeUnmount(() => document.body.removeEventListener('click', closeMenu));
 const closeMenu = () => {
   visible.value = false;
 };
@@ -240,181 +229,34 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 .tags-view-container {
-  height: 34px;
-  width: 100%;
-  background: #f7f9fc;
-  border-bottom: 1px solid #e8eef6;
-
-  .tags-view-wrapper {
-    .tags-view-item {
-      display: inline-flex;
-      align-items: center;
-      position: relative;
-      box-sizing: border-box;
-      height: 24px;
-      margin: 0 0 0 6px;
-      padding: 0 10px;
-      color: #66758c;
-      font-size: 12px;
-      font-weight: 500;
-      line-height: 1;
-      vertical-align: middle;
-      cursor: pointer;
-      border: 1px solid #e7edf5;
-      border-radius: 999px;
-      background: #fff;
-      transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
-
-      &:hover {
-        color: var(--el-color-primary);
-        border-color: #c9dbf8;
-        background: #f4f8ff;
-      }
-
-      &:first-of-type {
-        margin-left: 12px;
-      }
-
-      &:last-of-type {
-        margin-right: 12px;
-      }
-
-      &.active {
-        padding-left: 22px;
-        color: var(--el-color-primary);
-        font-weight: 600;
-        border-color: var(--tags-view-active-border-color);
-        background: var(--tags-view-active-bg);
-        box-shadow: none;
-
-        &:hover {
-          color: var(--el-color-primary-dark-2);
-          border-color: var(--el-color-primary-light-6);
-          background: var(--el-color-primary-light-8);
-        }
-
-        &::before {
-          position: absolute;
-          top: 50%;
-          left: 9px;
-          width: 6px;
-          height: 6px;
-          content: '';
-          border-radius: 50%;
-          background: var(--el-color-primary);
-          transform: translateY(-50%);
-          box-shadow: 0 0 0 3px var(--el-color-primary-light-8);
-        }
-      }
-
-      &.active.has-icon {
-        padding-left: 10px;
-      }
-
-      &.active.has-icon::before {
-        display: none;
-      }
-    }
-  }
-
-  .tags-view-item-title {
-    max-width: 120px;
-    overflow: hidden;
-    line-height: 1;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .tags-view-item-title + span {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 14px;
-    height: 14px;
-    margin-left: 6px;
-    border-radius: 50%;
-  }
-
-  .contextmenu {
-    margin: 0;
-    background: var(--el-bg-color);
-    z-index: 3000;
-    position: absolute;
-    list-style-type: none;
-    padding: 6px 0;
-    border-radius: 10px;
-    font-size: 12px;
-    font-weight: 400;
-    box-shadow: var(--app-shadow-md);
-
-    li {
-      margin: 0;
-      padding: 7px 16px;
-      cursor: pointer;
-
-      &:hover {
-        background: var(--el-fill-color-light);
-      }
-    }
-  }
+  position:relative;
+  height:38px;
+  padding:0 20px;
+  background:var(--nav-tags);
+  box-shadow:inset 0 -1px var(--nav-border);
 }
-
-html.dark .tags-view-container {
-  background: var(--el-bg-color);
-  border-bottom-color: var(--el-border-color);
-
-  .tags-view-item {
-    color: var(--el-text-color-regular);
-    border-color: var(--el-border-color);
-    background-color: var(--el-fill-color-light);
-  }
+.tags-view-item {
+  display:inline-flex;align-items:center;position:relative;flex:none;
+  height:38px;padding:0 14px;gap:8px;line-height:1;
+  font-size:14px;font-weight:400;color:var(--nav-muted);
+  transition:color .18s,background-color .18s;
+  &:hover {color:var(--nav-blue);background:color-mix(in srgb,var(--nav-blue) 4%,transparent)}
+  &.active {color:var(--nav-blue);font-weight:500;}
+  &::after {content:'';position:absolute;inset:auto 0 0;height:2px;background:currentColor;opacity:0;transition:opacity .18s}
+  &.active::after {opacity:1}
 }
-
-@keyframes tag-live {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 3px rgba(255, 255, 255, 0.18),
-      0 0 6px rgba(255, 255, 255, 0.7);
-  }
-
-  70% {
-    box-shadow:
-      0 0 0 5px rgba(255, 255, 255, 0),
-      0 0 8px rgba(255, 255, 255, 0.9);
-  }
+.tags-view-item-title::after{content:attr(data-title);display:block;visibility:hidden;font-weight:500;height:0;}
+.tag-close {
+ display:grid;place-items:center;width:20px;height:20px;border-radius:5px;color:var(--nav-placeholder);
+ transition:background-color .18s,color .18s;
+ svg{width:13px;height:13px}
+ &:hover{background:var(--el-fill-color-darker);color:var(--nav-text)}
 }
-</style>
-
-<style lang="scss">
-.tags-view-wrapper {
-  .tags-view-item {
-    .el-icon-close {
-      display: block;
-      width: 10px;
-      height: 10px;
-      color: inherit;
-      opacity: 0.5;
-      border-radius: 50%;
-      transition: opacity 0.18s ease, background-color 0.18s ease, color 0.18s ease;
-    }
-
-    .el-icon-close:hover {
-      width: 10px !important;
-      height: 10px !important;
-      opacity: 1;
-      color: #fff;
-      background-color: rgba(15, 23, 42, 0.28);
-    }
-
-    &.active .el-icon-close {
-      opacity: 0.88;
-    }
-
-    &.active .el-icon-close:hover {
-      color: var(--el-color-primary-dark-2);
-      background-color: var(--el-color-primary-light-7);
-    }
-  }
+.contextmenu {
+ position:absolute;z-index:3000;margin:0;padding:6px 0;list-style:none;
+ background:var(--el-bg-color);border:1px solid var(--nav-line);border-radius:8px;box-shadow:var(--app-shadow-md);
+ button {display:flex;align-items:center;gap:7px;width:100%;padding:7px 16px;border:0;font-size:13px;color:var(--nav-text);background:none;cursor:pointer;}
+ button:hover{background:var(--nav-hover)}
 }
+@media(max-width:767px){.tags-view-container{padding-inline:6px}.tags-view-item{padding-inline:10px}}
 </style>

@@ -46,24 +46,29 @@ function addIframe() {
   /*
    * 主内容区固定为视口高度：
    * - 普通 CRUD 页内容超出时，在这里滚动（恢复可看全）
-   * - 需要「铺满 + 表内滚动」的页面自行 height: calc(100vh - 84px) + overflow: hidden
+   * - 需要「铺满 + 表内滚动」的页面可使用 --workspace-height
    *   会刚好占满本区域，不会再叠一层外层滚动
    */
   box-sizing: border-box;
   width: 100%;
-  height: 100vh;
+  --workspace-height: calc(100vh - 56px);
+  height: var(--workspace-height);
   position: relative;
   overflow-x: hidden;
   overflow-y: auto;
 }
 
 .fixed-header + .app-main {
-  padding-top: 50px;
+  height: 100vh;
+  padding-top: 56px;
 }
 
 .hasTagsView {
+  .app-main {
+    --workspace-height: calc(100vh - 94px);
+  }
   .fixed-header + .app-main {
-    padding-top: 84px;
+    padding-top: 94px;
   }
 }
 

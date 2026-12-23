@@ -1,21 +1,33 @@
 <template>
   <div ref="phoneShellRef" class="agent-phone-shell is-embedded" :class="{ incoming: incomingCall, open: panelOpen, calling: callActive }">
     <div class="soft-bar" :class="{ 'is-in-call': callActive }">
-      <!-- 空闲：状态提示 -->
-      <div v-if="!callActive" class="soft-status" :class="softbarTone">
-        <i class="soft-status-dot" aria-hidden="true"></i>
-        <span class="soft-status-text">{{ softbarStatusText }}</span>
+      <div class="presence" :class="presenceTone" :title="presenceHint">
+        <el-dropdown v-if="signedIn" trigger="click" @command="changeStatus">
+          <button type="button" class="presence-trigger">
+            <i class="presence-dot"></i>
+            <span>{{ presenceLabel }}</span>
+            <el-icon><ArrowDown /></el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-if="currentAgent.agentCode" disabled>{{ $t('navbar.agentCode') }} {{ currentAgent.agentCode }}</el-dropdown-item>
+              <el-dropdown-item command="idle" :disabled="callActive || incomingCall">{{ $t('navbar.setIdle') }}</el-dropdown-item>
+              <el-dropdown-item command="notReady" :disabled="callActive || incomingCall">{{ $t('navbar.notReady') }}</el-dropdown-item>
+              <el-dropdown-item command="afterCall" :disabled="callActive || incomingCall">{{ $t('navbar.afterCall') }}</el-dropdown-item>
+              <el-dropdown-item divided command="signOut">{{ $t('navbar.signOut') }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <template v-else>
+          <span class="presence-label"><i class="presence-dot"></i>{{ presenceLabel }}</span>
+          <el-button v-if="!incomingCall && !callActive" class="sign-in" type="primary" :loading="signingIn" @click="changeStatus('signIn')">
+            {{ $t('navbar.signIn') }}
+          </el-button>
+        </template>
         <span v-if="softTimerText" class="soft-timer">{{ softTimerText }}</span>
       </div>
-
-      <!-- 通话中：操作条（号码展示交给右侧电话框，避免重复） -->
-      <div v-else class="soft-call-strip">
+      <div v-if="callActive" class="soft-call-strip">
         <div class="soft-live-bar">
-          <div class="soft-live-peer">
-            <i class="soft-live-dot" aria-hidden="true"></i>
-            <span class="soft-live-label">通话中</span>
-            <em>{{ softTimerText || '00:00' }}</em>
-          </div>
           <div class="soft-live-actions" aria-label="通话快捷操作">
             <button
               type="button"
@@ -96,16 +108,20 @@
             maxlength="20"
             :value="dialNumber"
             :disabled="incomingCall || callActive"
-            :placeholder="callActive ? '' : '外呼号码'"
+            :placeholder="callActive ? '' : $t('navbar.dialHint')" :aria-label="$t('navbar.dialHint')"
             @input="onSoftDialInput"
             @keyup.enter="makeCall"
           />
           <button v-if="callActive" type="button" class="soft-call-btn is-hangup" title="挂断" :disabled="callActionLoading" @click="hangup">
             <el-icon><PhoneFilled /></el-icon>
           </button>
-          <button v-else type="button" class="soft-call-btn" :class="{ 'is-ready': canDial }" :title="dialButtonTitle" @click="makeCall">
-            <el-icon><PhoneFilled /></el-icon>
-          </button>
+          <el-tooltip v-else :content="dialButtonTitle" placement="bottom">
+            <span class="dial-trigger" :tabindex="canDial ? -1 : 0">
+              <button type="button" class="soft-call-btn" :disabled="!canDial" :aria-label="dialButtonTitle" @click="makeCall">
+                <el-icon><PhoneFilled /></el-icon>
+              </button>
+            </span>
+          </el-tooltip>
         </div>
 
         <!-- 来电：接听/挂断入口 -->
@@ -127,33 +143,12 @@
         </div>
 
         <div class="soft-tags">
-          <el-dropdown trigger="click" @command="changeStatus">
-            <button type="button" class="soft-tag status" :class="statusClass">
-              <i></i>
-              {{ signedIn ? currentStatusLabel : '未签入' }}
-              <el-icon class="soft-caret"><ArrowDown /></el-icon>
+          <span v-if="currentAgent.extension" class="extension" :title="extensionSummary">{{ extensionSummary }}</span>
+          <el-tooltip :content="$t('navbar.phoneSettings')" placement="bottom">
+            <button type="button" class="soft-more" :class="{ active: panelOpen }" :aria-expanded="panelOpen" :aria-label="$t('navbar.phoneSettings')" @click="togglePanel">
+              <el-icon><Operation /></el-icon>
             </button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item v-if="!signedIn" command="signIn">签入坐席</el-dropdown-item>
-                <template v-else>
-                  <el-dropdown-item command="idle">示闲</el-dropdown-item>
-                  <el-dropdown-item command="notReady">示忙</el-dropdown-item>
-                  <el-dropdown-item command="afterCall">话后处理</el-dropdown-item>
-                  <el-dropdown-item divided command="signOut">签出坐席</el-dropdown-item>
-                </template>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-          <span class="soft-tag agent" :title="currentAgent.agentName || currentAgent.agentCode">
-            {{ currentAgent.agentCode || currentAgent.agentName || '坐席' }}
-          </span>
-          <span v-if="currentAgent.extension" class="soft-tag extension" :title="extensionSummary">
-            {{ extensionSummary }}
-          </span>
-          <button type="button" class="soft-more" :class="{ active: panelOpen }" title="打开拨号盘" @click="togglePanel">
-            <el-icon><Operation /></el-icon>
-          </button>
+          </el-tooltip>
         </div>
       </div>
     </div>
@@ -162,6 +157,7 @@
       <div class="panel-heading">
         <div>
           <strong>{{ currentAgent.agentName || '坐席电话' }}</strong>
+          <small v-if="currentAgent.agentCode">{{ $t('navbar.agentCode') }} {{ currentAgent.agentCode }}</small>
           <small>{{ extensionSummary }} · {{ displayedRegistrationSummary }}</small>
         </div>
         <div class="heading-actions">
@@ -328,6 +324,7 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import {
   ArrowDown,
   ChatDotRound,
@@ -530,23 +527,21 @@ const currentStatusLabel = computed(() => {
   const remaining = currentAgent.value.afterCallRemainingSeconds;
   return remaining == null ? statusLabels.afterCall : `话后处理 ${remaining}秒`;
 });
-const agentSummary = computed(() => {
-  if (!currentAgent.value.configured) return '未配置坐席';
-  return signedIn.value ? currentStatusLabel.value : '未签入';
+const { t } = useI18n();
+const signingIn = ref(false);
+const signedOut = ref(false);
+const presenceTone = computed(() => {
+  if (incomingCall.value) return 'ringing';
+  if (callActive.value) return 'busy';
+  if (!currentAgent.value.configured || !currentAgent.value.extension || (webRtcPhoneEnabled.value && !webRtcRegistered.value && (signedIn.value || webRtcRegistrationError.value))) return 'abnormal';
+  if (!signedIn.value) return signedOut.value ? 'signedOut' : 'offline';
+  return agentStatus.value;
 });
-const softbarWarn = computed(() => {
-  if (incomingCall.value || callActive.value) return false;
-  if (!currentAgent.value.configured) return true;
-  if (!currentAgent.value.extension) return true;
-  if (!signedIn.value) return true;
-  if (webRtcPhoneEnabled.value && !webRtcRegistered.value) return true;
-  return false;
-});
-const softbarTone = computed(() => {
-  if (incomingCall.value || callActive.value) return 'live';
-  if (softbarWarn.value) return 'warn';
-  // 左侧只表示软电话是否就绪，坐席示闲/示忙颜色交给右侧标签，避免两边抢色
-  return 'ready';
+const presenceLabel = computed(() => {
+  if (presenceTone.value === 'afterCall' && currentAgent.value.afterCallRemainingSeconds != null) {
+    return t('navbar.afterCall') + ' ' + currentAgent.value.afterCallRemainingSeconds + 's';
+  }
+  return t('navbar.' + presenceTone.value);
 });
 const softbarStatusText = computed(() => {
   if (incomingCall.value) return `来电振铃中 ${incomingNumber.value || ''}`.trim();
@@ -580,19 +575,22 @@ const softTimerText = computed(() => {
   const seconds = (total % 60).toString().padStart(2, '0');
   return `${hours}:${minutes}:${seconds}`;
 });
-const canDial = computed(() => phoneRegistered.value && !!dialNumber.value.trim());
-const dialButtonTitle = computed(() => {
+const presenceHint = computed(() => [
+  currentAgent.value.agentCode && t('navbar.agentCode') + ' ' + currentAgent.value.agentCode,
+  signedIn.value && currentStatusLabel.value,
+  softbarStatusText.value,
+  webRtcRegistrationError.value
+].filter(Boolean).join(' · '));
+const dialBlockReason = computed(() => {
   if (!signedIn.value) return '请先签入坐席';
   if (!currentAgent.value.extension) return '请先配置分机';
-  if (!dialNumber.value.trim()) return '请输入外呼号码';
-  return '拨打';
+  if (!dialNumber.value.trim()) return t('navbar.dialHint');
+  if (!phoneRegistered.value) return '坐席未就绪，请确认已签入并绑定分机';
+  if (webRtcPhoneEnabled.value && !webRtcRegistered.value) return 'WebRTC 未注册，请检查 WSS 配置或切换为外置软电话模式';
+  return '';
 });
-const statusClass = computed(() => ({
-  offline: !signedIn.value,
-  idle: signedIn.value && agentStatus.value === 'idle',
-  busy: signedIn.value && (agentStatus.value === 'busy' || agentStatus.value === 'notReady'),
-  afterCall: signedIn.value && agentStatus.value === 'afterCall'
-}));
+const canDial = computed(() => !dialBlockReason.value);
+const dialButtonTitle = computed(() => dialBlockReason.value || '拨打');
 const clearWebRtcFirstLegTimeout = () => {
   if (!webRtcFirstLegTimeout) return;
   clearTimeout(webRtcFirstLegTimeout);
@@ -894,13 +892,18 @@ const changePhoneMode = async (mode: PhoneMode) => {
 const changeStatus = async (command: StatusCommand) => {
   void unlockRingAudio();
   if (command === 'signIn') {
+    if (signingIn.value) return;
+    signingIn.value = true;
     try {
       const res = await signInCurrentAgent();
+      signedOut.value = false;
       applyCurrentAgent(res.data);
       await registerWebRtcPhone();
       ElMessage.success(webRtcRegistered.value ? '坐席签入成功，WebRTC 软电话已注册' : '坐席签入成功，请保持外置软电话在线');
     } catch {
       // HTTP 错误由全局请求拦截器统一提示。
+    } finally {
+      signingIn.value = false;
     }
     return;
   }
@@ -908,6 +911,7 @@ const changeStatus = async (command: StatusCommand) => {
     if (callActive.value) await hangup();
     await disconnectWebRtcPhone();
     await signOutCurrentAgent();
+    signedOut.value = true;
     applyCurrentAgent({ ...currentAgent.value, status: 'OFFLINE' });
     dialNumber.value = '';
     ElMessage.success('坐席已签出');
@@ -1875,586 +1879,108 @@ button {
   z-index: 1200;
 }
 
+
+.soft-bar, .presence, .presence-label, .presence-trigger, .soft-live-actions, .soft-actions, .soft-tags, .soft-dial {
+ display:flex;align-items:center;gap:10px;min-width:0;
+}
 .soft-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-width: 0;
-  height: 42px;
-  gap: 12px;
-  padding: 0 2px 0 6px;
+ --dial-width:300px;
+ height:56px;gap:20px;font-size:14px;color:var(--nav-text);white-space:nowrap;
+ button {display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:none;color:inherit;background:transparent;padding:0;transition:color .18s,background-color .18s;}
+ button:disabled {cursor:not-allowed}
+ .sign-in {background:var(--nav-blue);color:#fff;font-size:14px;font-weight:500;height:32px;padding:0 16px;border-radius:7px;
+   &:hover{background:var(--nav-blue-hover)}
+ }
+ .presence-trigger,.soft-live-btn,.soft-more {border-radius:7px;height:32px;
+  &:hover,&.is-active,&.active {color:var(--nav-blue);background:var(--nav-hover)}
+ }
+ .presence-trigger {gap:8px;font-weight:500;color:var(--nav-text);font-size:14px}
+ .soft-live-btn {gap:5px;padding:0 8px;color:var(--nav-icon);font-size:14px;
+   .el-icon{font-size:17px}
+   &:disabled{color:var(--nav-placeholder);background:none}
+ }
+ .soft-more {width:32px;font-size:18px;color:var(--nav-icon)}
 }
-
-.soft-bar.is-in-call {
-  gap: 10px;
+.presence {font-weight:500;flex:none;--tone:#f59e0b;
+ &.signedOut {--tone:#98a2b3}
+ &.idle {--tone:#22c55e}
+ &.busy {--tone:#2563eb}
+ &.ringing {--tone:#06b6d4}
+ &.afterCall {--tone:#8b5cf6}
+ &.abnormal {--tone:#ef4444}
 }
-
-.soft-call-strip {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.soft-live-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-  height: 34px;
-  padding: 3px 6px 3px 12px;
-  border: 1px solid #e2eaf5;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #ffffff 0%, #f5f8fc 100%);
-  box-shadow:
-    0 1px 2px rgba(28, 48, 78, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-
-.soft-live-peer {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  padding-right: 10px;
-  border-right: 1px solid #e3ebf6;
-  white-space: nowrap;
-
-  .soft-live-label {
-    font-size: 12px;
-    font-weight: 700;
-    color: #243552;
-  }
-
-  em {
-    font-style: normal;
-    font-size: 12px;
-    font-weight: 600;
-    color: #7b8ba5;
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-.soft-live-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #22c55e;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
-  animation: soft-dot-pulse 1.2s ease-in-out infinite;
-}
-
-.soft-live-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  flex: 1;
-  overflow-x: auto;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-.soft-live-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex: none;
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: #405574;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.15s ease;
-
-  .el-icon {
-    font-size: 14px;
-    color: #6b7f9c;
-  }
-
-  &:hover:not(:disabled) {
-    border-color: #d7e4f4;
-    background: #fff;
-    color: #1f4fb8;
-    box-shadow: 0 1px 2px rgba(28, 48, 78, 0.06);
-
-    .el-icon {
-      color: #2f6bff;
-    }
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.45;
-  }
-
-  &.is-primary {
-    border-color: #e2eaf8;
-    background: #fff;
-    color: #35507a;
-
-    .el-icon {
-      color: #3b82f6;
-    }
-
-    &:hover:not(:disabled) {
-      border-color: #bfdbfe;
-      background: #f5f9ff;
-      color: #1d4ed8;
-    }
-  }
-
-  &.is-more {
-    color: #7b8ba5;
-
-    .el-icon {
-      color: #94a3b8;
-    }
-  }
-
-  &.is-active {
-    border-color: #93c5fd;
-    background: #eff6ff;
-    color: #1d4ed8;
-
-    .el-icon {
-      color: #2563eb;
-    }
-  }
-}
-
-.soft-call-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-  filter: grayscale(0.2);
-}
-
-.soft-live-sep {
-  flex: none;
-  width: 1px;
-  height: 14px;
-  margin: 0 2px;
-  background: #e3ebf6;
-}
-
+.presence-label {gap:8px}
+.presence-dot {width:8px;height:8px;border-radius:50%;background:var(--tone)}
+.soft-timer {font-variant-numeric:tabular-nums;color:var(--nav-muted)}
+.soft-live-actions {gap:3px}
+.soft-live-sep {height:16px;width:1px;background:var(--nav-line)}
+.soft-actions {margin-left:auto;gap:20px}
+.soft-tags {flex:none;color:var(--nav-icon);font-weight:500}
+.extension {max-width:112px;overflow:hidden;text-overflow:ellipsis}
 .soft-dial {
-  display: flex;
-  flex: none;
-  align-items: stretch;
-  width: 228px;
-  height: 32px;
-  overflow: hidden;
-  border: 1px solid #d7e4f4;
-  border-radius: 10px;
-  background: #fff;
-  box-shadow:
-    0 1px 2px rgba(28, 48, 78, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease,
-    width 0.2s ease;
+ gap:0;height:36px;width:var(--dial-width);border-radius:8px;background:var(--nav-bg);
+ box-shadow:inset 0 0 0 1px var(--nav-input);
+ transition:box-shadow .18s;
+ &:focus-within{box-shadow:inset 0 0 0 1px var(--nav-blue),0 0 0 3px rgb(37 99 235 / 8%)}
+ .soft-call-btn {
+   flex:none;width:44px;height:36px;border-radius:0 8px 8px 0;color:white;background:var(--nav-blue);font-size:18px;
+   &:hover{background:var(--nav-blue-hover)}
+   &.is-answer{background:#16a34a;border-radius:0}
+   &.is-hangup{background:#dc2626;.el-icon{transform:rotate(135deg)}}
+   &:disabled {background:var(--nav-disabled)}
+ }
 }
-
-.soft-dial.is-live {
-  width: 210px;
-  border-color: #bbf7d0;
-  background: linear-gradient(180deg, #ffffff 0%, #f3fdf7 100%);
-  box-shadow:
-    0 1px 2px rgba(22, 163, 74, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+.dial-trigger,.soft-dial-lead{display:flex;align-items:center}
+.soft-dial-lead {font-size:16px;color:var(--nav-placeholder);margin-left:12px}
+.soft-dial-input,.soft-incoming-label {
+ flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
+ border:0;outline:none!important;background:transparent;padding:0 10px;
+ color:var(--nav-text);font:inherit;
+ &::placeholder{color:var(--nav-placeholder)}
 }
-
-.soft-dial-lead {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 34px;
-  color: #7b8ba5;
-  background: #f5f8fc;
-  border-right: 1px solid #e8eef6;
-
-  .el-icon {
-    font-size: 14px;
-  }
+@media(max-width:1599px){
+ .soft-bar{--dial-width:252px;gap:12px}
+ .soft-actions{gap:12px}
 }
-
-.soft-dial.is-live .soft-dial-lead {
-  color: #16a34a;
-  background: #ecfdf3;
-  border-right-color: #bbf7d0;
+@media(max-width:1365px){
+ .soft-bar{--dial-width:212px;gap:8px}
+ .soft-actions{gap:8px}
 }
-
-.soft-dial:focus-within {
-  border-color: #2f6bff;
-  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.14);
+@container header (max-width:1450px){
+ .soft-bar.is-in-call .soft-live-btn{width:32px;padding:0;span{display:none}}
 }
-
-.soft-dial.is-live:focus-within {
-  border-color: #22c55e;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.14);
+@container header (max-width:1150px){
+ .is-in-call .extension{display:none}
+ .is-in-call .soft-dial{width:190px}
 }
-
-.soft-dial-input {
-  min-width: 0;
-  flex: 1;
-  height: 100%;
-  padding: 0 10px;
-  color: #172033;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  border: 0;
-  outline: 0;
-  background: transparent;
-
-  &::placeholder {
-    color: #9aabbc;
-    font-weight: 500;
-  }
+@container header (max-width:980px){
+ .is-in-call .soft-live-actions .soft-live-btn:not(.is-primary):not(.is-more),.soft-live-sep{display:none}
+ .extension{max-width:80px}
 }
-
-.soft-dial-input:disabled {
-  color: #243552;
-  -webkit-text-fill-color: #243552;
-  opacity: 1;
-  cursor: default;
+@container header (max-width:735px){
+ .extension,.soft-call-strip{display:none}
+ .soft-bar{--dial-width:195px;gap:6px}
+ .soft-tags,.soft-actions{gap:4px}
 }
-
-.soft-call-btn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 100%;
-  border: 0;
-  border-left: 1px solid #d7e4f4;
-  color: #fff;
-  cursor: pointer;
-  background: linear-gradient(135deg, #3b82f6 0%, #2f6bff 52%, #2459cf 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  transition:
-    filter 0.2s ease,
-    box-shadow 0.2s ease;
-
-  .el-icon {
-    font-size: 16px;
-  }
-
-  &:hover {
-    filter: brightness(1.05);
-  }
-
-  &.is-ready {
-    background: linear-gradient(135deg, #43d3ff 0%, #2f6bff 48%, #1e4fc7 100%);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      0 6px 14px rgba(36, 89, 207, 0.28);
-  }
-
-  &.is-answer {
-    background: linear-gradient(135deg, #20bd8d 0%, #14b88b 100%);
-  }
-
-  &.is-hangup {
-    border-left-color: #fecdd3;
-    background: linear-gradient(135deg, #ff6b6b 0%, #e5484d 100%);
-  }
+@container header (max-width:545px){
+ .soft-dial:not(.soft-dial-incoming):not(.is-live){display:none}
+ .is-in-call .soft-dial {width:38px}
+ .is-in-call .soft-dial-input,.is-in-call .soft-dial-lead{display:none}
+ .soft-dial .soft-call-btn{width:36px;border-radius:7px}
+ .soft-dial-incoming{width:auto;box-shadow:none}
+ .soft-incoming-label{max-width:90px}
+ .agent-phone-shell.is-embedded .agent-panel{position:fixed;right:10px;top:56px;max-height:calc(100dvh - 68px);overflow:auto}
+ .presence{gap:6px}
+ .soft-bar .sign-in{padding-inline:9px}
 }
-
-.soft-dial-incoming {
-  display: inline-flex;
-  align-items: center;
-  gap: 0;
-  width: auto;
-  min-width: 0;
-  padding: 0 0 0 12px;
-  height: 32px;
-  border: 1px solid #fecdd3;
-  border-radius: 10px;
-  background: #fff1f2;
+@container header (max-width:430px){
+ .incoming .soft-incoming-label,.incoming .soft-timer{display:none}
+ .presence-trigger span{max-width:72px;overflow:hidden;text-overflow:ellipsis}
 }
-
-.soft-incoming-label {
-  padding-right: 12px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #be123c;
-  white-space: nowrap;
+@container header (max-width:350px){
+ .soft-timer{display:none}
+ .soft-bar .sign-in{padding-inline:5px}
 }
-
-.soft-more.is-subtle {
-  opacity: 0.55;
-
-  &:hover,
-  &.active {
-    opacity: 1;
-  }
-}
-
-.soft-status {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  max-width: 46%;
-  gap: 8px;
-  padding: 0 12px;
-  height: 30px;
-  overflow: hidden;
-  border: 1px solid #e4ecf6;
-  border-radius: 999px;
-  background: #f4f8ff;
-  color: #3b4f6b;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.soft-status-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #8aa0c2;
-  box-shadow: 0 0 0 3px rgba(138, 160, 194, 0.2);
-}
-
-.soft-status.warn {
-  border-color: #ffd0d0;
-  background: #fff5f5;
-  color: #d4380d;
-}
-
-.soft-status.warn .soft-status-dot {
-  background: #f5222d;
-  box-shadow: 0 0 0 3px rgba(245, 34, 45, 0.14);
-}
-
-.soft-status.ok,
-.soft-status.ready,
-.soft-status.idle {
-  border-color: #c5d8ff;
-  background: #eef4ff;
-  color: #245dcc;
-}
-
-.soft-status.ok .soft-status-dot,
-.soft-status.ready .soft-status-dot,
-.soft-status.idle .soft-status-dot {
-  background: #2f6bff;
-  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.16);
-}
-
-.soft-status.busy {
-  border-color: #fecdd3;
-  background: #fff1f2;
-  color: #e11d48;
-}
-
-.soft-status.busy .soft-status-dot {
-  background: #e11d48;
-  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.14);
-}
-
-.soft-status.afterCall {
-  border-color: #fde68a;
-  background: #fffbeb;
-  color: #b45309;
-}
-
-.soft-status.afterCall .soft-status-dot {
-  background: #f59e0b;
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16);
-}
-
-.soft-status.live {
-  border-color: #c5d8ff;
-  background: #eef4ff;
-  color: #245dcc;
-}
-
-.soft-status.live .soft-status-dot {
-  background: #2f6bff;
-  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.18);
-  animation: soft-dot-pulse 1.2s ease-in-out infinite;
-}
-
-.soft-status-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.soft-timer {
-  flex: none;
-  padding-left: 6px;
-  border-left: 1px solid rgba(47, 107, 255, 0.22);
-  color: #2f6bff;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-
-.soft-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-}
-
-.soft-tags {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  padding-left: 10px;
-  border-left: 1px solid #e4ecf6;
-}
-
-.soft-tag {
-  display: inline-flex;
-  align-items: center;
-  max-width: 108px;
-  height: 26px;
-  padding: 0 8px;
-  overflow: hidden;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 26px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.soft-tag.status {
-  gap: 5px;
-  cursor: pointer;
-  border: 1px solid transparent;
-}
-
-.soft-tag.status i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.soft-caret {
-  margin-left: 1px;
-  font-size: 11px;
-  opacity: 0.75;
-}
-
-.soft-tag.status.offline {
-  background: #fff7ed;
-  border-color: #fed7aa;
-  color: #c2410c;
-}
-
-.soft-tag.status.busy {
-  background: #fff1f2;
-  border-color: #fecdd3;
-  color: #e11d48;
-}
-
-.soft-tag.status.afterCall {
-  background: #fffbeb;
-  border-color: #fde68a;
-  color: #b45309;
-}
-
-.soft-tag.status.idle {
-  background: #ecfdf5;
-  border-color: #a7f3d0;
-  color: #0f766e;
-}
-
-.soft-tag.agent {
-  background: #eef4ff;
-  border: 1px solid #c5d8ff;
-  color: #245dcc;
-}
-
-.soft-tag.extension {
-  display: block;
-  background: #f4f6f9;
-  color: #526179;
-  font-weight: 500;
-}
-
-.soft-more {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  color: #5b6b82;
-  cursor: pointer;
-  border: 1px solid #d7e4f4;
-  border-radius: 6px;
-  background: #fff;
-  transition: all 0.2s ease;
-}
-
-.soft-screen-pop {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 26px;
-  padding: 0 10px;
-  color: #245dcc;
-  cursor: pointer;
-  border: 1px solid #c5d8ff;
-  border-radius: 6px;
-  background: #eef4ff;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: all 0.2s ease;
-}
-
-.soft-screen-pop:hover {
-  color: #1d4faf;
-  border-color: #9fc0ff;
-  background: #e3edff;
-}
-
-.soft-more:hover,
-.soft-more.active {
-  color: #245dcc;
-  border-color: #c5d8ff;
-  background: #eef4ff;
-}
-
-@keyframes soft-dot-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.15);
-    opacity: 0.72;
-  }
-}
-
 .agent-phone-shell.dragging {
   cursor: grabbing;
 }

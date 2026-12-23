@@ -1,8 +1,13 @@
 <template>
   <div class="navbar" :class="'nav' + navType">
-    <hamburger id="hamburger-container" :is-active="appStore.sidebar.opened" class="hamburger-container" @toggle-click="toggleSideBar" />
-<!--TODO 暂时屏蔽 -->
-<!--    <breadcrumb v-if="navType == NavTypeEnum.LEFT" id="breadcrumb-container" class="breadcrumb-container" />-->
+    <template v-if="navType !== NavTypeEnum.TOP">
+      <el-tooltip :content="$t('navbar.sidebarToggle')" placement="bottom">
+        <button id="hamburger-container" type="button" class="nav-icon" :aria-label="$t('navbar.sidebarToggle')" :aria-expanded="appStore.sidebar.opened" @click="toggleSideBar">
+          <el-icon><Fold v-if="appStore.sidebar.opened" /><Expand v-else /></el-icon>
+        </button>
+      </el-tooltip>
+      <span class="navbar-split" aria-hidden="true" />
+    </template>
     <top-nav v-if="navType == NavTypeEnum.MIX" id="topmenu-container" class="topmenu-container" />
 
     <template v-if="navType == NavTypeEnum.TOP">
@@ -10,36 +15,36 @@
       <top-bar id="topbar-container" class="topbar-container" />
     </template>
 
-    <agent-toolbar v-if="appStore.device !== 'mobile'" ref="agentToolbarRef" class="navbar-agent-phone" />
-
-    <span v-if="appStore.device !== 'mobile'" class="navbar-split" aria-hidden="true" />
-
-    <div class="right-menu flex align-center">
-      <template v-if="appStore.device !== 'mobile'">
-        <!-- 消息 -->
-        <el-tooltip :content="proxy.$t('navbar.message')" effect="dark" placement="bottom">
-          <div style="display: flex; align-items: center">
-            <el-popover placement="bottom" trigger="click" transition="el-zoom-in-top" :width="300" :persistent="false">
-              <template #reference>
-                <el-badge :value="newNotice > 0 ? newNotice : ''" :max="99">
-                  <div class="right-menu-item hover-effect"><svg-icon icon-class="message" /></div>
-                </el-badge>
-              </template>
-              <template #default>
-                <notice></notice>
-              </template>
-            </el-popover>
-          </div>
-        </el-tooltip>
-
+    <agent-toolbar v-if="phoneVisible" ref="agentToolbarRef" />
+    <el-button v-else type="primary" plain @click="phoneVisible = true">{{ $t('navbar.agentPhone') }}</el-button>
+    <span class="navbar-split tools-divider" aria-hidden="true" />
+    <div v-click-outside="closeTools" class="tools" @keydown.esc="closeTools">
+      <el-tooltip :content="$t('navbar.tools')" placement="bottom">
+        <button type="button" class="nav-icon tools-toggle" :aria-label="$t('navbar.tools')" :aria-expanded="toolsOpen" @click="toolsOpen = !toolsOpen">
+          <el-icon><More /></el-icon>
+        </button>
+      </el-tooltip>
+      <div class="communication" :class="{ expanded: toolsOpen }">
+        <el-popover placement="bottom" trigger="click" :width="300" :persistent="false">
+          <template #reference>
+            <button type="button" class="nav-icon" :aria-label="$t('navbar.message')" :title="$t('navbar.message')">
+              <el-badge :value="newNotice" :hidden="!newNotice" :max="99"><el-icon><Bell /></el-icon></el-badge>
+            </button>
+          </template>
+          <notice />
+        </el-popover>
         <AiAssistantDrawer v-if="canUseAiAssistant" />
-      </template>
-      <div class="avatar-container">
-        <el-dropdown class="right-menu-item hover-effect" trigger="click" @command="handleCommand">
-          <div class="avatar-wrapper">
-            <img :src="userStore.avatar" class="user-avatar" />
-            <el-icon><caret-bottom /></el-icon>
-          </div>
+      </div>
+    </div>
+    <span class="navbar-split user-divider" aria-hidden="true" />
+    <el-dropdown trigger="click" @command="handleCommand" @visible-change="userOpen = $event">
+      <button type="button" class="avatar-wrapper" :class="{ expanded: userOpen }" :aria-label="userStore.name" :title="userStore.name">
+        <el-avatar :key="userStore.avatar" :size="32" :src="userStore.avatar === defaultAvatar ? undefined : userStore.avatar">
+          <el-icon><User /></el-icon>
+        </el-avatar>
+        <span class="username">{{ userStore.name }}</span>
+        <el-icon class="user-arrow"><ArrowDown /></el-icon>
+      </button>
           <template #dropdown>
             <el-dropdown-menu>
               <router-link v-if="!dynamic" to="/user/profile">
@@ -53,13 +58,14 @@
               </el-dropdown-item>
             </el-dropdown-menu>
           </template>
-        </el-dropdown>
-      </div>
-    </div>
+    </el-dropdown>
   </div>
 </template>
 
 <script setup lang="ts">
+import { Fold, Expand, Bell, ArrowDown, More, User } from '@element-plus/icons-vue';
+import { ClickOutside as vClickOutside } from 'element-plus';
+import defaultAvatar from '@/assets/images/profile.jpg';
 import { useAppStore } from '@/store/modules/app';
 import { useUserStore } from '@/store/modules/user';
 import { useSettingsStore } from '@/store/modules/settings';
@@ -80,7 +86,13 @@ const appStore = useAppStore();
 const userStore = useUserStore();
 const settingsStore = useSettingsStore();
 const noticeStore = storeToRefs(useNoticeStore());
-const newNotice = ref(<number>0);
+const newNotice = computed(() => noticeStore.state.value.notices.filter(item => !item.read).length);
+const userOpen = ref(false);
+const toolsOpen = ref(false);
+const closeTools = () => { toolsOpen.value = false; };
+// Mobile starts without a phone session. Keep an active session mounted across resizes.
+const phoneVisible = ref(appStore.device !== 'mobile');
+watch(() => appStore.device, device => { if (device !== 'mobile') phoneVisible.value = true; });
 const agentToolbarRef = ref<InstanceType<typeof AgentToolbar>>();
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
@@ -166,194 +178,49 @@ const handleCommand = (command: string) => {
     commandMap[command]();
   }
 };
-//用深度监听 消息
-watch(
-  () => noticeStore.state.value.notices,
-  (newVal) => {
-    newNotice.value = newVal.filter((item: any) => !item.read).length;
-  },
-  { deep: true }
-);
 </script>
-
 <style lang="scss" scoped>
-.navbar.navtop {
-  .hamburger-container {
-    display: none !important;
-  }
-}
-
-:deep(.el-select .el-input__wrapper) {
-  height: 30px;
-}
-
-:deep(.el-badge__content.is-fixed) {
-  top: 6px;
-  right: 2px;
-}
-
-.flex {
-  display: flex;
-}
-
-.align-center {
-  align-items: center;
-}
-
 .navbar {
-  height: 50px;
-  overflow: visible;
-  position: relative;
-  background: #fff;
-  border-bottom: 1px solid #e8eef6;
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  padding-right: 8px;
-  gap: 8px;
-
-  .navbar-agent-phone {
-    flex: 1;
-    min-width: 0;
-    margin: 0 4px;
-  }
-
-  .navbar-split {
-    flex: none;
-    width: 1px;
-    height: 22px;
-    margin: 0 10px 0 6px;
-    background: linear-gradient(180deg, transparent, #d7e4f4 18%, #d7e4f4 82%, transparent);
-  }
-
-  .hamburger-container {
-    line-height: 50px;
-    height: 100%;
-    cursor: pointer;
-    transition: background 0.3s;
-    -webkit-tap-highlight-color: transparent;
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-    margin-right: 4px;
-    border-radius: 0 12px 12px 0;
-
-    &:hover {
-      background: #f3f7ff;
-    }
-  }
-
-  .breadcrumb-container {
-    //float: left;
-    flex-shrink: 0;
-  }
-
-  .topmenu-container {
-    position: absolute;
-    left: 50px;
-  }
-
-  .topbar-container {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    overflow: hidden;
-    margin-left: 8px;
-  }
-
-  .errLog-container {
-    display: inline-block;
-    vertical-align: top;
-  }
-
-    .right-menu {
-    height: 100%;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    margin-left: 0;
-    flex: none;
-    padding-right: 8px;
-
-    &:focus {
-      outline: none;
-    }
-
-    .right-menu-item {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 36px;
-      height: 36px;
-      padding: 0 8px;
-      font-size: 18px;
-      color: #5f6e86;
-      border-radius: 10px;
-
-      &.hover-effect {
-        cursor: pointer;
-        transition:
-          background 0.2s ease,
-          color 0.2s ease;
-
-        &:hover {
-          background: #eef4ff;
-          color: var(--el-color-primary);
-        }
-      }
-    }
-
-    .avatar-container {
-      margin: 0 4px 0 8px;
-      padding-left: 10px;
-      border-left: 1px solid #e8eef6;
-
-      .right-menu-item {
-        min-width: auto;
-        height: 40px;
-        padding: 0 8px;
-      }
-
-      .avatar-wrapper {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        margin-top: 0;
-        position: relative;
-
-        .user-avatar {
-          cursor: pointer;
-          width: 32px;
-          height: 32px;
-          border: 1px solid #e8eef6;
-          border-radius: 50%;
-          margin-top: 0;
-          display: block;
-          object-fit: cover;
-        }
-
-        i {
-          cursor: pointer;
-          position: static;
-          font-size: 12px;
-          color: #8b97aa;
-        }
-      }
-    }
-  }
+  container: header / inline-size;
+  position:relative; display:flex; align-items:center; box-sizing:border-box;
+  height:56px; padding:0 24px; gap:20px;
+  background:var(--nav-bg);border-bottom:1px solid var(--nav-border);
+  color:var(--nav-text);font-size:14px;
 }
-
-html.dark .navbar {
-  background: var(--el-bg-color);
-  border-bottom-color: var(--el-border-color);
-
-  .avatar-container {
-    border-left-color: var(--el-border-color);
-  }
-
-  .user-avatar {
-    border-color: var(--el-border-color);
-  }
+.navbar-split {flex:none;width:1px;height:20px;background:var(--nav-line)}
+.topmenu-container,.topbar-container{min-width:0;flex:0 1 auto;overflow:auto;max-width:30%}
+.tools {position:relative;margin-left:auto}
+.communication,.avatar-wrapper,.nav-icon,.navbar :deep(.ai-entry) {
+  display:flex;align-items:center;gap:8px;
 }
+.avatar-wrapper,.nav-icon,.navbar :deep(.ai-entry){
+  flex:none;justify-content:center;cursor:pointer;border:0;background:transparent;border-radius:8px;
+  transition:background-color .18s,color .18s;
+}
+.nav-icon,.navbar :deep(.ai-entry){
+  width:36px;height:36px;padding:0;font-size:20px;color:var(--nav-icon);
+  &:hover{background:var(--nav-hover);color:var(--nav-blue)}
+}
+.nav-icon :deep(.el-badge){display:flex}
+.nav-icon :deep(.el-badge__content.is-fixed){top:1px;right:4px;height:16px;line-height:14px;font-size:10px;padding:0 4px;}
+.avatar-wrapper {
+ height:40px;padding:0 8px;font-family:inherit;font-size:14px;font-weight:500;color:var(--nav-text);
+ &:hover,&.expanded{background:var(--nav-avatar-hover)}
+ .el-avatar{background:#e8f0ff;color:#3b82f6;font-size:18px}
+ .username{max-width:100px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .user-arrow{font-size:14px;color:var(--nav-muted);transition:transform .18s}
+ &.expanded .user-arrow{transform:rotate(180deg)}
+}
+.nav-icon.tools-toggle{display:none}
+@media(max-width:1599px){.navbar{padding-inline:18px;gap:14px}}
+@media(max-width:1365px){.navbar{padding-inline:12px;gap:10px}}
+@container header (max-width:1060px){.username{display:none}}
+@container header (max-width:820px){
+ .nav-icon.tools-toggle{display:flex}
+ .tools-divider,.user-divider,.user-arrow{display:none}
+ .avatar-wrapper{padding:0}
+ .communication{display:none;position:absolute;right:0;top:42px;z-index:1300;padding:6px;border-radius:8px;background:var(--nav-bg);border:1px solid var(--nav-line)}
+ .communication.expanded{display:flex}
+}
+@media(max-width:650px){.navbar{padding-inline:6px;gap:4px}.navbar-split{display:none}}
 </style>
