@@ -212,6 +212,9 @@ export interface WaterOutageResult {
   announceBody?: string;
   warmTips?: string[];
   published?: boolean;
+  restored?: boolean;
+  restoredAt?: string;
+  restoreAnnounceBody?: string;
 }
 
 export interface WaterAccountProfile {

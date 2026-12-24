@@ -55,6 +55,15 @@
           </el-input>
           <el-button type="primary" size="small" @click="search">查询</el-button>
           <el-button
+            v-if="selectedActiveIds.length"
+            type="success"
+            plain
+            size="small"
+            @click="batchRestore"
+          >
+            通水所选 {{ selectedActiveIds.length }}
+          </el-button>
+          <el-button
             v-if="selectedIds.length"
             type="danger"
             plain
@@ -215,12 +224,13 @@
 </template>
 
 <script setup lang="ts" name="ArrearsOutagePanel">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { Search } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadFile } from 'element-plus';
 import {
   ARREARS_OUTAGE_STATUS_OPTIONS,
   batchRemoveWaterArrearsOutages,
+  batchRestoreWaterArrearsOutages,
   commitWaterArrearsOutageImport,
   createWaterArrearsOutage,
   downloadWaterArrearsOutageImportTemplate,
@@ -248,6 +258,10 @@ const uploadKey = ref(0);
 const rows = ref<WaterArrearsOutage[]>([]);
 const total = ref(0);
 const selectedIds = ref<Array<number | string>>([]);
+const selectedRows = ref<WaterArrearsOutage[]>([]);
+const selectedActiveIds = computed(() =>
+  selectedRows.value.filter((item) => item.status === 'ACTIVE').map((item) => item.id)
+);
 const formRef = ref<FormInstance>();
 
 const query = reactive({
@@ -302,6 +316,8 @@ const reload = async () => {
     const data = await listWaterArrearsOutages({ ...query });
     rows.value = data.rows;
     total.value = data.total;
+    selectedIds.value = [];
+    selectedRows.value = [];
   } finally {
     loading.value = false;
   }
@@ -318,6 +334,7 @@ const switchStatus = (value: string) => {
 };
 
 const onSelectionChange = (list: WaterArrearsOutage[]) => {
+  selectedRows.value = list;
   selectedIds.value = list.map((i) => i.id);
 };
 
@@ -383,6 +400,14 @@ const doRestore = async (row: WaterArrearsOutage) => {
   await ElMessageBox.confirm(`确认户号 ${row.accountNo} 已通水？`, '通水', { type: 'warning' });
   await restoreWaterArrearsOutage(row.id);
   ElMessage.success('已通水');
+  await reload();
+};
+
+const batchRestore = async () => {
+  if (!selectedActiveIds.value.length) return;
+  await ElMessageBox.confirm(`确认将选中的 ${selectedActiveIds.value.length} 户通水？`, '批量通水', { type: 'warning' });
+  const restored = await batchRestoreWaterArrearsOutages(selectedActiveIds.value);
+  ElMessage.success(`已通水 ${restored || selectedActiveIds.value.length} 户`);
   await reload();
 };
 

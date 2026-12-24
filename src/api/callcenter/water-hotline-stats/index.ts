@@ -17,6 +17,7 @@ export interface WaterHotlineDashboardVO {
   ticketException?: Array<Record<string, any>>;
   govItems?: Array<Record<string, any>>;
   satSummary?: Record<string, any>;
+  callStatus?: Record<string, any>;
 }
 
 export interface WaterHotlineReportVO {
@@ -45,6 +46,12 @@ export const getWaterHotlineDashboard = (day?: string): AxiosPromise<WaterHotlin
     url: '/api/v1/water/hotline-stats/dashboard',
     method: 'get',
     params: day ? { day } : undefined
+  });
+
+export const getWaterHotlineCallStatus = (): AxiosPromise<Record<string, any>> =>
+  request({
+    url: '/api/v1/water/hotline-stats/call-status',
+    method: 'get'
   });
 
 export const getWaterHotlineReport = (

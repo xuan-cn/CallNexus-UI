@@ -3,7 +3,10 @@ import type {
   WaterOutageImportResult,
   WaterOutageMapUrl,
   WaterOutageNotice,
+  WaterOutagePostponeRequest,
   WaterOutageQuery,
+  WaterOutageReoutageRequest,
+  WaterOutageRestoreRequest,
   WaterOutageSaveRequest
 } from './types';
 
@@ -56,8 +59,23 @@ export async function activateWaterOutageNotice(id: number | string) {
   return unwrap<WaterOutageNotice>(res);
 }
 
-export async function restoreWaterOutageNotice(id: number | string) {
-  const res = await request({ url: `${BASE}/${id}/restore`, method: 'post' });
+export async function restoreWaterOutageNotice(id: number | string, payload?: WaterOutageRestoreRequest) {
+  const res = await request({ url: `${BASE}/${id}/restore`, method: 'post', data: payload || {} });
+  return unwrap<WaterOutageNotice>(res);
+}
+
+export async function postponeWaterOutageNotice(id: number | string, payload: WaterOutagePostponeRequest) {
+  const res = await request({ url: `${BASE}/${id}/postpone`, method: 'post', data: payload });
+  return unwrap<WaterOutageNotice>(res);
+}
+
+export async function reOutageWaterOutageNotice(id: number | string, payload: WaterOutageReoutageRequest) {
+  const res = await request({ url: `${BASE}/${id}/re-outage`, method: 'post', data: payload });
+  return unwrap<WaterOutageNotice>(res);
+}
+
+export async function archiveWaterOutageNotice(id: number | string) {
+  const res = await request({ url: `${BASE}/${id}/archive`, method: 'post' });
   return unwrap<WaterOutageNotice>(res);
 }
 

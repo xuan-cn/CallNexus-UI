@@ -58,6 +58,11 @@ export async function restoreWaterArrearsOutage(id: number | string) {
   return unwrap<WaterArrearsOutage>(res);
 }
 
+export async function batchRestoreWaterArrearsOutages(ids: Array<number | string>) {
+  const res = await request({ url: `${BASE}/batch-restore`, method: 'post', data: ids });
+  return unwrap<number>(res);
+}
+
 export async function voidWaterArrearsOutage(id: number | string) {
   const res = await request({ url: `${BASE}/${id}/void`, method: 'post' });
   return unwrap<WaterArrearsOutage>(res);

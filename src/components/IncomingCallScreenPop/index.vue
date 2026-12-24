@@ -73,6 +73,7 @@
             :business-call-id="effectiveCallId"
             :realtime="true"
             @apply-account="onApplyAccountFromDialogue"
+            @ticket-draft="onTicketDraft"
           />
           <div v-else class="dual-empty">
             <div class="dual-empty-mark" aria-hidden="true" />
@@ -85,6 +86,7 @@
           <div class="section-head">
             <div class="section-title">
               <strong>业务受理</strong>
+              <span v-if="autoFillHint" class="auto-fill-hint">{{ autoFillHint }}</span>
             </div>
             <div class="ticket-section-actions">
               <el-button
@@ -443,7 +445,8 @@ import { ElMessage, ElMessageBox, type InputInstance } from 'element-plus';
 import AgentAssistPanel from '@/components/AgentAssistPanel/index.vue';
 import WaterAccountPanel from '@/components/WaterAccountPanel/index.vue';
 import CallRecordDetailDrawer from '@/components/CallRecordDetailDrawer/index.vue';
-import { generateAgentAssistTicketDraft, getAgentAssist, summarizeAgentAssistCustomer } from '@/api/callcenter/agent-assist';
+import { generateAgentAssistTicketDraft, getAgentAssist, summarizeAgentAssistCustomer, updateAgentAssistTicketDraft } from '@/api/callcenter/agent-assist';
+import type { AiTicketDraftVO } from '@/api/callcenter/ai-ticket-draft';
 import {
   claimCustomerForCurrentAgent,
   createCustomer,
@@ -938,6 +941,7 @@ const applyDeptSelection = (code?: string, name?: string) => {
 };
 
 const onDeptChange = (code: string) => {
+  markAgentEdited('dept');
   applyDeptSelection(code);
   if (!code) {
     deptReviewState.value = aiDeptSuggestion.value ? 'pending' : 'none';
@@ -952,6 +956,7 @@ const onDeptChange = (code: string) => {
 
 const acceptAiDeptSuggestion = () => {
   if (!aiDeptSuggestion.value) return;
+  markAgentEdited('dept');
   applyDeptSelection(aiDeptSuggestion.value.deptCode, aiDeptSuggestion.value.deptName);
   deptReviewState.value = 'accepted';
 };
@@ -1560,6 +1565,12 @@ const bootstrapFromPhone = async (overridePhone?: string) => {
       loadSystemDepartments()
     ]);
     assistEnabled.value = Boolean(assistRes?.data?.assistEnabled);
+    agentEditedFields.clear();
+    autoFilled.value = false;
+    autoFillClosed = false;
+    appliedDraftKey = '';
+    currentDraft.value = undefined;
+    autoFillHint.value = props.callId ? '通话内容会自动补充到表单，请核对后提交' : '';
     simpleAutoCallbackEnabled.value = visitPolicyRes?.data?.simpleDefaultCallback === true;
     linkedAccountNo.value = '';
     linkedProfile.value = undefined;
@@ -1598,6 +1609,7 @@ const bootstrapFromPhone = async (overridePhone?: string) => {
     }
     populateFormData(customerFormData, selectedCustomerTemplate.value, customer.value?.formData);
     populateFormData(ticketFormData, selectedTicketTemplate.value);
+    await applyAutoDraft(assistRes?.data?.ticketDraft);
     await loadHistory();
   } finally {
     booting.value = false;
@@ -1715,6 +1727,159 @@ const summarizeCustomerToField = async () => {
   }
 };
 
+const autoFillHint = ref('');
+const autoFilled = ref(false);
+const agentEditedFields = new Set<string>();
+let applyingAutoFill = false;
+let autoFillClosed = false;
+let draftWriteTimer: ReturnType<typeof setTimeout> | undefined;
+let appliedDraftKey = '';
+const currentDraft = ref<AiTicketDraftVO>();
+
+const draftFieldText = (draft: AiTicketDraftVO, names: string[]) => {
+  const data = draft.formData || {};
+  for (const name of names) {
+    const direct = data[name];
+    if (direct != null && String(direct).trim()) return String(direct).trim();
+  }
+  for (const field of selectedTicketTemplate.value?.fields || []) {
+    if (!names.includes(String(field.fieldName || '')) && !names.includes(field.fieldCode)) continue;
+    const value = data[field.fieldCode];
+    if (value == null || String(value).trim() === '') continue;
+    const raw = String(value).trim();
+    const option = (field.options || []).find((item: any) => String(item?.value ?? item?.optionValue ?? '') === raw);
+    return String(option?.label ?? option?.optionLabel ?? raw).trim();
+  }
+  return '';
+};
+
+const fillIfUntouched = (key: string, value: string, current: string, write: (next: string) => void) => {
+  const text = String(value || '').trim();
+  if (!text || agentEditedFields.has(key) || String(current || '').trim() === text) return false;
+  applyingAutoFill = true;
+  write(text);
+  applyingAutoFill = false;
+  return true;
+};
+
+const markAgentEdited = (key: string) => {
+  if (applyingAutoFill || booting.value || autoFillClosed) return;
+  agentEditedFields.add(key);
+  scheduleDraftWriteback();
+};
+
+const scheduleDraftWriteback = () => {
+  if (!currentDraft.value || autoFillClosed) return;
+  if (draftWriteTimer) clearTimeout(draftWriteTimer);
+  draftWriteTimer = setTimeout(() => void writeAgentEditsToDraft(), 800);
+};
+
+const writeAgentEditsToDraft = async () => {
+  const draft = currentDraft.value;
+  if (!draft?.id || !props.callId || autoFillClosed) return;
+  if (!['PENDING_REVIEW', 'LOW_CONFIDENCE'].includes(String(draft.status || ''))) return;
+  try {
+    const formData = buildTicketTemplateFormData({
+      accountNo: linkedAccountNo.value,
+      contactName: customerName.value,
+      contactPhone: phone.value,
+      callSource: resolvePersistCallSource(intake.callSource) || intake.callSource,
+      bizCategory: intake.bizCategory,
+      bizTopic: intake.bizTopic,
+      district: intake.region,
+      address: intake.address,
+      communityName: intake.communityName,
+      issueDescription: intake.callReason
+    });
+    const saved = await updateAgentAssistTicketDraft(props.callId, draft.id, {
+      version: draft.version,
+      title: draft.title,
+      summary: intake.callReason || draft.summary,
+      formData
+    });
+    if (saved.data) currentDraft.value = saved.data;
+  } catch {
+    // 回写失败不影响坐席继续填写，下一次草稿更新仍按页面上的人工修改保留。
+  }
+};
+
+const applyAutoDraft = async (draft?: AiTicketDraftVO | null) => {
+  if (!draft || autoFillClosed || props.customerView) return;
+  if (draft.status && !['PENDING_REVIEW', 'LOW_CONFIDENCE'].includes(draft.status)) return;
+  if (currentDraft.value && Number(draft.version || 0) < Number(currentDraft.value.version || 0)) return;
+  const draftKey = `${draft.id || ''}:${draft.version ?? ''}`;
+  currentDraft.value = draft;
+  if (draftKey === appliedDraftKey) return;
+  appliedDraftKey = draftKey;
+  if (draft.ticketTemplateId && String(draft.ticketTemplateId) !== String(ticketTemplateId.value || '')) {
+    ticketTemplateId.value = draft.ticketTemplateId;
+    await nextTick();
+  }
+  let filled = false;
+  filled = fillIfUntouched('contactName', draftFieldText(draft, ['联系人', 'contactName']), customerName.value, (value) => {
+    customerName.value = value;
+  }) || filled;
+  filled = fillIfUntouched('contactPhone', draftFieldText(draft, ['联系电话', '联系方式', 'contactPhone', 'callerNumber']), phone.value, (value) => {
+    phone.value = value;
+  }) || filled;
+  filled = fillIfUntouched('region', draftFieldText(draft, ['所属区域', 'district', 'region']), intake.region, (value) => {
+    intake.region = value;
+  }) || filled;
+  filled = fillIfUntouched('address', draftFieldText(draft, ['联系地址', '地址', 'address']), intake.address, (value) => {
+    intake.address = value;
+  }) || filled;
+  filled = fillIfUntouched('communityName', draftFieldText(draft, ['小区名称', 'communityName']), intake.communityName, (value) => {
+    intake.communityName = value;
+  }) || filled;
+  const category = draftFieldText(draft, ['工单类别', '工单类型', 'bizCategory']) || String(draft.formData?.bizCategory || '');
+  const topic = draftFieldText(draft, ['工单主题', '业务主题', 'bizTopic']) || String(draft.formData?.bizTopic || '');
+  if (!agentEditedFields.has('bizCategory') && category && category !== intake.bizCategory) {
+    applyingAutoFill = true;
+    applyIntakeBizFields(category, agentEditedFields.has('bizTopic') ? undefined : topic);
+    applyingAutoFill = false;
+    filled = true;
+  } else if (!agentEditedFields.has('bizTopic') && topic && topic !== intake.bizTopic) {
+    applyingAutoFill = true;
+    applyIntakeBizFields(undefined, topic);
+    applyingAutoFill = false;
+    filled = true;
+  }
+  const issue = pickAiIssueDescription(draft);
+  filled = fillIfUntouched('callReason', issue, intake.callReason, (value) => {
+    intake.callReason = value;
+    syncIssueDescriptionToTicketForm(value);
+  }) || filled;
+  const draftSource = draft.formData?.callSource ?? draft.formData?.sourceChannel;
+  if (!agentEditedFields.has('callSource') && draftSource != null && String(draftSource).trim()) {
+    const nextSource = resolveCallSourceValue(String(draftSource));
+    if (nextSource && nextSource !== intake.callSource) {
+      applyingAutoFill = true;
+      intake.callSource = nextSource;
+      applySourceUrgency();
+      applyingAutoFill = false;
+      filled = true;
+    }
+  }
+  if (!agentEditedFields.has('dept') && deptReviewState.value !== 'accepted' && deptReviewState.value !== 'modified') {
+    await applyAiDeptSuggestion({
+      ...draft.formData,
+      summary: draft.summary,
+      title: draft.title
+    });
+  }
+  if (filled) {
+    autoFilled.value = true;
+    autoFillHint.value = '已根据通话内容自动补充，请核对后提交';
+    ticketSectionExpanded.value = true;
+  } else if (props.callId && !autoFilled.value) {
+    autoFillHint.value = '通话内容会自动补充到表单，请核对后提交';
+  }
+};
+
+const onTicketDraft = (draft: AiTicketDraftVO) => {
+  void applyAutoDraft(draft);
+};
+
 const generateTicketDraft = async () => {
   if (!props.callId) return;
   generatingTicketDraft.value = true;
@@ -1722,38 +1887,23 @@ const generateTicketDraft = async () => {
     if (!systemDepartments.value.length) {
       await loadSystemDepartments();
     }
+    if (agentEditedFields.size) await writeAgentEditsToDraft();
     const response = await generateAgentAssistTicketDraft(props.callId);
-    const draft = response.data;
-    ticketTemplateId.value = draft.ticketTemplateId;
-    await nextTick();
-    populateFormData(ticketFormData, selectedTicketTemplate.value, draft.formData);
-    // 问题描述优先用 AI 草稿 summary（审核页「问题摘要」同字段），再回退 formData 里的问题描述类字段
-    const aiIssue = pickAiIssueDescription(draft);
-    if (aiIssue && !String(intake.callReason || '').trim()) {
-      intake.callReason = aiIssue;
-    }
-    if (aiIssue) {
-      syncIssueDescriptionToTicketForm(aiIssue);
-    }
-    applyIntakeBizFields(
-      draft.formData?.bizCategory != null ? String(draft.formData.bizCategory) : undefined,
-      draft.formData?.bizTopic != null ? String(draft.formData.bizTopic) : undefined
-    );
-    const draftSource = draft.formData?.callSource ?? draft.formData?.sourceChannel;
-    if (draftSource != null && String(draftSource).trim()) {
-      intake.callSource = resolveCallSourceValue(String(draftSource));
-      applySourceUrgency();
-    }
-    await applyAiDeptSuggestion({
-      ...draft.formData,
-      summary: draft.summary,
-      title: draft.title
-    });
-    ticketSectionExpanded.value = true;
+    await applyAutoDraft(response.data);
   } finally {
     generatingTicketDraft.value = false;
   }
 };
+
+watch(customerName, () => markAgentEdited('contactName'), { flush: 'sync' });
+watch(phone, () => markAgentEdited('contactPhone'), { flush: 'sync' });
+watch(() => intake.region, () => markAgentEdited('region'), { flush: 'sync' });
+watch(() => intake.address, () => markAgentEdited('address'), { flush: 'sync' });
+watch(() => intake.communityName, () => markAgentEdited('communityName'), { flush: 'sync' });
+watch(() => intake.bizCategory, () => markAgentEdited('bizCategory'), { flush: 'sync' });
+watch(() => intake.bizTopic, () => markAgentEdited('bizTopic'), { flush: 'sync' });
+watch(() => intake.callReason, () => markAgentEdited('callReason'), { flush: 'sync' });
+watch(() => intake.callSource, () => markAgentEdited('callSource'), { flush: 'sync' });
 
 const submitWorkOrder = async (kind: TicketKindAction) => {
   const accountNoForCreate = String(
@@ -1847,8 +1997,21 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
       return;
     }
   }
+  if (autoFilled.value) {
+    try {
+      await ElMessageBox.confirm('表单已根据通话内容自动补充，请核对后提交。', '确认提交', {
+        type: 'warning',
+        confirmButtonText: '确认提交',
+        cancelButtonText: '返回修改'
+      });
+    } catch {
+      return;
+    }
+  }
+  autoFillClosed = true;
   savingTicket.value = true;
   try {
+    if (agentEditedFields.size) await writeAgentEditsToDraft();
     const savedCustomer = await ensureCustomerSaved();
     const accountNo = accountNoForCreate || handoff.value?.accountNo || '';
     if (accountNo) linkedAccountNo.value = accountNo;
@@ -1944,12 +2107,19 @@ const submitWorkOrder = async (kind: TicketKindAction) => {
     await loadHistory();
     historyTab.value = 'tickets';
     emit('saved');
+  } catch (error) {
+    autoFillClosed = false;
+    throw error;
   } finally {
     savingTicket.value = false;
   }
 };
 
 const handleClosed = () => emit('closed');
+
+onBeforeUnmount(() => {
+  if (draftWriteTimer) clearTimeout(draftWriteTimer);
+});
 </script>
 
 <style scoped lang="scss">
@@ -2348,6 +2518,11 @@ const handleClosed = () => emit('closed');
   align-items: baseline;
   gap: 8px;
   min-width: 0;
+}
+.auto-fill-hint {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 .section-title strong {
   position: relative;

@@ -18,6 +18,14 @@
       show-icon
       :title="outageAlertTitle"
     />
+    <el-alert
+      v-else-if="outage?.restored && outage.restoreAnnounceBody"
+      class="mb-3"
+      type="success"
+      :closable="false"
+      show-icon
+      :title="outage.restoreAnnounceBody"
+    />
 
     <el-form :label-position="compact ? 'left' : 'top'" :label-width="compact ? '48px' : undefined" class="bind-form" @submit.prevent>
       <div class="bind-row" :class="{ compact }">
@@ -84,7 +92,8 @@
         <p v-if="!outage" class="quiet-empty">认户后显示停水信息</p>
         <template v-else>
           <el-descriptions :column="compact ? 2 : 1" border size="small">
-            <el-descriptions-item label="是否停水">{{ outage.hasOutage ? '是' : '否' }}</el-descriptions-item>
+            <el-descriptions-item label="是否停水">{{ outage.hasOutage ? '是' : outage.restored ? '已复水' : '否' }}</el-descriptions-item>
+            <el-descriptions-item v-if="outage.restored" label="复水通知">{{ outage.restoreAnnounceBody || '-' }}</el-descriptions-item>
             <el-descriptions-item label="类型">{{ outage.outageType || '-' }}</el-descriptions-item>
             <el-descriptions-item label="原因">{{ outage.reason || '-' }}</el-descriptions-item>
             <el-descriptions-item label="开始时间">{{ outage.startTime || '-' }}</el-descriptions-item>

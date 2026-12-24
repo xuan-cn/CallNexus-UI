@@ -6,7 +6,7 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -55,24 +55,47 @@ function layoutSpots() {
   return spots.map((d) => ({
     ...d,
     x: ((d.lng - minLng) / spanLng - 0.5) * 11.6,
+  const source = Array.isArray(props.districts) ? props.districts : []
+  const spots = source.map((d, index) => {
+    const lat = Number(d.lat)
+    const lng = Number(d.lng)
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      return { ...d, lat, lng }
+    }
+    const named = FALLBACK_COORDS[d.name]
+    if (named) return { ...d, lat: named[0], lng: named[1] }
+    const angle = (index / Math.max(source.length, 1)) * Math.PI * 2
+    return { ...d, lat: 36.62 + Math.sin(angle) * 0.08, lng: 101.78 + Math.cos(angle) * 0.12 }
+  })
+  if (!spots.length) return []
+  const lngs = spots.map((d) => d.lng)
+  const lats = spots.map((d) => d.lat)
+  const minLng = Math.min(...lngs)
+  const maxLng = Math.max(...lngs)
+  const minLat = Math.min(...lats)
+  const maxLat = Math.max(...lats)
+  const spanLng = maxLng - minLng || 1
+  const spanLat = maxLat - minLat || 1
+  const maxInbound = Math.max(...spots.map((d) => Number(d.inbound) || 0), 1)
+  const maxTickets = Math.max(...spots.map((d) => Number(d.tickets) || 0), 1)
+  const placed = spots.map((d) => ({
+    ...d,
+    x: ((d.lng - minLng) / spanLng - 0.5) * 11.6,
     z: ((maxLat - d.lat) / spanLat - 0.5) * 8.2,
-    h: 0.55 + (d.inbound / maxInbound) * 3.2,
-    peak: d.tickets === maxTickets
+    h: 0.72 + ((Number(d.inbound) || 0) / maxInbound) * 3.2,
+    peak: maxTickets > 0 && Number(d.tickets) === maxTickets && Number(d.tickets) > 0
   }))
-}
-
-function paintMesh(mesh, item) {
-  const active = item.id === props.activeId
-  const color = item.peak ? 0xd7b56a : active ? 0x7fe7ff : 0x2f8ec4
-  const emissive = item.peak ? 0x8a6420 : 0x0c5278
-  mesh.material.color.setHex(color)
-  mesh.material.emissive.setHex(emissive)
-  mesh.userData.baseGlow = active ? 0.72 : item.peak ? 0.55 : 0.28
-  mesh.material.emissiveIntensity = mesh.userData.baseGlow
-  const label = mesh.userData.label
-  if (label) {
-    label.classList.toggle('is-active', active)
-    label.classList.toggle('is-peak', item.peak)
+  const seen = new Map()
+  placed.forEach((item) => {
+    const key = `${item.x.toFixed(2)}:${item.z.toFixed(2)}`
+    const n = seen.get(key) || 0
+    seen.set(key, n + 1)
+    if (n > 0) {
+      item.x += Math.cos(n * 1.7) * 0.7
+      item.z += Math.sin(n * 1.7) * 0.7
+    }
+  })
+  return placed
   }
 }
 
@@ -170,6 +193,43 @@ function mount() {
   const height = el.clientHeight || 360
 
   scene = new THREE.Scene()
+      emitHover(item, event)
+  scene.fog = new THREE.Fog(0x061828, 16, 42)
+    label.addEventListener('pointerenter', (event) => {
+      emitHover(item, event)
+    })
+    label.addEventListener('pointermove', (event) => {
+      emitHover(item, event)
+    })
+    label.addEventListener('pointerleave', () => {
+      emit('leave')
+    })
+    labelLayer.value.appendChild(label)
+    mesh.userData.label = label
+    anchor.userData.label = label
+    paintMesh(mesh, item)
+  })
+}
+
+function emitHover(item, event) {
+  const mesh = meshes.find((entry) => entry.userData.item?.id === item.id)
+  const label = mesh?.userData.label
+  const rect = host.value?.getBoundingClientRect()
+  const x = label ? Number.parseFloat(label.style.left) : rect ? event.clientX - rect.left : 0
+  const y = label ? Number.parseFloat(label.style.top) : rect ? event.clientY - rect.top : 0
+  emit('hover', {
+    district: item,
+    x: Number.isFinite(x) ? x : 0,
+    y: Number.isFinite(y) ? y : 0
+  })
+}
+
+function mount() {
+  const el = host.value
+  const width = el.clientWidth || 640
+  const height = el.clientHeight || 360
+
+  scene = new THREE.Scene()
   scene.fog = new THREE.Fog(0x061828, 16, 42)
 
   camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 100)
@@ -191,7 +251,7 @@ function mount() {
 
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
-  controls.autoRotate = true
+  controls.autoRotate = !props.paused
   controls.autoRotateSpeed = 0.55
   controls.target.set(0, 0.55, 0)
   controls.maxPolarAngle = Math.PI / 2.05
@@ -265,13 +325,21 @@ function mount() {
   let downX = 0
   let downY = 0
 
-  function pick(event) {
+  function hitDistrict(event) {
     const rect = renderer.domElement.getBoundingClientRect()
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
     raycaster.setFromCamera(pointer, camera)
     const hit = raycaster.intersectObjects(meshes, false)[0]
-    if (hit) emit('select', hit.object.userData.item)
+    return hit ? hit.object.userData.item : null
+  }
+
+  function pick(event) {
+    const item = hitDistrict(event)
+    if (item) {
+      emit('select', item)
+      emitHover(item, event)
+    }
   }
 
   renderer.domElement.addEventListener('pointerdown', (event) => {
@@ -282,19 +350,66 @@ function mount() {
     const moved = Math.hypot(event.clientX - downX, event.clientY - downY)
     if (moved < 6) pick(event)
   })
+  renderer.domElement.addEventListener('pointermove', (event) => {
+    const item = hitDistrict(event)
+    renderer.domElement.style.cursor = item ? 'pointer' : 'grab'
+    if (item) emitHover(item, event)
+    else emit('leave')
+  })
+  renderer.domElement.addEventListener('pointerleave', () => {
+    emit('leave')
+  })
 
   const scratch = new THREE.Vector3()
   function placeLabels() {
     const widthNow = el.clientWidth
     const heightNow = el.clientHeight
+    const placed = []
     anchors.forEach((anchor) => {
       const label = anchor.userData.label
       if (!label) return
       scratch.setFromMatrixPosition(anchor.matrixWorld).project(camera)
       const visible = scratch.z < 1
       label.style.display = visible ? 'flex' : 'none'
-      label.style.left = `${(scratch.x * 0.5 + 0.5) * widthNow}px`
-      label.style.top = `${(-scratch.y * 0.5 + 0.5) * heightNow}px`
+      if (!visible) return
+      placed.push({
+        label,
+        x: (scratch.x * 0.5 + 0.5) * widthNow,
+        y: (-scratch.y * 0.5 + 0.5) * heightNow,
+        w: label.offsetWidth || 78,
+        h: label.offsetHeight || 24
+      })
+    })
+    for (let pass = 0; pass < 6; pass += 1) {
+      for (let i = 0; i < placed.length; i += 1) {
+        for (let j = i + 1; j < placed.length; j += 1) {
+          const a = placed[i]
+          const b = placed[j]
+          const dx = b.x - a.x
+          const dy = b.y - a.y
+          const overlapX = (a.w + b.w) / 2 + 6 - Math.abs(dx)
+          const overlapY = (a.h + b.h) / 2 + 4 - Math.abs(dy)
+          if (overlapX <= 0 || overlapY <= 0) continue
+          if (overlapX < overlapY) {
+            const push = overlapX / 2 + 0.5
+            const dir = dx === 0 ? (i % 2 === 0 ? 1 : -1) : Math.sign(dx)
+            a.x -= dir * push
+            b.x += dir * push
+          } else {
+            const push = overlapY / 2 + 0.5
+            const dir = dy === 0 ? (i % 2 === 0 ? 1 : -1) : Math.sign(dy)
+            a.y -= dir * push
+            b.y += dir * push
+          }
+        }
+      }
+    }
+    placed.forEach((item) => {
+      const half = item.w / 2
+      item.x = Math.min(Math.max(item.x, half + 4), widthNow - half - 4)
+      item.y = Math.min(Math.max(item.y, item.h + 4), heightNow - 4)
+      item.label.style.left = `${item.x}px`
+      item.label.style.top = `${item.y}px`
     })
   }
 
@@ -321,20 +436,7 @@ function mount() {
       }
       attr.needsUpdate = true
     }
-    controls.update()
-    placeLabels()
-    composer.render()
-  }
-  animate()
-
-  resizeObserver = new ResizeObserver(() => {
-    const w = el.clientWidth
-    const h = el.clientHeight
-    if (!w || !h) return
-    camera.aspect = w / h
-    camera.updateProjectionMatrix()
-    renderer.setSize(w, h)
-    composer.setSize(w, h)
+    controls.autoRotate = !props.paused
   })
   resizeObserver.observe(el)
 }

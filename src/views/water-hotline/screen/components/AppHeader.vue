@@ -4,6 +4,11 @@ import { useRouter } from 'vue-router'
 import LiveClock from './LiveClock.vue'
 import logoUrl from '@/assets/images/water/xining-water-header.jpg'
 
+const props = defineProps({
+  day: { type: String, default: '' }
+})
+const emit = defineEmits(['change-day'])
+
 const router = useRouter()
 
 function goHome() {
@@ -27,12 +32,37 @@ const now = ref(new Date())
 let metaTimer
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
-const dateLabel = computed(() => {
-  const d = now.value
+function formatDay(d) {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${m}-${day} 星期${WEEKDAYS[d.getDay()]}`
+  return `${d.getFullYear()}-${m}-${day}`
+}
+
+const todayText = computed(() => formatDay(now.value))
+const yesterdayText = computed(() => {
+  const d = new Date(`${todayText.value}T00:00:00`)
+  d.setDate(d.getDate() - 1)
+  return formatDay(d)
 })
+const selectedDay = computed(() => props.day || todayText.value)
+const viewingToday = computed(() => selectedDay.value === todayText.value)
+
+const dateLabel = computed(() => {
+  const d = new Date(`${selectedDay.value}T00:00:00`)
+  if (Number.isNaN(d.getTime())) return selectedDay.value
+  return `${selectedDay.value} 星期${WEEKDAYS[d.getDay()]}`
+})
+
+function shiftDay(offset) {
+  const d = new Date(`${todayText.value}T00:00:00`)
+  d.setDate(d.getDate() + offset)
+  emit('change-day', formatDay(d))
+}
+
+function onDateInput(event) {
+  const value = event.target.value
+  if (value) emit('change-day', value)
+}
 
 const shiftLabel = computed(() => {
   const h = now.value.getHours()
@@ -72,8 +102,13 @@ function toggleFullscreen() {
         <div class="center-title__main">
           <h1>客服热线数据大屏</h1>
           <div class="title-meta">
-            <span><i class="live-dot" />实时监测</span>
-            <span>{{ dateLabel }}</span>
+            <span><i class="live-dot" />{{ viewingToday ? '实时监测' : '按日查看' }}</span>
+            <label class="date-pick" title="选择日期">
+              <span>{{ dateLabel }}</span>
+              <input type="date" :value="selectedDay" :max="todayText" @change="onDateInput" />
+            </label>
+            <button type="button" class="meta-btn" :class="{ 'is-on': viewingToday }" @click="shiftDay(0)">今日</button>
+            <button type="button" class="meta-btn" :class="{ 'is-on': selectedDay === yesterdayText }" @click="shiftDay(-1)">昨日</button>
             <span class="is-gold">{{ shiftLabel }}</span>
             <span>数据每分钟更新</span>
           </div>
@@ -205,7 +240,7 @@ function toggleFullscreen() {
   white-space: nowrap;
 }
 
-.title-meta > span + span::before {
+.title-meta > * + *::before {
   content: '';
   width: 3px;
   height: 3px;
@@ -216,6 +251,47 @@ function toggleFullscreen() {
 
 .title-meta .is-gold {
   color: rgba(228, 194, 122, 0.95);
+}
+
+.date-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(190, 220, 240, 0.86);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.date-pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.date-pick:hover span {
+  color: #fff;
+}
+
+.meta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgba(190, 220, 240, 0.86);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.meta-btn.is-on,
+.meta-btn:hover {
+  color: #f0d7a2;
 }
 
 .wing {
