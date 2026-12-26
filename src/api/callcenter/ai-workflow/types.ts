@@ -112,6 +112,7 @@ export interface AiWorkflowBusinessServiceOptionVO {
   name: string;
   inputs: Record<string, string>;
   outputs: Record<string, string>;
+  optionalOutputs?: Record<string, string>;
 }
 
 export interface AiWorkflowMediaOptionVO {

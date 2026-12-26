@@ -247,7 +247,12 @@
             <template v-if="selectedBusinessService">
               <template v-for="group in businessMappingGroups" :key="group.key">
                 <el-divider content-position="left">{{ group.label }}</el-divider>
-                <el-form-item v-for="(label, key) in group.fields" :key="key" :label="label" required>
+                <el-form-item
+                  v-for="(label, key) in group.fields"
+                  :key="key"
+                  :label="label"
+                  :required="group.key === 'inputs' || !selectedBusinessService.optionalOutputs?.[key]"
+                >
                   <el-select
                     :model-value="selectedNode.config[group.key]?.[key]"
                     filterable
@@ -258,6 +263,9 @@
                   >
                     <el-option v-for="item in customOptionsFor('outputVariable')" :key="item.value" :value="item.value" :label="item.label" />
                   </el-select>
+                  <p v-if="group.key === 'outputs' && selectedBusinessService.optionalOutputs?.[key]" class="app-hint">
+                    可选，绑定独立文本变量后可在成功出口接条件判断。
+                  </p>
                 </el-form-item>
               </template>
             </template>
@@ -338,7 +346,8 @@
             v-for="property in selectedDefinition.properties"
             v-show="isPropertyVisible(property.key) && propertySection(property.key) === activeNodeSection"
             :key="property.key"
-            :label="property.label"
+            :label="property.key === 'returnText' && aiReturnEnabled ? '兜底话术' : property.label"
+            :required="aiReturnEnabled && ['replyReference', 'replyPrompt', 'returnText'].includes(property.key)"
           >
             <el-select
               v-if="property.key === 'compareValue' && comparisonOptions.length"
@@ -475,6 +484,9 @@
               <el-button class="variable-manage-button" link type="primary" icon="Plus" @click="emit('manageVariables')">
                 {{ customVariableOptions.length ? '管理记录内容' : '新建记录内容' }}
               </el-button>
+              <p v-if="property.key === 'replyReference'" class="app-hint">
+                请选择允许播报的查询摘要，不要选择户号等敏感信息。通话时使用助手的实时对话模型，网页测试或生成失败时使用兜底话术。
+              </p>
             </template>
             <template v-else-if="property.type === 'FLOW_VALUE'">
               <el-select
@@ -778,7 +790,11 @@ const businessServicesLoaded = ref(false);
 const selectedBusinessService = computed(() => businessServices.value.find((service) => service.code === selectedNode.value?.config.serviceCode));
 const businessMappingGroups = computed(() => [
   { key: 'inputs' as const, label: '输入参数', fields: selectedBusinessService.value?.inputs || {} },
-  { key: 'outputs' as const, label: '输出变量', fields: selectedBusinessService.value?.outputs || {} }
+  {
+    key: 'outputs' as const,
+    label: '输出变量',
+    fields: { ...selectedBusinessService.value?.outputs, ...selectedBusinessService.value?.optionalOutputs }
+  }
 ]);
 const loadBusinessServices = async () => {
   if (businessServicesLoading.value || businessServicesLoaded.value) return;
@@ -1300,7 +1316,7 @@ const updateStructuredFields = (key: string, values: string[], options: Structur
   );
 };
 const customOptionsFor = (key: string) =>
-  ['outputVariable', 'missingField'].includes(key)
+  ['outputVariable', 'missingField', 'replyReference'].includes(key)
     ? customVariableOptions.value.filter((item) => item.type === 'STRING')
     : customVariableOptions.value;
 const fieldOptions = (key: string) =>
@@ -1525,7 +1541,11 @@ const normalizeIntentFallbackEdge = () => {
   lf.setProperties(edge.id, { condition });
   syncGraph();
 };
+const aiReturnEnabled = computed(() => selectedNode.value?.type === 'SUBFLOW_RETURN'
+  && selectedNode.value.config.returnStatus === 'SUCCESS' && selectedNode.value.config.replyMode === 'AI');
 const isPropertyVisible = (key: string) => {
+  if (key === 'replyMode') return selectedNode.value?.config.returnStatus === 'SUCCESS';
+  if (['replyReference', 'replyPrompt'].includes(key)) return aiReturnEnabled.value;
   if (key === 'timeoutSeconds' && selectedNode.value?.type === 'SPOKEN_DIGITS') return false;
   if (['missingField', 'alternativeFields', 'resumeNodeId'].includes(key)) {
     return selectedNode.value?.config.returnStatus === 'NEEDS_INPUT';

@@ -404,6 +404,18 @@ export const aiWorkflowNodeDefinitions: AiWorkflowNodeDefinition[] = [
       { key: 'missingField', label: '缺失的文本字段', type: 'CUSTOM_VARIABLE_SELECT' },
       { key: 'alternativeFields', label: '也可提供（任一即可）', type: 'ALTERNATIVE_FIELDS', defaultValue: [] },
       { key: 'resumeNodeId', label: '补参后从这里继续', type: 'RESUME_NODE_SELECT' },
+      {
+        key: 'replyMode',
+        label: '回复方式',
+        type: 'OPTIONS_SELECT',
+        defaultValue: 'FIXED',
+        options: [
+          { label: '固定话术（支持变量）', value: 'FIXED' },
+          { label: 'AI 智能生成', value: 'AI' }
+        ]
+      },
+      { key: 'replyReference', label: '参考数据', type: 'CUSTOM_VARIABLE_SELECT' },
+      { key: 'replyPrompt', label: '回复提示词', type: 'TEXTAREA', placeholder: '说明如何播报查询结果，以及什么条件下需要补充提醒' },
       { key: 'returnText', label: '结果说明', type: 'TEMPLATE', placeholder: '填写给用户的结果，支持插入流程变量' }
     ]
   }
