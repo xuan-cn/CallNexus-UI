@@ -1307,6 +1307,8 @@ onBeforeUnmount(() => {
 }
 
 .hub-stage .district-scene {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-height: 0;
   width: 100%;
@@ -1315,13 +1317,15 @@ onBeforeUnmount(() => {
 
 .district-card {
   position: absolute;
-  z-index: 8;
-  width: 248px;
-  padding: 10px 12px 12px;
-  border: 1px solid rgba(150, 220, 255, 0.55);
+  z-index: 30;
+  width: 260px;
+  padding: 12px 12px 12px;
+  border: 1px solid rgba(110, 180, 214, 0.36);
   background: #071828;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(190, 235, 255, 0.16);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(190, 235, 255, 0.12);
   pointer-events: none;
+  isolation: isolate;
+  transform: translateZ(0);
 }
 
 .district-card header {
@@ -1351,18 +1355,18 @@ onBeforeUnmount(() => {
 
 .district-card__grid div {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 7px;
-  background: rgba(18, 58, 88, 0.72);
-  border: 1px solid rgba(90, 170, 210, 0.2);
+  padding: 6px 9px;
+  background: #0c2c46;
+  border: 1px solid rgba(90, 170, 210, 0.22);
 }
 
 .district-card__grid em {
   font-style: normal;
-  font-size: 11px;
-  color: #9ec8de;
+  font-size: 12px;
+  color: #c5e4f4;
 }
 
 .district-card__grid b {

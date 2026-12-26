@@ -13,15 +13,30 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import xiningGeo from '../data/xining-districts.json'
 
 const PEAK = '\u9ad8\u5cf0'
+const ADMIN_NAMES = new Set(['城东区', '城中区', '城西区', '城北区', '湟中区'])
+const FALLBACK_COORDS = {
+  城东区: [36.584, 101.832],
+  城西区: [36.632, 101.724],
+  城北区: [36.678, 101.766],
+  城南新区: [36.528, 101.732],
+  经开区: [36.546, 101.868],
+  海湖新区: [36.652, 101.682],
+  生物园区: [36.724, 101.792],
+  装备园区: [36.498, 101.668],
+  多巴: [36.662, 101.522],
+  其他: [36.708, 101.548]
+}
 
 const props = defineProps({
   districts: { type: Array, default: () => [] },
-  activeId: { type: String, default: '' }
+  activeId: { type: String, default: '' },
+  paused: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['select'])
+const emit = defineEmits(['select', 'hover', 'leave'])
 
 const host = ref(null)
 const labelLayer = ref(null)
@@ -34,68 +49,109 @@ let frame
 let resizeObserver
 let group
 let composer
-let points
 const clock = new THREE.Clock()
 const anchors = []
 const meshes = []
-const rings = []
 
-function layoutSpots() {
-  const spots = props.districts.filter((d) => Number.isFinite(d.lat) && Number.isFinite(d.lng))
-  const lngs = spots.map((d) => d.lng)
-  const lats = spots.map((d) => d.lat)
+function districtList() {
+  return Array.isArray(props.districts) ? props.districts : []
+}
+
+function districtCoord(item, index, total) {
+  const lat = Number(item.lat)
+  const lng = Number(item.lng)
+  if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng }
+  const named = FALLBACK_COORDS[item.name]
+  if (named) return { lat: named[0], lng: named[1] }
+  const angle = (index / Math.max(total, 1)) * Math.PI * 2
+  return { lat: 36.62 + Math.sin(angle) * 0.08, lng: 101.78 + Math.cos(angle) * 0.12 }
+}
+
+function ringsOf(feature) {
+  const coords = feature?.geometry?.coordinates
+  if (!Array.isArray(coords)) return []
+  return coords.map((poly) => (Array.isArray(poly?.[0]?.[0]) ? poly[0] : poly)).filter((ring) => ring?.length >= 4)
+}
+
+function ringCentroid(ring) {
+  let area = 0
+  let cx = 0
+  let cy = 0
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const cross = ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]
+    area += cross
+    cx += (ring[j][0] + ring[i][0]) * cross
+    cy += (ring[j][1] + ring[i][1]) * cross
+  }
+  area *= 0.5
+  if (Math.abs(area) < 1e-12) return ring[0]
+  return [cx / (6 * area), cy / (6 * area)]
+}
+
+function pointInRing(lng, lat, ring) {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const xi = ring[i][0]
+    const yi = ring[i][1]
+    const xj = ring[j][0]
+    const yj = ring[j][1]
+    const hit = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi || 1e-9) + xi
+    if (hit) inside = !inside
+  }
+  return inside
+}
+
+function makeProjector(samples) {
+  const lngs = samples.map((p) => p[0])
+  const lats = samples.map((p) => p[1])
   const minLng = Math.min(...lngs)
   const maxLng = Math.max(...lngs)
   const minLat = Math.min(...lats)
   const maxLat = Math.max(...lats)
-  const spanLng = maxLng - minLng || 1
-  const spanLat = maxLat - minLat || 1
-  const maxInbound = Math.max(...spots.map((d) => d.inbound || 0), 1)
-  const maxTickets = Math.max(...spots.map((d) => d.tickets || 0), 1)
-  return spots.map((d) => ({
-    ...d,
-    x: ((d.lng - minLng) / spanLng - 0.5) * 11.6,
-  const source = Array.isArray(props.districts) ? props.districts : []
-  const spots = source.map((d, index) => {
-    const lat = Number(d.lat)
-    const lng = Number(d.lng)
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      return { ...d, lat, lng }
-    }
-    const named = FALLBACK_COORDS[d.name]
-    if (named) return { ...d, lat: named[0], lng: named[1] }
-    const angle = (index / Math.max(source.length, 1)) * Math.PI * 2
-    return { ...d, lat: 36.62 + Math.sin(angle) * 0.08, lng: 101.78 + Math.cos(angle) * 0.12 }
+  const midLat = (minLat + maxLat) / 2
+  const kx = Math.cos((midLat * Math.PI) / 180)
+  const spanX = (maxLng - minLng) * kx || 1
+  const spanZ = maxLat - minLat || 1
+  const scale = 11.4 / Math.max(spanX, spanZ)
+  const cx = (minLng + maxLng) / 2
+  const cz = (minLat + maxLat) / 2
+  return (lng, lat) => ({
+    x: (lng - cx) * kx * scale,
+    z: (lat - cz) * scale
   })
-  if (!spots.length) return []
-  const lngs = spots.map((d) => d.lng)
-  const lats = spots.map((d) => d.lat)
-  const minLng = Math.min(...lngs)
-  const maxLng = Math.max(...lngs)
-  const minLat = Math.min(...lats)
-  const maxLat = Math.max(...lats)
-  const spanLng = maxLng - minLng || 1
-  const spanLat = maxLat - minLat || 1
-  const maxInbound = Math.max(...spots.map((d) => Number(d.inbound) || 0), 1)
-  const maxTickets = Math.max(...spots.map((d) => Number(d.tickets) || 0), 1)
-  const placed = spots.map((d) => ({
-    ...d,
-    x: ((d.lng - minLng) / spanLng - 0.5) * 11.6,
-    z: ((maxLat - d.lat) / spanLat - 0.5) * 8.2,
-    h: 0.72 + ((Number(d.inbound) || 0) / maxInbound) * 3.2,
-    peak: maxTickets > 0 && Number(d.tickets) === maxTickets && Number(d.tickets) > 0
-  }))
-  const seen = new Map()
-  placed.forEach((item) => {
-    const key = `${item.x.toFixed(2)}:${item.z.toFixed(2)}`
-    const n = seen.get(key) || 0
-    seen.set(key, n + 1)
-    if (n > 0) {
-      item.x += Math.cos(n * 1.7) * 0.7
-      item.z += Math.sin(n * 1.7) * 0.7
-    }
-  })
-  return placed
+}
+
+function frameSamples(spots) {
+  const samples = []
+  for (const feature of xiningGeo.features) {
+    if (feature.properties.name === '湟中区') continue
+    ringsOf(feature).forEach((ring) => ring.forEach((pt) => samples.push(pt)))
+  }
+  spots.forEach((item) => samples.push([item.lng, item.lat]))
+  return samples.length ? samples : [[101.78, 36.62]]
+}
+
+function makeLabel(text, extraClass = '') {
+  const label = document.createElement('button')
+  label.type = 'button'
+  label.className = `scene-tag${extraClass ? ` ${extraClass}` : ''}`
+  label.innerHTML = text
+  return label
+}
+
+function paintMesh(mesh, item) {
+  if (!mesh?.material || !item) return
+  const active = item.id === props.activeId
+  const color = item.peak ? 0xd7b56a : active ? 0x7fe7ff : mesh.userData.baseColor || 0x2f8ec4
+  const emissive = item.peak ? 0x8a6420 : 0x0c5278
+  mesh.material.color.setHex(color)
+  mesh.material.emissive.setHex(emissive)
+  mesh.userData.baseGlow = active ? 0.72 : item.peak ? 0.55 : 0.28
+  mesh.material.emissiveIntensity = mesh.userData.baseGlow
+  const label = mesh.userData.label
+  if (label) {
+    label.classList.toggle('is-active', active)
+    label.classList.toggle('is-peak', item.peak)
   }
 }
 
@@ -124,91 +180,177 @@ function rebuildDistricts() {
   build()
 }
 
+function addOutline(ring, project, y, color) {
+  const pts = ring.map((pt) => {
+    const p = project(pt[0], pt[1])
+    return new THREE.Vector3(p.x, y, -p.z)
+  })
+  const line = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.72 })
+  )
+  group.add(line)
+}
+
+function extrudeRing(ring, project, height) {
+  const shape = new THREE.Shape()
+  ring.forEach((pt, index) => {
+    const p = project(pt[0], pt[1])
+    if (index === 0) shape.moveTo(p.x, p.z)
+    else shape.lineTo(p.x, p.z)
+  })
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: false,
+    curveSegments: 1
+  })
+  geometry.rotateX(-Math.PI / 2)
+  return geometry
+}
+
+function terrainHeightAt(lng, lat, heights) {
+  for (const feature of xiningGeo.features) {
+    const name = feature.properties.name
+    if (!ringsOf(feature).some((ring) => pointInRing(lng, lat, ring))) continue
+    if (name === '湟中区') continue
+    return heights[name] || 0.22
+  }
+  return 0.12
+}
+
+function bindDistrictLabel(label, item, mesh) {
+  label.addEventListener('click', (event) => {
+    event.stopPropagation()
+    emit('select', item)
+  })
+  label.addEventListener('pointerenter', (event) => {
+    emitHover(item, event)
+  })
+  label.addEventListener('pointermove', (event) => {
+    emitHover(item, event)
+  })
+  label.addEventListener('pointerleave', () => {
+    emit('leave')
+  })
+  labelLayer.value.appendChild(label)
+  mesh.userData.label = label
+}
+
 function build() {
-  const spots = layoutSpots()
+  const source = districtList()
+  const maxInbound = Math.max(...source.map((d) => Number(d.inbound) || 0), 1)
+  const maxTickets = Math.max(...source.map((d) => Number(d.tickets) || 0), 1)
+  const spots = source.map((item, index) => {
+    const coord = districtCoord(item, index, source.length)
+    return {
+      ...item,
+      lat: coord.lat,
+      lng: coord.lng,
+      peak: maxTickets > 0 && Number(item.tickets) === maxTickets && Number(item.tickets) > 0
+    }
+  })
+  const byName = new Map(spots.map((item) => [item.name, item]))
+  const project = makeProjector(frameSamples(spots))
+  const heights = {}
+
   group = new THREE.Group()
   scene.add(group)
 
-  spots.forEach((item) => {
-    const geo = new THREE.BoxGeometry(0.62, item.h, 0.62)
-    geo.translate(0, item.h / 2, 0)
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x2f8ec4,
-      emissive: 0x0c5278,
-      metalness: 0.42,
-      roughness: 0.32
-    })
-    const mesh = new THREE.Mesh(geo, mat)
-    mesh.position.set(item.x, 0, item.z)
-    mesh.userData.item = item
-    group.add(mesh)
-    meshes.push(mesh)
-
-    const edge = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(0.62, item.h, 0.62)),
-      new THREE.LineBasicMaterial({ color: item.peak ? 0xd4b878 : 0x6ab8d4, transparent: true, opacity: 0.38 })
-    )
-    edge.position.set(item.x, item.h / 2, item.z)
-    group.add(edge)
-
-    const beamGeo = new THREE.CylinderGeometry(0.04, 0.16, item.h, 10, 1, true)
-    beamGeo.translate(0, item.h / 2, 0)
-    const beam = new THREE.Mesh(
-      beamGeo,
-      new THREE.MeshBasicMaterial({
-        color: item.peak ? 0xd4b878 : 0x4ea8c8,
-        transparent: true,
-        opacity: 0.14,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide
+  xiningGeo.features.forEach((feature) => {
+    const name = feature.properties.name
+    if (name === '湟中区') return
+    const item = byName.get(name)
+    const inbound = Number(item?.inbound) || 0
+    const height = item ? 0.34 + (inbound / maxInbound) * 0.72 : name === '湟中区' ? 0.16 : 0.24
+    heights[name] = height
+    ringsOf(feature).forEach((ring) => {
+      const geometry = extrudeRing(ring, project, height)
+      const material = new THREE.MeshStandardMaterial({
+        color: item ? 0x2f8ec4 : name === '湟中区' ? 0x12344c : 0x1b4d6c,
+        emissive: item ? 0x0c5278 : 0x082033,
+        metalness: 0.28,
+        roughness: 0.46,
+        transparent: !item,
+        opacity: item ? 1 : 0.92
       })
-    )
-    beam.position.set(item.x, 0, item.z)
-    group.add(beam)
+      const mesh = new THREE.Mesh(geometry, material)
+      mesh.userData.baseColor = item ? 0x2f8ec4 : name === '湟中区' ? 0x12344c : 0x1b4d6c
+      group.add(mesh)
+      addOutline(ring, project, height + 0.01, item?.peak ? 0xd4b878 : 0x7ec8e4)
 
-    const anchor = new THREE.Object3D()
-    anchor.position.set(item.x, item.h + 0.08, item.z)
-    group.add(anchor)
-    anchors.push(anchor)
-
-    const label = document.createElement('button')
-    label.type = 'button'
-    label.className = 'scene-tag'
-    label.innerHTML = `<span>${item.name}</span><b>${item.inbound}</b>${item.peak ? `<i>${PEAK}</i>` : ''}`
-    label.addEventListener('click', (event) => {
-      event.stopPropagation()
-      emit('select', item)
+      if (item) {
+        mesh.userData.item = item
+        meshes.push(mesh)
+        const center = ringCentroid(ring)
+        const p = project(center[0], center[1])
+        const anchor = new THREE.Object3D()
+        anchor.position.set(p.x, height + 0.12, -p.z)
+        group.add(anchor)
+        anchors.push(anchor)
+        const label = makeLabel(`<span>${item.name}</span><b>${item.inbound}</b>${item.peak ? `<i>${PEAK}</i>` : ''}`)
+        bindDistrictLabel(label, item, mesh)
+        anchor.userData.label = label
+        paintMesh(mesh, item)
+      } else if (ADMIN_NAMES.has(name) && name !== '湟中区') {
+        const center = ringCentroid(ring)
+        if (center) {
+          const p = project(center[0], center[1])
+          const anchor = new THREE.Object3D()
+          anchor.position.set(p.x, height + 0.1, -p.z)
+          group.add(anchor)
+          anchors.push(anchor)
+          const label = makeLabel(`<span>${name}</span>`, 'is-map')
+          labelLayer.value.appendChild(label)
+          anchor.userData.label = label
+        }
+      }
     })
-    labelLayer.value.appendChild(label)
-    mesh.userData.label = label
-    anchor.userData.label = label
-    paintMesh(mesh, item)
   })
-}
 
-function mount() {
-  const el = host.value
-  const width = el.clientWidth || 640
-  const height = el.clientHeight || 360
+  spots
+    .filter((item) => !ADMIN_NAMES.has(item.name) || !xiningGeo.features.some((feature) => feature.properties.name === item.name))
+    .forEach((item) => {
+      const p = project(item.lng, item.lat)
+      const ground = terrainHeightAt(item.lng, item.lat, heights)
+      const height = 0.16 + ((Number(item.inbound) || 0) / maxInbound) * 0.42
+      const geometry = new THREE.CylinderGeometry(0.34, 0.4, height, 6)
+      geometry.translate(0, height / 2, 0)
+      const mesh = new THREE.Mesh(
+        geometry,
+        new THREE.MeshStandardMaterial({
+          color: 0x3aa6cc,
+          emissive: 0x0c5278,
+          metalness: 0.32,
+          roughness: 0.38
+        })
+      )
+      mesh.position.set(p.x, ground + 0.02, -p.z)
+      mesh.userData.item = item
+      mesh.userData.baseColor = 0x3aa6cc
+      group.add(mesh)
+      meshes.push(mesh)
 
-  scene = new THREE.Scene()
-      emitHover(item, event)
-  scene.fog = new THREE.Fog(0x061828, 16, 42)
-    label.addEventListener('pointerenter', (event) => {
-      emitHover(item, event)
+      const cap = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(
+          Array.from({ length: 6 }, (_, i) => {
+            const a = (Math.PI / 3) * i + Math.PI / 6
+            return new THREE.Vector3(Math.cos(a) * 0.34, height + 0.01, Math.sin(a) * 0.34)
+          })
+        ),
+        new THREE.LineBasicMaterial({ color: item.peak ? 0xd4b878 : 0x8ad8f0, transparent: true, opacity: 0.8 })
+      )
+      cap.position.copy(mesh.position)
+      group.add(cap)
+
+      const anchor = new THREE.Object3D()
+      anchor.position.set(p.x, ground + height + 0.16, -p.z)
+      group.add(anchor)
+      anchors.push(anchor)
+      const label = makeLabel(`<span>${item.name}</span><b>${item.inbound}</b>${item.peak ? `<i>${PEAK}</i>` : ''}`)
+      bindDistrictLabel(label, item, mesh)
+      anchor.userData.label = label
+      paintMesh(mesh, item)
     })
-    label.addEventListener('pointermove', (event) => {
-      emitHover(item, event)
-    })
-    label.addEventListener('pointerleave', () => {
-      emit('leave')
-    })
-    labelLayer.value.appendChild(label)
-    mesh.userData.label = label
-    anchor.userData.label = label
-    paintMesh(mesh, item)
-  })
 }
 
 function emitHover(item, event) {
@@ -230,93 +372,52 @@ function mount() {
   const height = el.clientHeight || 360
 
   scene = new THREE.Scene()
-  scene.fog = new THREE.Fog(0x061828, 16, 42)
+  scene.fog = new THREE.Fog(0x061828, 14, 38)
 
-  camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 100)
-  // 拉近、略俯视，让平台占满中间舞台
-  camera.position.set(5.4, 4.6, 5.8)
+  camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 100)
+  camera.position.set(4.8, 7.2, 8.4)
 
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.setSize(width, height)
   renderer.setClearColor(0x000000, 0)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 0.92
+  renderer.toneMappingExposure = 0.94
   el.appendChild(renderer.domElement)
 
   composer = new EffectComposer(renderer)
   composer.addPass(new RenderPass(scene, camera))
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.34, 0.55, 0.22))
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.28, 0.5, 0.2))
   composer.addPass(new OutputPass())
 
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
+  controls.enableRotate = true
   controls.autoRotate = !props.paused
-  controls.autoRotateSpeed = 0.55
-  controls.target.set(0, 0.55, 0)
-  controls.maxPolarAngle = Math.PI / 2.05
-  controls.minDistance = 3.6
-  controls.maxDistance = 14
+  controls.autoRotateSpeed = 0.42
+  controls.target.set(0, 0.2, 0)
+  controls.maxPolarAngle = Math.PI / 2.15
+  controls.minDistance = 5.2
+  controls.maxDistance = 18
 
-  scene.add(new THREE.AmbientLight(0x6fa8c8, 0.38))
-  const key = new THREE.DirectionalLight(0xb8d8ef, 0.85)
-  key.position.set(6, 10, 4)
+  scene.add(new THREE.AmbientLight(0x6fa8c8, 0.42))
+  const key = new THREE.DirectionalLight(0xb8d8ef, 0.92)
+  key.position.set(6, 12, 4)
   scene.add(key)
-  const rim = new THREE.PointLight(0x2a8fc4, 3.6, 28)
-  rim.position.set(-4, 3, -3)
+  const rim = new THREE.PointLight(0x2a8fc4, 3.2, 30)
+  rim.position.set(-5, 4, -3)
   scene.add(rim)
 
-  const grid = new THREE.GridHelper(16, 32, 0x2a6f94, 0x12344c)
+  const grid = new THREE.GridHelper(22, 36, 0x2a6f94, 0x12344c)
   grid.position.y = 0.01
   scene.add(grid)
 
   const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(8.4, 64),
-    new THREE.MeshBasicMaterial({ color: 0x0a2438, transparent: true, opacity: 0.72 })
+    new THREE.CircleGeometry(11.2, 64),
+    new THREE.MeshBasicMaterial({ color: 0x0a2438, transparent: true, opacity: 0.7 })
   )
   floor.rotation.x = -Math.PI / 2
   scene.add(floor)
-
-  ;[7.2, 4.6].forEach((radius, index) => {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.96, 1, 96),
-      new THREE.MeshBasicMaterial({
-        color: index === 0 ? 0x4eb8d8 : 0x2d6f96,
-        transparent: true,
-        opacity: 0.22,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      })
-    )
-    ring.rotation.x = -Math.PI / 2
-    ring.position.y = 0.04
-    ring.userData.offset = index * 0.48
-    scene.add(ring)
-    rings.push(ring)
-  })
-
-  const count = 70
-  const positions = new Float32Array(count * 3)
-  for (let i = 0; i < count; i += 1) {
-    positions[i * 3] = (Math.random() - 0.5) * 14
-    positions[i * 3 + 1] = Math.random() * 3.6
-    positions[i * 3 + 2] = (Math.random() - 0.5) * 10
-  }
-  const pointGeo = new THREE.BufferGeometry()
-  pointGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  points = new THREE.Points(
-    pointGeo,
-    new THREE.PointsMaterial({
-      color: 0x7ebfd8,
-      size: 0.045,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    })
-  )
-  scene.add(points)
 
   build()
 
@@ -364,7 +465,6 @@ function mount() {
   function placeLabels() {
     const widthNow = el.clientWidth
     const heightNow = el.clientHeight
-    const placed = []
     anchors.forEach((anchor) => {
       const label = anchor.userData.label
       if (!label) return
@@ -372,44 +472,12 @@ function mount() {
       const visible = scratch.z < 1
       label.style.display = visible ? 'flex' : 'none'
       if (!visible) return
-      placed.push({
-        label,
-        x: (scratch.x * 0.5 + 0.5) * widthNow,
-        y: (-scratch.y * 0.5 + 0.5) * heightNow,
-        w: label.offsetWidth || 78,
-        h: label.offsetHeight || 24
-      })
-    })
-    for (let pass = 0; pass < 6; pass += 1) {
-      for (let i = 0; i < placed.length; i += 1) {
-        for (let j = i + 1; j < placed.length; j += 1) {
-          const a = placed[i]
-          const b = placed[j]
-          const dx = b.x - a.x
-          const dy = b.y - a.y
-          const overlapX = (a.w + b.w) / 2 + 6 - Math.abs(dx)
-          const overlapY = (a.h + b.h) / 2 + 4 - Math.abs(dy)
-          if (overlapX <= 0 || overlapY <= 0) continue
-          if (overlapX < overlapY) {
-            const push = overlapX / 2 + 0.5
-            const dir = dx === 0 ? (i % 2 === 0 ? 1 : -1) : Math.sign(dx)
-            a.x -= dir * push
-            b.x += dir * push
-          } else {
-            const push = overlapY / 2 + 0.5
-            const dir = dy === 0 ? (i % 2 === 0 ? 1 : -1) : Math.sign(dy)
-            a.y -= dir * push
-            b.y += dir * push
-          }
-        }
-      }
-    }
-    placed.forEach((item) => {
-      const half = item.w / 2
-      item.x = Math.min(Math.max(item.x, half + 4), widthNow - half - 4)
-      item.y = Math.min(Math.max(item.y, item.h + 4), heightNow - 4)
-      item.label.style.left = `${item.x}px`
-      item.label.style.top = `${item.y}px`
+      const half = (label.offsetWidth || 78) / 2
+      const tagH = label.offsetHeight || 24
+      const x = Math.min(Math.max((scratch.x * 0.5 + 0.5) * widthNow, half + 16), widthNow - half - 16)
+      const y = Math.min(Math.max((-scratch.y * 0.5 + 0.5) * heightNow, tagH + 18), heightNow - 12)
+      label.style.left = `${x}px`
+      label.style.top = `${y}px`
     })
   }
 
@@ -418,25 +486,25 @@ function mount() {
     const t = clock.getElapsedTime()
     meshes.forEach((mesh) => {
       const item = mesh.userData.item
-      const pulse = item.peak || item.id === props.activeId ? Math.sin(t * 2.8) * 0.32 : 0
+      if (!item) return
+      const pulse = item.peak || item.id === props.activeId ? Math.sin(t * 2.8) * 0.28 : 0
       mesh.material.emissiveIntensity = (mesh.userData.baseGlow || 0.5) + pulse
     })
-    rings.forEach((ring, index) => {
-      const p = (t * (0.18 + index * 0.05) + ring.userData.offset) % 1
-      const scale = 0.6 + p * 7.4
-      ring.scale.set(scale, scale, scale)
-      ring.material.opacity = 0.5 * (1 - p)
-    })
-    if (points) {
-      const attr = points.geometry.attributes.position
-      for (let i = 0; i < attr.count; i += 1) {
-        let y = attr.getY(i) + 0.007
-        if (y > 3.3) y = 0
-        attr.setY(i, y)
-      }
-      attr.needsUpdate = true
-    }
     controls.autoRotate = !props.paused
+    controls.update()
+    placeLabels()
+    composer.render()
+  }
+  animate()
+
+  resizeObserver = new ResizeObserver(() => {
+    const w = el.clientWidth
+    const h = el.clientHeight
+    if (!w || !h) return
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+    renderer.setSize(w, h)
+    composer.setSize(w, h)
   })
   resizeObserver.observe(el)
 }
@@ -489,6 +557,8 @@ onBeforeUnmount(() => {
 
 .district-scene__view,
 .district-scene__view canvas {
+  position: relative;
+  z-index: 0;
   width: 100%;
   height: 100%;
   display: block;
@@ -510,7 +580,7 @@ onBeforeUnmount(() => {
   padding: 3px 8px;
   border: 1px solid rgba(130, 214, 255, 0.55);
   border-radius: 3px;
-  background: rgba(4, 18, 38, 0.78);
+  background: #041526;
   box-shadow: 0 0 14px rgba(70, 200, 255, 0.45);
   color: #e9f7ff;
   white-space: nowrap;
@@ -540,5 +610,13 @@ onBeforeUnmount(() => {
 .district-scene .scene-tag.is-active {
   border-color: #fff;
   background: rgba(8, 36, 64, 0.92);
+}
+
+.district-scene .scene-tag.is-map {
+  pointer-events: none;
+  opacity: 0.92;
+  border-color: rgba(130, 214, 255, 0.4);
+  box-shadow: none;
+  background: #041526;
 }
 </style>

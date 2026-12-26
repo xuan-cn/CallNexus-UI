@@ -50,7 +50,7 @@
             type="warning"
             :disabled="!canWriteClaim"
             @click="runProcess('REDISPATCH')"
-          >重新派发</el-button>
+          >{{ isSecondaryFormal ? '重发' : '重新派发' }}</el-button>
           <el-button
             v-if="isSecondaryFormal && ticket?.ticketStatus === 'OPEN' && dispatchStatus === '未推送'"
             v-hasPermi="['callcenter:ticket:create']"
@@ -203,11 +203,18 @@
             <span class="ops-label">操作</span>
             <span class="ops-btns">
               <el-button
+                v-if="isInternalTicket"
                 size="small"
                 :disabled="opsDisabled"
-                @click="isInternalTicket ? openInternalFollowDialog() : runProcess('FOLLOW')"
+                @click="openInternalFollowDialog()"
               >跟进</el-button>
-              <template v-if="showSecondaryOps">
+              <el-button
+                v-if="canEditInternalTicket"
+                size="small"
+                :disabled="opsDisabled"
+                @click="runProcess('EDIT')"
+              >编辑</el-button>
+              <template v-if="isInternalTicket && showSecondaryOps">
                 <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsHint" placement="top">
                   <span class="ops-btn-wrap">
                     <el-button size="small" :disabled="!canUrgeOrResend" @click="runProcess('URGE')">催办</el-button>
@@ -224,6 +231,16 @@
                   </span>
                 </el-tooltip>
               </template>
+              <el-tooltip
+                v-else-if="isSecondaryFormal && !isNotPushed"
+                :disabled="canTerminate"
+                :content="secondaryOpsHint || '当前不可终止'"
+                placement="top"
+              >
+                <span class="ops-btn-wrap">
+                  <el-button size="small" type="danger" plain :disabled="!canTerminate" @click="runProcess('TERMINATE')">终止</el-button>
+                </span>
+              </el-tooltip>
             </span>
           </template>
           <template v-if="showVisitOps">
@@ -1206,9 +1223,8 @@ const canInternalSecondaryOps = computed(() => {
   const status = dispatchStatus.value;
   return status !== '办结' && status !== '终止';
 });
-const canUrgeOrResend = computed(() =>
-  isInternalTicket.value ? canInternalSecondaryOps.value : canSecondarySync.value
-);
+const canUrgeOrResend = computed(() => isInternalTicket.value && canInternalSecondaryOps.value);
+const canEditInternalTicket = computed(() => isInternalTicket.value && canInternalSecondaryOps.value);
 const canTerminate = computed(() =>
   isInternalTicket.value ? canInternalSecondaryOps.value : canSecondarySync.value
 );
@@ -1220,9 +1236,9 @@ const secondaryOpsHint = computed(() => {
   if (isInternalTicket.value) {
     return canInternalSecondaryOps.value ? '' : '内部工单已结束，不可催办/重发/终止';
   }
-  if (dispatchStatus.value === '未推送') return '尚未推送二级，无法催办/重发/终止';
-  if (!canSecondarySync.value) return '当前节点不可催办/重发/终止';
-  return '';
+  if (dispatchStatus.value === '未推送') return '尚未推送二级，无法终止';
+  if (!canSecondarySync.value) return '当前节点不可终止';
+  return '填错请终止后重发';
 });
 
 const ticketStatusTone = (status?: string) => {
@@ -1906,6 +1922,7 @@ const runProcess = (action: TicketProcessAction) => {
     openSatisfaction(true);
     return;
   }
+  if (action === 'EDIT' && !canEditInternalTicket.value) return;
   detailRef.value?.openProcessDialog?.(action);
 };
 const refreshDispatch = async () => {

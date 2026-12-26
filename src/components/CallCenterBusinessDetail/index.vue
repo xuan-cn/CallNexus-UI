@@ -79,11 +79,22 @@
           </li>
         </ol>
 
-        <div v-if="canProcessTicket || (isFormalTicket && hasVisitPlan)" class="ticket-action-bar">
+        <div v-if="!isPage && (canProcessTicket || canRedispatchFormal || (isFormalTicket && hasVisitPlan))" class="ticket-action-bar">
           <template v-if="canProcessTicket && canOperateInternalTicketFlag">
           <span class="ticket-action-bar__label">办理操作</span>
-            <el-button size="small" :disabled="processBusy" @click="openProcessDialog('FOLLOW')">跟进</el-button>
-            <template v-if="showSecondaryOps">
+            <el-button
+              v-if="isInternalTicket"
+              size="small"
+              :disabled="processBusy"
+              @click="openProcessDialog('FOLLOW')"
+            >跟进</el-button>
+            <el-button
+              v-if="canEditInternalTicket"
+              size="small"
+              :disabled="processBusy"
+              @click="openProcessDialog('EDIT')"
+            >编辑</el-button>
+            <template v-if="isInternalTicket && showSecondaryOps">
               <el-tooltip :disabled="canUrgeOrResend" :content="secondaryOpsDisabledHint" placement="top">
                 <span class="ticket-action-bar__wrap">
           <el-button size="small" :disabled="processBusy || !canUrgeOrResend" @click="openProcessDialog('URGE')">催办</el-button>
@@ -106,7 +117,30 @@
                 </span>
               </el-tooltip>
             </template>
+            <el-tooltip
+              v-else-if="isSecondaryFormalTicket"
+              :disabled="canTerminateFormal"
+              :content="secondaryOpsDisabledHint"
+              placement="top"
+            >
+              <span class="ticket-action-bar__wrap">
+                <el-button
+                  size="small"
+                  type="danger"
+                  plain
+                  :disabled="processBusy || !canTerminateFormal"
+                  @click="openProcessDialog('TERMINATE')"
+                >终止</el-button>
+              </span>
+            </el-tooltip>
           </template>
+          <el-button
+            v-if="canRedispatchFormal"
+            size="small"
+            type="warning"
+            :disabled="processBusy"
+            @click="openProcessDialog('REDISPATCH')"
+          >{{ isInternalTicket ? '重新派发' : '重发' }}</el-button>
           <el-tooltip
             :disabled="canVisitOrSatisfaction || ticketResolved"
             :content="
@@ -1130,7 +1164,7 @@
   <TicketCallbackDrawer ref="callbackDrawerRef" />
   <el-dialog
     v-model="processDialogVisible"
-    width="540px"
+    :width="processDialogAction === 'EDIT' ? '640px' : '540px'"
     append-to-body
     destroy-on-close
     align-center
@@ -1170,6 +1204,28 @@
           />
         </el-form-item>
       </template>
+      <template v-else-if="processDialogAction === 'FOLLOW' && isInternalTicket">
+        <div class="process-op-banner" data-tone="internal">
+          <span class="process-op-banner__tag">内部办理</span>
+          <span>记录部门办理进展，环节不变，可上传图片与附件。</span>
+        </div>
+        <el-form-item label="跟进内容" required>
+          <el-input
+            v-model="processForm.content"
+            type="textarea"
+            :rows="4"
+            maxlength="2000"
+            show-word-limit
+            placeholder="填写本次跟进内容"
+          />
+        </el-form-item>
+        <el-form-item label="图片">
+          <ImageUpload v-model="processForm.imageIds" :limit="9" />
+        </el-form-item>
+        <el-form-item label="附件">
+          <FileUpload v-model="processForm.fileIds" :limit="5" :file-size="20" />
+        </el-form-item>
+      </template>
       <template v-else-if="processDialogAction === 'FOLLOW'">
         <div class="process-op-banner" data-tone="info">{{ secondaryOpHint }}</div>
         <el-form-item label="来电号码">
@@ -1195,6 +1251,60 @@
           <el-input v-model="processForm.content" type="textarea" :rows="4" maxlength="1000" show-word-limit placeholder="填写本次新诉求内容" />
         </el-form-item>
       </template>
+      <template v-else-if="processDialogAction === 'EDIT'">
+        <div class="process-op-banner" data-tone="internal">
+          <span class="process-op-banner__tag">内部办理</span>
+          <span>修改受理信息，不改变当前办理环节。</span>
+        </div>
+        <el-form-item label="联系人">
+          <el-input v-model="editForm.contactName" clearable maxlength="64" />
+        </el-form-item>
+        <el-form-item label="户号">
+          <el-input v-model="editForm.accountNo" clearable maxlength="64" />
+        </el-form-item>
+        <el-form-item label="联系电话">
+          <el-input v-model="editForm.contactPhone" clearable maxlength="32" />
+        </el-form-item>
+        <el-form-item label="所属区域">
+          <el-select v-model="editForm.district" clearable filterable style="width: 100%" placeholder="请选择所属区域">
+            <el-option v-for="item in editDistrictOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="联系地址" required>
+          <el-input v-model="editForm.address" clearable maxlength="200" />
+        </el-form-item>
+        <el-form-item label="小区名称">
+          <el-input v-model="editForm.communityName" clearable maxlength="100" />
+        </el-form-item>
+        <el-form-item label="紧急程度">
+          <el-select v-model="editForm.urgencyLevelId" clearable style="width: 100%" placeholder="请选择紧急程度">
+            <el-option
+              v-for="item in editUrgencyOptions"
+              :key="String(item.id)"
+              :label="item.levelName"
+              :value="String(item.id)"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="工单来源">
+          <el-select v-model="editForm.callSource" clearable filterable allow-create style="width: 100%" placeholder="请选择工单来源">
+            <el-option v-for="item in editSourceOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="工单类型">
+          <el-select v-model="editForm.bizCategory" clearable filterable style="width: 100%" placeholder="请选择工单类型" @change="onEditCategoryChange">
+            <el-option v-for="item in editCategoryOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="业务主题">
+          <el-select v-model="editForm.bizTopic" clearable filterable allow-create style="width: 100%" placeholder="请选择业务主题">
+            <el-option v-for="item in editTopicOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="问题描述" required>
+          <el-input v-model="editForm.callReason" type="textarea" :rows="4" maxlength="2000" show-word-limit />
+        </el-form-item>
+      </template>
       <template v-else-if="['URGE', 'RESEND', 'TERMINATE', 'REDISPATCH'].includes(processDialogAction)">
         <div
           class="process-op-banner"
@@ -1213,7 +1323,23 @@
           }}</span>
           <span>{{ secondaryOpHint }}</span>
         </div>
-        <el-form-item v-if="processDialogAction !== 'REDISPATCH'" label="来电号码">
+        <el-form-item v-if="processDialogAction === 'URGE' && isInternalTicket" label="催进部门" required>
+          <el-select
+            v-model="processForm.suggestedDeptCode"
+            filterable
+            style="width: 100%"
+            placeholder="请选择催进部门"
+            @change="onUrgeDeptChange"
+          >
+            <el-option
+              v-for="item in resendDeptOptions"
+              :key="String(item.deptId)"
+              :label="item.deptName"
+              :value="String(item.deptId)"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-else-if="processDialogAction !== 'REDISPATCH'" label="来电号码">
           <el-input v-model="processForm.callerNumber" clearable placeholder="再次来电号码（可选）" />
         </el-form-item>
         <el-form-item v-if="processDialogAction === 'RESEND'" :label="isInternalTicket ? '转办部门' : '建议单位'">
@@ -1246,7 +1372,9 @@
               ? '终止原因'
               : processDialogAction === 'REDISPATCH'
                 ? '派发说明'
-                : '说明'
+                : processDialogAction === 'URGE' && isInternalTicket
+                  ? '跟进信息'
+                  : '说明'
           "
           :required="processDialogAction !== 'REDISPATCH'"
         >
@@ -1258,13 +1386,27 @@
             show-word-limit
             :placeholder="
               processDialogAction === 'TERMINATE'
-                ? '请填写终止原因（需用户明确不需要再处理）'
+                ? isInternalTicket
+                  ? '请填写终止原因（需用户明确不需要再处理）'
+                  : '请填写终止原因（填错或不再办理）'
                 : processDialogAction === 'REDISPATCH'
-                  ? '可选：填写重新派发说明'
-                  : processDialogTitle + '说明'
+                  ? isInternalTicket
+                    ? '可选：填写重新派发说明'
+                    : '可选：填写重发说明'
+                  : processDialogAction === 'URGE' && isInternalTicket
+                    ? '请填写催办原因'
+                    : processDialogTitle + '说明'
             "
           />
         </el-form-item>
+        <template v-if="processDialogAction === 'URGE' && isInternalTicket">
+          <el-form-item label="图片">
+            <ImageUpload v-model="processForm.imageIds" :limit="9" />
+          </el-form-item>
+          <el-form-item label="附件">
+            <FileUpload v-model="processForm.fileIds" :limit="5" :file-size="20" />
+          </el-form-item>
+        </template>
       </template>
       <el-form-item v-else label="说明" required>
         <el-input v-model="processForm.content" type="textarea" :rows="4" maxlength="1000" show-word-limit :placeholder="processDialogTitle + '说明'" />
@@ -1291,7 +1433,9 @@
           processDialogAction === 'TERMINATE'
             ? '确认终止'
             : processDialogAction === 'REDISPATCH'
-              ? '确认重新派发'
+              ? isInternalTicket
+                ? '确认重新派发'
+                : '确认重发'
               : '确认'
         }}</el-button>
       </template>
@@ -1407,10 +1551,14 @@ import {
   armTicketAiCallback,
   getTicket,
   listTicketEvents,
+  listTicketUrgencyLevels,
   type TicketProcessAction,
   type TicketProcessEventVO,
+  type TicketUrgencyLevelVO,
   TicketVO
 } from '@/api/callcenter/ticket';
+import ImageUpload from '@/components/ImageUpload/index.vue';
+import FileUpload from '@/components/FileUpload/index.vue';
 import TicketCallbackDrawer from '@/views/callcenter/ticket/TicketCallbackDrawer.vue';
 import { suggestVisitMode } from '@/utils/callcenter/water-collect-schema';
 import DynamicFormSelect from '@/components/callcenter/DynamicFormSelect.vue';
@@ -1589,8 +1737,25 @@ const processForm = reactive({
   district: '',
   callReason: '',
   suggestedDeptName: '',
-  suggestedDeptCode: ''
+  suggestedDeptCode: '',
+  imageIds: '',
+  fileIds: ''
 });
+const editForm = reactive({
+  contactName: '',
+  accountNo: '',
+  contactPhone: '',
+  district: '',
+  address: '',
+  communityName: '',
+  urgencyLevelId: '' as string | number,
+  callSource: '',
+  bizCategory: '',
+  bizTopic: '',
+  callReason: ''
+});
+const editTemplate = ref<FormTemplate>();
+const editUrgencyOptions = ref<TicketUrgencyLevelVO[]>([]);
 const resendDeptOptions = ref<DeptVO[]>([]);
 const loadResendDepartments = async () => {
   try {
@@ -1600,8 +1765,24 @@ const loadResendDepartments = async () => {
     resendDeptOptions.value = rows.filter(
       (item) => String(item.status ?? '0') === '0' && !isPipeNetworkDept(item.deptName)
     );
+    syncSuggestedDept();
   } catch {
     resendDeptOptions.value = [];
+  }
+};
+const syncSuggestedDept = () => {
+  const code = String(processForm.suggestedDeptCode || '').trim();
+  const name = String(processForm.suggestedDeptName || '').trim();
+  const byId = resendDeptOptions.value.find((item) => String(item.deptId) === code);
+  if (byId) {
+    processForm.suggestedDeptCode = String(byId.deptId);
+    processForm.suggestedDeptName = byId.deptName;
+    return;
+  }
+  const byName = resendDeptOptions.value.find((item) => String(item.deptName || '').trim() === name);
+  if (byName) {
+    processForm.suggestedDeptCode = String(byName.deptId);
+    processForm.suggestedDeptName = byName.deptName;
   }
 };
 const onResendDeptChange = (deptId?: string) => {
@@ -1621,6 +1802,130 @@ const onResendDeptChange = (deptId?: string) => {
   }
   processForm.suggestedDeptCode = String(deptId);
   processForm.suggestedDeptName = hit?.deptName || '';
+};
+const onUrgeDeptChange = (deptId?: string) => {
+  onResendDeptChange(deptId);
+};
+const mergeOssIds = (...parts: Array<string | undefined>) =>
+  parts
+    .flatMap((s) =>
+      String(s || '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+    )
+    .filter((id, idx, arr) => arr.indexOf(id) === idx)
+    .join(',');
+const editFieldList = computed(() => editTemplate.value?.fields || template.value?.fields || []);
+const findEditField = (labels: string[], codes: string[]) =>
+  editFieldList.value.find((field) => labels.includes(field.fieldName) || codes.includes(field.fieldCode));
+const editFieldRaw = (labels: string[], codes: string[]) => {
+  const field = findEditField(labels, codes);
+  if (!field) return '';
+  const raw = ticketDetail.value?.formData?.[field.fieldCode];
+  if (raw == null || raw === '') return '';
+  return Array.isArray(raw) ? raw.join('、') : String(raw);
+};
+const toEditOptions = (field?: FormField) =>
+  (field?.options || []).map((item) => ({ label: item.label, value: item.value || item.label }));
+const editDistrictOptions = computed(() => {
+  const fromTemplate = toEditOptions(findEditField(['所属区域', '区域'], ['district', 'region']));
+  if (fromTemplate.length) return fromTemplate;
+  return waterDistrictOptions.value.map((item) => ({ label: item, value: item }));
+});
+const editSourceOptions = computed(() => {
+  const fromTemplate = toEditOptions(findEditField(['工单来源', '来源'], ['callSource', 'sourceChannel', 'ticketSource']));
+  if (fromTemplate.length) return fromTemplate;
+  return [
+    { label: '用户', value: 'USER' },
+    { label: '12345', value: 'GOV_12345' },
+    { label: '媒体', value: 'MEDIA' },
+    { label: '部门', value: 'DEPT' }
+  ];
+});
+const editCategoryOptions = computed(() => {
+  const fromTemplate = toEditOptions(findEditField(['工单类别', '工单类型', '业务类型'], ['bizCategory', 'level1']));
+  if (fromTemplate.length) return fromTemplate;
+  return [
+    { label: '业务咨询', value: '业务咨询' },
+    { label: '业务报修', value:  '业务报修' },
+    { label: '信息反馈', value: '信息反馈' },
+    { label: '业务投诉', value: '业务投诉' }
+  ];
+});
+const editTopicOptions = computed(() => {
+  const field = findEditField(['工单主题', '业务主题'], ['bizTopic', 'level2']);
+  const options = field?.options || [];
+  const category = String(editForm.bizCategory || '').trim();
+  const categoryLabel = editCategoryOptions.value.find((item) => item.value === category || item.label === category)?.label || category;
+  const filtered = options.filter((item) => {
+    const parents = item.parentOptionValues || [];
+    return !parents.length || !category || parents.includes(category) || parents.includes(categoryLabel);
+  });
+  if (filtered.length) return filtered.map((item) => ({ label: item.label, value: item.value || item.label }));
+  return [];
+});
+const onEditCategoryChange = () => {
+  const values = editTopicOptions.value.map((item) => item.value);
+  if (editForm.bizTopic && values.length && !values.includes(editForm.bizTopic)) {
+    editForm.bizTopic = '';
+  }
+};
+const fillEditForm = async () => {
+  const ticket = ticketDetail.value;
+  const templateId = ticket?.templateId;
+  if (templateId) {
+    try {
+      editTemplate.value = (await getFormTemplate(templateId)).data;
+    } catch {
+      editTemplate.value = template.value;
+    }
+  } else {
+    editTemplate.value = template.value;
+  }
+  try {
+    editUrgencyOptions.value = (await listTicketUrgencyLevels()).data || [];
+  } catch {
+    editUrgencyOptions.value = [];
+  }
+  editForm.contactName = editFieldRaw(['联系人', '客户姓名'], ['contactName', 'customerName']);
+  editForm.accountNo = String(ticket?.accountNo || editFieldRaw(['户号'], ['accountNo']) || '');
+  editForm.contactPhone = editFieldRaw(['联系电话'], ['contactPhone', 'phone']) || String(ticket?.callerNumber || '');
+  editForm.district = matchEditOption(
+    editDistrictOptions.value,
+    editFieldRaw(['所属区域', '区域'], ['district', 'region']) || String(ticket?.district || '')
+  );
+  editForm.address = editFieldRaw(['联系地址', '地址'], ['address', 'contactAddress']);
+  editForm.communityName = editFieldRaw(['小区名称', '小区'], ['communityName', 'community', 'estateName']);
+  editForm.urgencyLevelId = ticket?.urgencyLevelId != null && ticket.urgencyLevelId !== '' ? String(ticket.urgencyLevelId) : '';
+  editForm.callSource = matchEditOption(
+    editSourceOptions.value,
+    editFieldRaw(['工单来源', '来源'], ['callSource', 'sourceChannel', 'ticketSource']) || String(ticket?.callSource || '')
+  );
+  editForm.bizCategory = matchEditOption(
+    editCategoryOptions.value,
+    editFieldRaw(['工单类别', '工单类型'], ['bizCategory', 'level1']) || String(ticket?.bizCategory || '')
+  );
+  editForm.bizTopic = matchEditOption(
+    editTopicOptions.value,
+    editFieldRaw(['工单主题', '业务主题'], ['bizTopic', 'level2']) || String(ticket?.bizTopic || '')
+  );
+  editForm.callReason = String(ticket?.callReason || editFieldRaw(['问题描述'], ['callReason', 'issueDescription']) || '');
+};
+const matchEditOption = (options: Array<{ label: string; value: string }>, raw?: string) => {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  const label = districtLabel(text);
+  const hit = options.find(
+    (item) =>
+      item.value === text ||
+      item.label === text ||
+      item.label === label ||
+      districtLabel(item.value) === label ||
+      districtLabel(item.label) === label ||
+      item.value.toLowerCase() === text.toLowerCase()
+  );
+  return hit?.value || text;
 };
 getWaterRuntimeMode()
   .then((mode) => {
@@ -1886,9 +2191,8 @@ const canInternalSecondaryOps = computed(() => {
   const status = currentDispatchStatus.value;
   return status !== '办结' && status !== '终止' && ticketDetail.value?.terminatedFlag !== '是';
 });
-const canUrgeOrResend = computed(() =>
-  isInternalTicket.value ? canInternalSecondaryOps.value : canSecondarySync.value
-);
+const canEditInternalTicket = computed(() => canInternalSecondaryOps.value);
+const canUrgeOrResend = computed(() => isInternalTicket.value && canInternalSecondaryOps.value);
 const canTerminateFormal = computed(() =>
   isInternalTicket.value
     ? canInternalSecondaryOps.value
@@ -1896,6 +2200,12 @@ const canTerminateFormal = computed(() =>
       ? canSecondarySync.value
       : canProcessTicket.value
 );
+const canRedispatchFormal = computed(() => {
+  if (!isFormalTicket.value) return false;
+  if (isInternalTicket.value && !canOperateInternalTicketFlag.value) return false;
+  const status = currentDispatchStatus.value;
+  return status === '终止' || ticketDetail.value?.terminatedFlag === '是';
+});
 const showSecondaryOps = computed(
   () => isSecondaryFormalTicket.value || (isInternalTicket.value && isFormalTicket.value)
 );
@@ -1903,7 +2213,7 @@ const secondaryOpsDisabledHint = computed(() => {
   if (isInternalTicket.value) {
     return canInternalSecondaryOps.value ? '' : '内部工单已结束，不可催办/重发/终止';
   }
-  return '仅已推送二级且未办结/终止的正式单可操作';
+  return canSecondarySync.value ? '填错请终止后重发' : '仅已推送二级且未办结/终止的正式单可终止';
 });
 /** 正式单上报后才可回访/满意度；内部单上报/处理中也可；简易/反馈不限制 */
 const canVisitOrSatisfaction = computed(() => {
@@ -1931,8 +2241,9 @@ const processDialogTitle = computed(() => {
     URGE: '催办',
     RESEND: '重发',
     TERMINATE: '终止工单',
-    REDISPATCH: '重新派发',
-    FOLLOW: '跟进·新诉求'
+    REDISPATCH: isInternalTicket.value ? '重新派发' : '重发',
+    FOLLOW: isInternalTicket.value ? '跟进' : '跟进·新诉求',
+    EDIT: '修改工单'
   };
   return map[processDialogAction.value] || processEventTypeLabel(processDialogAction.value);
 });
@@ -1947,11 +2258,12 @@ const processDialogSub = computed(() => {
     if (processDialogAction.value === 'URGE') return '本系统记催办，不推二级';
     if (processDialogAction.value === 'RESEND') return '退回待签收，可改转办部门后重新办理';
     if (processDialogAction.value === 'TERMINATE') return '本系统终止关单';
-    if (processDialogAction.value === 'FOLLOW') return '追加跟进记录（过程跟进请用顶部入口）';
+    if (processDialogAction.value === 'FOLLOW') return '记录办理进展，环节不变';
+    if (processDialogAction.value === 'EDIT') return '修改受理信息，不改变当前办理环节';
   }
   if (processDialogAction.value === 'URGE') return '写入催办并同步二级';
   if (processDialogAction.value === 'RESEND') return '补充说明并同步二级';
-  if (processDialogAction.value === 'TERMINATE') return '终止本单并同步二级关闭';
+  if (processDialogAction.value === 'TERMINATE') return '填错或不再办理时终止二级工单，终止后可重发再推送';
   if (processDialogAction.value === 'FOLLOW') return '追加新诉求；已推二级时同步客户';
   return '填写说明后提交';
 });
@@ -1959,7 +2271,7 @@ const secondaryOpHint = computed(() => {
   if (processDialogAction.value === 'REDISPATCH') {
     return isInternalTicket.value
       ? '终止单将重开为「待签收」，清空本轮办理进度后可再次签收/派工。'
-      : '终止单将重开为待处理并清空外业单号，请再点「推送二级部门」。';
+      : '终止后重发：清空外业单号并回到待处理，请再点「推送二级部门」。';
   }
   if (isInternalTicket.value) {
     if (processDialogAction.value === 'URGE') {
@@ -1969,7 +2281,7 @@ const secondaryOpHint = computed(() => {
       return '办理不正确时重发：退回「待签收」，可改内部转办部门（不可选管网）；清空进度并通知目标部门后将返回列表。';
     }
     if (processDialogAction.value === 'FOLLOW') {
-      return '用户再来电提出新诉求时追加记录。';
+      return '记录部门办理进展，环节不变，可上传图片与附件。';
     }
     return '用户明确不需要再处理时终止：本系统直接关单，环节显示已终止。';
   }
@@ -1982,7 +2294,7 @@ const secondaryOpHint = computed(() => {
   if (processDialogAction.value === 'FOLLOW') {
     return '用户再来电提出新诉求：追加跟进记录；正式单已推二级时同步客户。';
   }
-  return '用户明确不需要再处理：终止本单并同步二级关闭。';
+  return '填错或不再办理时终止：关闭当前二级工单。终止后可重发并再次推送。';
 });
 const agentDialBus = useAgentDialBus();
 const businessCallId = computed(() => props.businessCallId?.trim() || '');
@@ -2658,7 +2970,7 @@ const loadProcessEvents = async () => {
     processEventsLoading.value = false;
   }
 };
-const openProcessDialog = (
+const openProcessDialog = async (
   action: TicketProcessAction,
   options?: { edit?: boolean; satisfaction?: string; customerOpinion?: string; visitStatus?: string }
 ) => {
@@ -2681,8 +2993,13 @@ const openProcessDialog = (
   processForm.callReason = '';
   processForm.suggestedDeptName = ticketDetail.value?.assignDeptName || '';
   processForm.suggestedDeptCode = ticketDetail.value?.assignDeptCode ? String(ticketDetail.value.assignDeptCode) : '';
-  if (action === 'RESEND' && isInternalTicket.value) {
+  processForm.imageIds = '';
+  processForm.fileIds = '';
+  if ((action === 'RESEND' || action === 'URGE') && isInternalTicket.value) {
     void loadResendDepartments();
+  }
+  if (action === 'EDIT') {
+    await fillEditForm();
   }
   if (action === 'SATISFACTION') {
     const status = String(options?.visitStatus || ticketDetail.value?.visitStatus || '')
@@ -2817,20 +3134,60 @@ const submitProcessAction = async () => {
       payload.satisfaction = processForm.satisfaction || undefined;
       payload.customerOpinion = processForm.customerOpinion || undefined;
     } else if (action === 'FOLLOW') {
+      if (!String(processForm.content || '').trim()) {
+        ElMessage.warning(isInternalTicket.value ? '请填写跟进内容' : '请填写新诉求内容');
+        return;
+      }
       payload.content = processForm.content;
-      payload.callerNumber = processForm.callerNumber || undefined;
-      payload.bizCategory = processForm.bizCategory || undefined;
-      payload.bizTopic = processForm.bizTopic || undefined;
-      payload.district = processForm.district || undefined;
-      payload.callReason = processForm.content || undefined;
+      if (isInternalTicket.value) {
+        payload.attachments = mergeOssIds(processForm.imageIds, processForm.fileIds) || undefined;
+      } else {
+        payload.callerNumber = processForm.callerNumber || undefined;
+        payload.bizCategory = processForm.bizCategory || undefined;
+        payload.bizTopic = processForm.bizTopic || undefined;
+        payload.district = processForm.district || undefined;
+        payload.callReason = processForm.content || undefined;
+      }
+    } else if (action === 'EDIT') {
+      if (!String(editForm.address || '').trim()) {
+        ElMessage.warning('请填写联系地址');
+        return;
+      }
+      if (!String(editForm.bizCategory || '').trim()) {
+        ElMessage.warning('请选择工单类型');
+        return;
+      }
+      if (!String(editForm.callReason || '').trim()) {
+        ElMessage.warning('请填写问题描述');
+        return;
+      }
+      payload.contactName = editForm.contactName;
+      payload.accountNo = editForm.accountNo;
+      payload.contactPhone = editForm.contactPhone;
+      payload.callerNumber = editForm.contactPhone || undefined;
+      payload.district = editForm.district;
+      payload.address = editForm.address;
+      payload.communityName = editForm.communityName;
+      payload.urgencyLevelId = editForm.urgencyLevelId || undefined;
+      payload.callSource = editForm.callSource;
+      payload.bizCategory = editForm.bizCategory;
+      payload.bizTopic = editForm.bizTopic;
+      payload.callReason = editForm.callReason;
     } else if (action === 'URGE' || action === 'RESEND' || action === 'TERMINATE' || action === 'REDISPATCH') {
       payload.content = processForm.content || (action === 'REDISPATCH' ? '终止后重新派发' : undefined);
       if (action !== 'REDISPATCH') {
       payload.callerNumber = processForm.callerNumber || undefined;
       }
-      if (action === 'RESEND') {
+      if (action === 'RESEND' || (action === 'URGE' && isInternalTicket.value)) {
         payload.suggestedDeptName = processForm.suggestedDeptName || undefined;
         payload.suggestedDeptCode = processForm.suggestedDeptCode || undefined;
+      }
+      if (action === 'URGE' && isInternalTicket.value) {
+        if (!payload.suggestedDeptName) {
+          ElMessage.warning('请选择催进部门');
+          return;
+        }
+        payload.attachments = mergeOssIds(processForm.imageIds, processForm.fileIds) || undefined;
       }
     } else {
       payload.content = processForm.content;

@@ -303,7 +303,8 @@ export type TicketProcessAction =
   | 'REDISPATCH'
   | 'FOLLOW'
   | 'VISIT'
-  | 'SATISFACTION';
+  | 'SATISFACTION'
+  | 'EDIT';
 
 export interface TicketProcessActionForm {
   action: TicketProcessAction;
@@ -320,8 +321,17 @@ export interface TicketProcessActionForm {
   district?: string;
   /** 重发改派：建议处置单位编码 */
   suggestedDeptCode?: string;
-  /** 重发改派：建议处置单位名称 */
+  /** 重发改派：建议处置单位名称；内部催办时表示催进部门 */
   suggestedDeptName?: string;
+  /** 催办/跟进附件 OSS ID，逗号分隔 */
+  attachments?: string;
+  accountNo?: string;
+  contactName?: string;
+  contactPhone?: string;
+  address?: string;
+  communityName?: string;
+  callSource?: string;
+  urgencyLevelId?: string | number;
 }
 
 export interface TicketProcessEventVO {
