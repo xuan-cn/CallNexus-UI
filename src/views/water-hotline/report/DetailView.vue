@@ -94,6 +94,20 @@
       <el-empty v-if="!summaryLoading && !trendPoints.length" description="暂无趋势数据" :image-size="72" />
     </el-card>
 
+    <el-card v-if="reportId === 'flow'" shadow="never" class="trend-card category-card" v-loading="sheetLoading">
+      <template #header>
+        <div class="sheet-head">
+          <div>
+            <h3>工单类型分布</h3>
+            <p class="sheet-sub">按工单类型汇总咨询工单、流转工单</p>
+          </div>
+          <el-tag size="small" effect="plain">{{ categoryChartItems.length }} 类</el-tag>
+        </div>
+      </template>
+      <div ref="categoryChartRef" class="trend-chart category-chart" />
+      <el-empty v-if="!sheetLoading && !categoryChartItems.length" description="暂无类型数据" :image-size="72" />
+    </el-card>
+
     <el-card shadow="never" class="sheet-card" v-loading="sheetLoading">
       <template #header>
         <div class="sheet-head">
@@ -239,11 +253,32 @@ const period = ref('month')
 const dateRange = ref([])
 const chartRef = ref(null)
 let chartInst = null
+const categoryChartRef = ref(null)
+let categoryChartInst = null
+const FLOW_CATEGORY_ORDER = ['业务咨询', '信息反馈', '业务报修', '业务投诉']
 
 const sheet = computed(() => liveSheet.value)
 const sheetTitle = computed(() => sheet.value?.title || catalog.value?.name || '报表')
 const sheetColumns = computed(() => sheet.value?.columns || [])
 const sheetRows = computed(() => sheet.value?.rows || [])
+const categoryChartItems = computed(() => {
+  if (reportId.value !== 'flow') return []
+  const grouped = new Map()
+  for (const row of sheetRows.value) {
+    if (!row || row.rowType === 'subtotal') continue
+    const name = String(row.bizCategory || '').trim()
+    if (!name || name === '合计') continue
+    const current = grouped.get(name) || { name, consult: 0, flow: 0 }
+    current.consult += Number(row.consult) || 0
+    current.flow += Number(row.flow) || 0
+    grouped.set(name, current)
+  }
+  return [...grouped.values()].sort((a, b) => {
+    const order = categoryOrder(a.name) - categoryOrder(b.name)
+    if (order !== 0) return order
+    return b.consult + b.flow - (a.consult + a.flow)
+  })
+})
 const trendMetricLabel = computed(() => {
   const hit = kpis.value.find((k) => k.key === activeMetric.value)
   return hit?.name || '主指标'
@@ -344,17 +379,27 @@ function deltaClass(v) {
   return n > 0 ? 'up' : 'down'
 }
 
+function categoryOrder(name) {
+  const idx = FLOW_CATEGORY_ORDER.indexOf(name)
+  if (idx >= 0) return idx
+  return name === '未分类' ? FLOW_CATEGORY_ORDER.length + 1 : FLOW_CATEGORY_ORDER.length
+}
+
 function disposeChart() {
   if (chartInst) {
     chartInst.dispose()
     chartInst = null
+  }
+  if (categoryChartInst) {
+    categoryChartInst.dispose()
+    categoryChartInst = null
   }
 }
 
 function ensureChart() {
   if (!chartRef.value) return null
   if (!chartInst || chartInst.getDom() !== chartRef.value) {
-    disposeChart()
+    chartInst?.dispose()
     chartInst = echarts.init(chartRef.value)
   }
   return chartInst
@@ -395,19 +440,86 @@ function renderTrend() {
   chart.resize()
 }
 
+function ensureCategoryChart() {
+  if (!categoryChartRef.value) return null
+  if (!categoryChartInst || categoryChartInst.getDom() !== categoryChartRef.value) {
+    categoryChartInst?.dispose()
+    categoryChartInst = echarts.init(categoryChartRef.value)
+  }
+  return categoryChartInst
+}
+
+function renderCategoryChart() {
+  if (reportId.value !== 'flow') {
+    if (categoryChartInst) {
+      categoryChartInst.dispose()
+      categoryChartInst = null
+    }
+    return
+  }
+  const chart = ensureCategoryChart()
+  if (!chart) return
+  const items = categoryChartItems.value
+  if (!items.length) {
+    chart.clear()
+    return
+  }
+  chart.setOption(
+    {
+      color: ['#409EFF', '#f59e0b'],
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      legend: { data: ['咨询工单', '流转工单'], top: 0, right: 0, textStyle: { fontSize: 11 } },
+      grid: { left: 36, right: 16, top: 28, bottom: 28 },
+      xAxis: {
+        type: 'category',
+        data: items.map((item) => item.name),
+        axisLabel: { fontSize: 11, color: '#909399' }
+      },
+      yAxis: {
+        type: 'value',
+        minInterval: 1,
+        splitLine: { lineStyle: { color: '#eef2f7' } },
+        axisLabel: { fontSize: 11, color: '#909399' }
+      },
+      series: [
+        {
+          name: '咨询工单',
+          type: 'bar',
+          barMaxWidth: 28,
+          data: items.map((item) => item.consult)
+        },
+        {
+          name: '流转工单',
+          type: 'bar',
+          barMaxWidth: 28,
+          data: items.map((item) => item.flow)
+        }
+      ]
+    },
+    true
+  )
+  chart.resize()
+}
+
 function scheduleRenderTrend() {
   nextTick(() => {
     renderTrend()
+    renderCategoryChart()
     requestAnimationFrame(() => {
       chartInst?.resize()
+      categoryChartInst?.resize()
       // loading 遮罩收起后再补一次，避免宽高为 0 画成白块
-      window.setTimeout(() => chartInst?.resize(), 60)
+      window.setTimeout(() => {
+        chartInst?.resize()
+        categoryChartInst?.resize()
+      }, 60)
     })
   })
 }
 
 function onResize() {
   chartInst?.resize()
+  categoryChartInst?.resize()
 }
 
 function applyReportPayload(data, { sheetOnly = false } = {}) {
@@ -754,6 +866,10 @@ watch(
 )
 
 watch(trendPoints, () => {
+  scheduleRenderTrend()
+})
+
+watch(categoryChartItems, () => {
   scheduleRenderTrend()
 })
 
@@ -1159,6 +1275,10 @@ onBeforeUnmount(() => {
   .flat {
     color: #909399;
   }
+}
+
+.category-chart {
+  height: 240px;
 }
 
 .trend-card {

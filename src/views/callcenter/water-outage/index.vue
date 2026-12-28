@@ -700,7 +700,7 @@ const mapHint = computed(() => {
     return '打开地图后圈选，完成后回传摘要、几何与户号';
   }
   if (mapConfigured.value && mapSource.value === 'GIS') {
-    return 'GIS 已配置，但当前环境访问不到内网地图服务，可先手填影响区域摘要';
+    return 'GIS 已配置，但地图地址获取失败，可先手填影响区域摘要';
   }
   return '尚未配置 GIS / 地图入口，可先手填影响区域摘要';
 });
@@ -711,8 +711,8 @@ const mapPlaceholder = computed(() => {
   }
   if (mapConfigured.value && mapSource.value === 'GIS') {
     return mapMessage.value
-      ? `内网 GIS 暂不可达：${mapMessage.value}`
-      : '内网 GIS 暂不可达（后端需能访问供水对接里配置的 GIS 地址），可先手填范围与户号';
+      ? `GIS 地图加载失败：${mapMessage.value}`
+      : 'GIS 地图加载失败，可先手填范围与户号';
   }
   return '请在「供水对接」配置威派格 GIS（平台 GIS）或计划停水地图 URL';
 });
@@ -1011,7 +1011,7 @@ const loadMapUrl = async (opts: { silent?: boolean } = {}) => {
       mapUrl.value = url;
       if (!mapUrl.value && !opts.silent) {
         if (mapConfigured.value && mapSource.value === 'GIS') {
-          ElMessage.warning(mapMessage.value || 'GIS 已配置，但内网地址当前不可达，可先手填范围');
+          ElMessage.warning(mapMessage.value || 'GIS 已配置，但地图地址获取失败，可先手填范围');
         } else {
           ElMessage.warning('未配置地图入口：请检查供水对接「受影响用户GIS」或「计划停水地图」');
         }
