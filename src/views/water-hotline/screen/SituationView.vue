@@ -1,19 +1,59 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
 import '@/views/water-hotline/screen/styles/global.css'
 import AppHeader from '@/views/water-hotline/screen/components/AppHeader.vue'
 import PanelCard from '@/views/water-hotline/screen/components/PanelCard.vue'
 import DistrictScene from '@/views/water-hotline/screen/components/DistrictScene.vue'
-import { getWaterHotlineDashboard } from '@/api/callcenter/water-hotline-stats'
+import { getWaterHotlineCallStatus, getWaterHotlineDashboard } from '@/api/callcenter/water-hotline-stats'
+import { buildLocalCallStatus, buildLocalDashboard } from '@/views/water-hotline/screen/data/dashboardMock'
+
+/** 先用本地演示数据看大屏效果；改回 false 即走真实接口 */
+const USE_LOCAL_DASHBOARD = true
 
 const emptyTraffic = () => ({ inbound: 0, valid: 0, invalid: 0, pending: 0, outbound: 0, leaveMsg: 0 })
+const emptyCallStatus = () => ({
+  total: 0,
+  online: 0,
+  idle: 0,
+  talking: 0,
+  wrap: 0,
+  away: 0,
+  waiting: 0,
+  ringing: 0,
+  entered: 0,
+  answered: 0,
+  abandoned: 0,
+  timeout: 0,
+  answerRate: 0,
+  abandonRate: 0,
+  avgWaitSeconds: 0,
+  longestWaitSeconds: 0,
+  inbound: 0,
+  valid: 0,
+  invalid: 0,
+  outbound: 0,
+  connectRate: 0
+})
+const emptyDistrict = () => ({
+  name: '-',
+  inbound: 0,
+  tickets: 0,
+  consult: 0,
+  repair: 0,
+  feedback: 0,
+  complain: 0,
+  open: 0,
+  finished: 0,
+  overtime: 0,
+  late: 0
+})
 
 const loading = ref(false)
 const topKpis = ref([])
 const bizCategoryMix = ref([])
 const dailyTraffic = ref(emptyTraffic())
 const aiBrief = ref([])
-const intentRank = ref([])
+const callStatus = ref(emptyCallStatus())
 const districts = ref([])
 const ticketFlow = ref([])
 const ticketList = ref([])
@@ -21,9 +61,82 @@ const deptAssign = ref([])
 const ticketException = ref([])
 const govItems = ref([])
 const aiSummary = ref('')
+const queryLogCount = ref(0)
+const ticketSummary = ref({ total: 0, assign: 0, open: 0, finished: 0, overtime: 0 })
 
-const activeDistrict = ref({ name: '-', inbound: 0, tickets: 0 })
-const maxIntent = computed(() => Math.max(...intentRank.value.map((it) => Number(it.count) || 0), 1))
+function formatDay(d) {
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}
+const selectedDay = ref(formatDay(new Date()))
+const viewingToday = computed(() => selectedDay.value === formatDay(new Date()))
+const dayWord = computed(() => (viewingToday.value ? '今日' : '当日'))
+
+const activeDistrict = ref(emptyDistrict())
+const pinnedDistrict = ref(false)
+const hoverDistrict = ref(null)
+const sceneHovering = ref(false)
+const shownDistrict = computed(() => hoverDistrict.value || activeDistrict.value)
+const popupDistrict = computed(() => hoverDistrict.value || (pinnedDistrict.value ? activeDistrict.value : null))
+const hubStage = ref(null)
+const districtCard = ref(null)
+const districtAnchor = ref({ x: 24, y: 24 })
+const cardPoint = ref({ x: 24, y: 24 })
+const districtPaused = computed(() => sceneHovering.value)
+function districtFinishRate(d) {
+  const tickets = Number(d?.tickets) || 0
+  const finished = Number(d?.finished) || 0
+  if (!tickets) return '0%'
+  return `${Math.round((finished / tickets) * 100)}%`
+}
+const districtFacts = computed(() => {
+  const d = popupDistrict.value || shownDistrict.value || emptyDistrict()
+  return [
+    { label: '诉求', value: d.inbound },
+    { label: '交办', value: d.tickets },
+    { label: '咨询', value: d.consult },
+    { label: '报修', value: d.repair },
+    { label: '反馈', value: d.feedback },
+    { label: '投诉', value: d.complain },
+    { label: '在办', value: d.open },
+    { label: '办结', value: d.finished },
+    { label: '完成率', value: districtFinishRate(d) },
+    { label: '超时', value: d.overtime },
+    { label: '未及时进场', value: d.late }
+  ]
+})
+const shownKpis = computed(() => {
+  const traffic = dailyTraffic.value
+  const source = topKpis.value.length
+    ? topKpis.value
+    : [
+        { id: 'inbound', label: `${dayWord.value}呼入`, value: traffic.inbound || 0, unit: '通', tone: 'cyan', delta: `有效 ${traffic.valid || 0} · 无效 ${traffic.invalid || 0}` },
+        { id: 'ai', label: '智能体接待', value: aiRecv.value || 0, unit: '通', tone: 'ok', delta: `自助办结 ${aiFinish.value || 0} · 转人工 ${aiHand.value || 0}` },
+        { id: 'ticket', label: `${dayWord.value}工单`, value: ticketSummary.value.total || 0, unit: '件', tone: 'warn', delta: `交办 ${ticketSummary.value.assign || 0} · 办结 ${ticketSummary.value.finished || 0}` },
+        { id: 'open', label: '在办工单', value: ticketSummary.value.open || traffic.pending || 0, unit: '件', tone: 'warn', delta: `超时 ${ticketSummary.value.overtime || 0}` },
+        { id: 'repair', label: '业务报修', value: traffic.repair || 0, unit: '通', tone: 'cyan', delta: '当日受理' },
+        { id: 'sat', label: '满意率', value: '100.0', unit: '%', tone: 'ok', delta: '待回访' }
+      ]
+  if (viewingToday.value) return source
+  return source.map((item) => ({ ...item, label: String(item.label || '').replace('今日', '当日') }))
+})
+const callTiles = computed(() => [
+  { label: '在线坐席', value: callStatus.value.online, hint: `共 ${callStatus.value.total || 0} 人`, tone: '' },
+  { label: '空闲', value: callStatus.value.idle, hint: '可接听', tone: 'is-ok' },
+  { label: '通话中', value: callStatus.value.talking, hint: '正在通话', tone: 'is-live' },
+  { label: '话后处理', value: callStatus.value.wrap, hint: '整理工单', tone: '' },
+  { label: '当前排队', value: callStatus.value.waiting, hint: callStatus.value.waiting > 8 ? '需要关注' : '排队正常', tone: callStatus.value.waiting > 8 ? 'is-warn' : '' },
+  { label: '振铃中', value: callStatus.value.ringing, hint: '正在呼叫', tone: '' }
+])
+const callFacts = computed(() => [
+  { label: '接通率', value: `${Number(callStatus.value.connectRate || callStatus.value.answerRate || 0)}%` },
+  { label: '放弃', value: callStatus.value.abandoned || 0 },
+  { label: '超时未接', value: callStatus.value.timeout || 0 },
+  { label: '平均等待', value: `${callStatus.value.avgWaitSeconds || 0}秒` },
+  { label: '最长等待', value: `${callStatus.value.longestWaitSeconds || 0}秒` },
+  { label: '有效来电', value: callStatus.value.valid || 0 }
+])
 const maxAssign = computed(() => Math.max(...deptAssign.value.map((d) => Number(d.assign) || 0), 1))
 const categoryTotal = computed(() => bizCategoryMix.value.reduce((s, c) => s + Number(c.value || 0), 0) || 1)
 const categoryArcs = computed(() => {
@@ -56,20 +169,22 @@ const deptRows = computed(() =>
 
 const watchList = computed(() => {
   const urgent = ticketList.value
-    .filter((t) => t.urgent === 'very')
+    .filter((t) => t.urgent === 'very' || t.urgent === 'priority')
     .map((t) => ({
       id: t.id,
       title: t.title,
       meta: `${t.type} · ${t.unit} · ${t.from}`,
-      tag: '非常紧急',
-      status: t.status
+      tag: t.urgent === 'priority' ? '优先工单' : '紧急工单',
+      status: t.status,
+      urgent: true
     }))
   const gov = govItems.value.map((g) => ({
     id: g.id,
     title: g.theme,
     meta: `${g.dept} · ${g.remark}`,
-    tag: '12345 / 媒体',
-    status: g.progress
+    tag: '市政府工单',
+    status: g.progress,
+    urgent: true
   }))
   return [...urgent, ...gov]
 })
@@ -84,8 +199,10 @@ const liveTickets = computed(() =>
   }))
 )
 
-const assignTotal = computed(() => deptAssign.value.reduce((s, d) => s + Number(d.assign || 0), 0))
-const overtimeTotal = computed(() => deptAssign.value.reduce((s, d) => s + Number(d.overtime || 0), 0))
+const assignTotal = computed(() => Number(ticketSummary.value.total || 0) || deptAssign.value.reduce((s, d) => s + Number(d.assign || 0), 0))
+const overtimeTotal = computed(() => Number(ticketSummary.value.overtime || 0) || deptAssign.value.reduce((s, d) => s + Number(d.overtime || 0), 0))
+const finishTotal = computed(() => Number(ticketSummary.value.finished || 0))
+const openTotal = computed(() => Number(ticketSummary.value.open || 0))
 const watchCount = computed(() => watchList.value.length)
 
 const trafficItems = computed(() => [
@@ -118,19 +235,85 @@ const aiFinish = computed(() => {
   return Number(hit?.value || 0)
 })
 const aiHand = computed(() => {
-  const hit = aiBrief.value.find((m) => String(m.label).includes('转人工'))
+  const hit = aiBrief.value.find((m) => String(m.label) === '转人工')
   return Number(hit?.value || 0)
 })
 
 const aiHandRate = computed(() => {
+  const hit = aiBrief.value.find((m) => String(m.label).includes('转人工率'))
+  if (hit) return Number(hit.value || 0).toFixed(1)
   if (!aiRecv.value) return '0'
   return ((aiHand.value / aiRecv.value) * 100).toFixed(1)
 })
+const aiSelfRate = computed(() => {
+  const hit = aiBrief.value.find((m) => String(m.label).includes('自助解决率'))
+  if (hit) return Number(hit.value || 0).toFixed(1)
+  if (!aiRecv.value) return '0'
+  return ((aiFinish.value / aiRecv.value) * 100).toFixed(1)
+})
+const aiStats = computed(() => [
+  { label: '接待', value: aiRecv.value, unit: '通' },
+  { label: '派单', value: aiHand.value, unit: '通' },
+  { label: '一次性解决率', value: aiSelfRate.value, unit: '%' },
+  { label: '直接办结', value: aiFinish.value, unit: '通' },
+  { label: '转人工率', value: aiHandRate.value, unit: '%' },
+  { label: '自助查询', value: queryLogCount.value, unit: '次' }
+])
 
 const finishPct = computed(() => (aiRecv.value ? (aiFinish.value / aiRecv.value) * 100 : 0))
 
+function placeDistrictCard() {
+  nextTick(() => {
+    const stage = hubStage.value
+    const card = districtCard.value
+    if (!stage || !card) return
+    const gap = 10
+    const sw = stage.clientWidth
+    const sh = stage.clientHeight
+    const cw = card.offsetWidth
+    const ch = card.offsetHeight
+    const ax = districtAnchor.value.x
+    const ay = districtAnchor.value.y
+    let left = ax + 18
+    let top = ay - ch - 16
+    if (left + cw > sw - gap) left = ax - cw - 18
+    if (top < gap) top = ay + 16
+    if (top + ch > sh - gap) top = sh - ch - gap
+    left = Math.min(Math.max(left, gap), Math.max(gap, sw - cw - gap))
+    top = Math.min(Math.max(top, gap), Math.max(gap, sh - ch - gap))
+    cardPoint.value = { x: left, y: top }
+  })
+}
+
+function rememberAnchor(payload) {
+  if (Number.isFinite(payload?.x) && Number.isFinite(payload?.y)) {
+    districtAnchor.value = { x: payload.x, y: payload.y }
+  }
+  placeDistrictCard()
+}
+
 function selectDistrict(d) {
   activeDistrict.value = d
+  pinnedDistrict.value = true
+  hoverDistrict.value = d
+  placeDistrictCard()
+}
+
+function hoverDistrictAt(payload) {
+  if (!payload?.district) return
+  window.clearTimeout(leaveTimer)
+  sceneHovering.value = true
+  hoverDistrict.value = payload.district
+  rememberAnchor(payload)
+}
+
+let leaveTimer
+function leaveDistrict() {
+  window.clearTimeout(leaveTimer)
+  leaveTimer = window.setTimeout(() => {
+    sceneHovering.value = false
+    hoverDistrict.value = pinnedDistrict.value ? activeDistrict.value : null
+  }, 80)
 }
 
 function rateText(n) {
@@ -143,10 +326,14 @@ function applyDashboard(payload) {
   if (Array.isArray(payload.bizCategoryMix)) bizCategoryMix.value = payload.bizCategoryMix
   if (payload.dailyTraffic) dailyTraffic.value = payload.dailyTraffic
   if (Array.isArray(payload.aiBrief)) aiBrief.value = payload.aiBrief
-  if (Array.isArray(payload.intentRank)) intentRank.value = payload.intentRank
+  if (payload.callStatus) callStatus.value = { ...emptyCallStatus(), ...payload.callStatus }
   if (Array.isArray(payload.districts)) {
     districts.value = payload.districts
-    activeDistrict.value = payload.districts[0] || { name: '-', inbound: 0, tickets: 0 }
+    const keep = pinnedDistrict.value
+      ? payload.districts.find((item) => item.id === activeDistrict.value.id || item.name === activeDistrict.value.name)
+      : null
+    activeDistrict.value = keep || payload.districts[0] || emptyDistrict()
+    if (pinnedDistrict.value && hoverDistrict.value) hoverDistrict.value = activeDistrict.value
   }
   if (Array.isArray(payload.ticketFlow)) ticketFlow.value = payload.ticketFlow
   if (Array.isArray(payload.ticketList)) ticketList.value = payload.ticketList
@@ -154,12 +341,27 @@ function applyDashboard(payload) {
   if (Array.isArray(payload.ticketException)) ticketException.value = payload.ticketException
   if (Array.isArray(payload.govItems)) govItems.value = payload.govItems
   if (payload.aiSummary) aiSummary.value = payload.aiSummary
+  else aiSummary.value = ''
+  if (payload.queryLogCount != null) queryLogCount.value = Number(payload.queryLogCount) || 0
+  if (payload.ticketSummary) ticketSummary.value = { total: 0, assign: 0, open: 0, finished: 0, overtime: 0, ...payload.ticketSummary }
 }
+
+function changeDay(day) {
+  if (!day || day === selectedDay.value) return
+  selectedDay.value = day
+  loadDashboard()
+}
+
+let callStatusTick = 0
 
 async function loadDashboard() {
   loading.value = true
   try {
-    const { data } = await getWaterHotlineDashboard()
+    if (USE_LOCAL_DASHBOARD) {
+      applyDashboard(buildLocalDashboard(selectedDay.value, formatDay(new Date())))
+      return
+    }
+    const { data } = await getWaterHotlineDashboard(selectedDay.value)
     applyDashboard(data)
   } catch (error) {
     console.warn('热线大屏数据加载失败', error)
@@ -168,24 +370,44 @@ async function loadDashboard() {
   }
 }
 
+async function loadCallStatus() {
+  if (USE_LOCAL_DASHBOARD) {
+    if (!viewingToday.value) return
+    callStatusTick += 1
+    callStatus.value = { ...emptyCallStatus(), ...buildLocalCallStatus(callStatusTick) }
+    return
+  }
+  try {
+    const { data } = await getWaterHotlineCallStatus()
+    if (data) callStatus.value = { ...emptyCallStatus(), ...data }
+  } catch (error) {
+    console.warn('话务状态加载失败', error)
+  }
+}
+
 let timer
+let statusTimer
 onMounted(() => {
   loadDashboard()
+  loadCallStatus()
   timer = window.setInterval(loadDashboard, 60_000)
+  statusTimer = window.setInterval(loadCallStatus, 8_000)
 })
 onBeforeUnmount(() => {
   if (timer) window.clearInterval(timer)
+  if (statusTimer) window.clearInterval(statusTimer)
+  window.clearTimeout(leaveTimer)
 })
 </script>
 
 <template>
   <div v-loading="loading" class="water-command dashboard-page">
     <div class="sweep" aria-hidden="true" />
-    <AppHeader />
+    <AppHeader :day="selectedDay" @change-day="changeDay" />
 
     <main class="situation-main">
       <div class="kpi-row">
-        <div v-for="item in topKpis" :key="item.id" class="kpi" :class="`kpi--${item.tone}`">
+        <div v-for="item in shownKpis" :key="item.id" class="kpi" :class="`kpi--${item.tone}`">
           <div class="kpi__label">{{ item.label }}</div>
           <div class="kpi__value">
             <span class="kpi__num num">{{ item.value }}</span>
@@ -207,7 +429,7 @@ onBeforeUnmount(() => {
                       <path v-for="c in categoryArcs" :key="c.name" :d="c.d" :fill="c.color" opacity="0.92" />
                       <circle cx="56" cy="56" r="27" fill="rgba(4,14,28,0.96)" />
                       <text x="56" y="52" text-anchor="middle" class="pie-main num">{{ dailyTraffic.inbound }}</text>
-                      <text x="56" y="68" text-anchor="middle" class="pie-sub">今日呼入</text>
+                      <text x="56" y="68" text-anchor="middle" class="pie-sub">{{ dayWord }}呼入</text>
                     </svg>
                   </div>
                   <ul class="traffic__legend">
@@ -229,24 +451,21 @@ onBeforeUnmount(() => {
 
               <div class="block block--grow">
                 <div class="block__head">
-                  <span>高频主题</span>
-                  <em v-if="intentRank.length">TOP {{ Math.min(intentRank.length, 8) }}</em>
+                  <span>话务状态</span>
+                  <em>实时</em>
                 </div>
-                <div v-if="intentRank.length" class="intent-list">
-                  <div v-for="(it, i) in intentRank.slice(0, 8)" :key="it.name" class="intent-row">
-                    <span class="intent-rank num" :data-top="i < 3">{{ i + 1 }}</span>
-                    <div class="intent-main">
-                      <div class="intent-main__top">
-                        <span>{{ it.name }}</span>
-                        <b class="num">{{ it.count }}</b>
-                      </div>
-                      <i class="intent-bar"><b :style="{ width: (it.count / maxIntent) * 100 + '%' }" /></i>
-                    </div>
+                <div class="call-grid">
+                  <div v-for="item in callTiles" :key="item.label" class="call-tile" :class="item.tone">
+                    <em>{{ item.label }}</em>
+                    <b class="num">{{ item.value }}</b>
+                    <span>{{ item.hint }}</span>
                   </div>
                 </div>
-                <div v-else class="calm-state calm-state--soft">
-                  <strong>主题待汇聚</strong>
-                  <span>有话务数据后自动展示</span>
+                <div class="call-facts">
+                  <div v-for="item in callFacts" :key="item.label">
+                    <span>{{ item.label }}</span>
+                    <b class="num">{{ item.value }}</b>
+                  </div>
                 </div>
               </div>
             </div>
@@ -261,20 +480,38 @@ onBeforeUnmount(() => {
               <span class="hub-head__line" aria-hidden="true" />
             </div>
             <p>
-              {{ activeDistrict.name }}
-              · 呼入 <b class="num">{{ activeDistrict.inbound }}</b>
-              · 办理 <b class="num">{{ activeDistrict.tickets }}</b>
+              西宁市区管网一张图
             </p>
           </header>
-          <div class="hub-stage">
+          <div ref="hubStage" class="hub-stage">
             <DistrictScene
               :districts="districts"
               :active-id="activeDistrict.id"
+              :paused="districtPaused"
               @select="selectDistrict"
+              @hover="hoverDistrictAt"
+              @leave="leaveDistrict"
             />
+            <aside
+              v-if="popupDistrict"
+              ref="districtCard"
+              class="district-card"
+              :style="{ left: `${cardPoint.x}px`, top: `${cardPoint.y}px` }"
+            >
+              <header>
+                <strong>{{ popupDistrict.name }}</strong>
+                <span>片区明细</span>
+              </header>
+              <div class="district-card__grid">
+                <div v-for="item in districtFacts" :key="item.label">
+                  <em>{{ item.label }}</em>
+                  <b class="num">{{ item.value || 0 }}</b>
+                </div>
+              </div>
+            </aside>
           </div>
           <div class="hub-flow">
-            <span class="hub-flow__label">在办流转</span>
+            <span class="hub-flow__label">工单状态</span>
             <div class="pipe">
               <i class="pipe-line" aria-hidden="true" />
               <div
@@ -293,20 +530,24 @@ onBeforeUnmount(() => {
         </section>
 
         <aside class="side side--right">
-          <PanelCard title="处置态势" class="side-card">
+          <PanelCard title="工单处置" class="side-card">
             <div class="side-body">
-              <div class="pulse">
+              <div class="pulse pulse--ticket">
                 <div class="pulse__item">
-                  <em>交办</em>
+                  <em>工单</em>
                   <b class="num">{{ assignTotal }}</b>
+                </div>
+                <div class="pulse__item">
+                  <em>在办</em>
+                  <b class="num">{{ openTotal }}</b>
+                </div>
+                <div class="pulse__item">
+                  <em>办结</em>
+                  <b class="num">{{ finishTotal }}</b>
                 </div>
                 <div class="pulse__item" :class="{ 'is-warn': overtimeTotal > 0 }">
                   <em>超时</em>
                   <b class="num">{{ overtimeTotal }}</b>
-                </div>
-                <div class="pulse__item" :class="{ 'is-danger': watchCount > 0 }">
-                  <em>须盯</em>
-                  <b class="num">{{ watchCount }}</b>
                 </div>
               </div>
 
@@ -333,31 +574,21 @@ onBeforeUnmount(() => {
 
               <div class="block block--grow">
                 <div class="block__head">
-                  <span>{{ watchList.length ? '今日须盯' : '在办动态' }}</span>
+                  <span>紧急 / 优先 / 市政府</span>
                 </div>
                 <div v-if="watchList.length" class="watch-list">
-                  <div v-for="item in watchList.slice(0, 4)" :key="item.id" class="watch-row is-danger">
-                    <div class="watch-row__top">
-                      <span class="tag tag--danger">{{ item.tag }}</span>
-                      <b>{{ item.title }}</b>
-                      <span class="tag tag--plan">{{ item.status }}</span>
-                    </div>
-                    <p>{{ item.meta }}</p>
-                  </div>
-                </div>
-                <div v-else-if="liveTickets.length" class="watch-list">
-                  <div v-for="item in liveTickets" :key="item.id" class="watch-row" :class="{ 'is-danger': item.urgent }">
+                  <div v-for="item in watchList" :key="item.id" class="watch-row is-danger">
                     <div class="watch-row__top">
                       <b>{{ item.title }}</b>
                       <span class="tag tag--info">{{ item.status }}</span>
                     </div>
-                    <p>{{ item.meta }}</p>
+                    <p>{{ item.tag }} · {{ item.meta }}</p>
                   </div>
                 </div>
                 <div v-else class="calm-state">
                   <i />
                   <strong>运行平稳</strong>
-                  <span>暂无紧急盯办事项</span>
+                  <span>暂无紧急或市政府工单</span>
                 </div>
               </div>
             </div>
@@ -377,17 +608,19 @@ onBeforeUnmount(() => {
         <div class="rail-cell rail-cell--ai">
           <div class="rail-cell__title">
             <span class="hub-mark" />
-            <span>智能客服</span>
-            <b class="num">接待 {{ aiRecv }} · 转人工率 {{ aiHandRate }}%</b>
+            <span>智能体接派</span>
+            <b class="num">{{ dayWord }}</b>
+          </div>
+          <div class="ai-stats">
+            <div v-for="item in aiStats" :key="item.label">
+              <em>{{ item.label }}</em>
+              <b class="num">{{ item.value }}<small>{{ item.unit }}</small></b>
+            </div>
           </div>
           <div class="ai-visual">
             <div class="ai-split" :style="{ '--finish': finishPct + '%' }">
               <i class="is-finish" />
               <i class="is-hand" />
-            </div>
-            <div class="ai-legend">
-              <span><i class="is-finish" />直接办结 {{ aiFinish }}</span>
-              <span><i class="is-hand" />转人工 {{ aiHand }}</span>
             </div>
           </div>
         </div>
@@ -442,7 +675,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) minmax(88px, 118px);
-  gap: clamp(8px, 1.2vh, 12px);
+  gap: clamp(10px, 1.4vh, 14px);
   padding: 8px 16px 12px;
   overflow: hidden;
 }
@@ -535,13 +768,31 @@ onBeforeUnmount(() => {
 
 .side :deep(.panel-card) {
   height: 100%;
-  border-color: rgba(110, 180, 214, 0.22);
+  border-color: rgba(130, 210, 245, 0.46);
   background:
-    linear-gradient(180deg, rgba(10, 36, 60, 0.55), rgba(3, 12, 24, 0.72));
+    linear-gradient(180deg, rgba(12, 42, 70, 0.72), rgba(3, 12, 24, 0.86));
+  box-shadow:
+    inset 0 1px 0 rgba(196, 236, 255, 0.34),
+    inset 0 -1px 0 rgba(110, 190, 230, 0.28),
+    inset 0 0 20px rgba(20, 90, 150, 0.12);
+}
+
+.side :deep(.panel-card)::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(185, 243, 255, 0.7), transparent);
+  z-index: 4;
+  pointer-events: none;
 }
 
 .side :deep(.panel-card__head) {
   flex-shrink: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(110, 190, 230, 0.18);
 }
 
 .side :deep(.panel-card__body) {
@@ -549,7 +800,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
-  padding: 8px 12px 12px;
+  padding: 8px 12px 10px;
   overflow: hidden;
 }
 
@@ -559,15 +810,23 @@ onBeforeUnmount(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: clamp(6px, 1.2vh, 10px);
+  gap: clamp(8px, 1.2vh, 10px);
   overflow: hidden;
 }
 
 /* 上半区按面板高度占比伸缩，缩小窗口时跟着压，不顶死下方 */
-.side-top {
-  flex: 0 1 42%;
-  max-height: 46%;
+.side-top,
+.side .block {
   min-height: 0;
+  padding: 8px 8px 7px;
+  border: 1px solid rgba(110, 190, 230, 0.24);
+  background: rgba(3, 14, 28, 0.42);
+  box-shadow: inset 0 1px 0 rgba(170, 220, 245, 0.08);
+}
+
+.side-top {
+  flex: 0 1 38%;
+  max-height: 42%;
   display: flex;
   flex-direction: column;
   gap: clamp(6px, 1vh, 8px);
@@ -701,13 +960,18 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+.side--left .block--grow {
+  overflow: hidden;
+}
+
 .block__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
-  padding-left: 8px;
+  padding: 0 0 6px 8px;
   border-left: 2px solid rgba(90, 210, 255, 0.55);
+  border-bottom: 1px solid rgba(110, 190, 230, 0.16);
   font-size: 12px;
   letter-spacing: 0.12em;
   color: #9ec8de;
@@ -720,15 +984,87 @@ onBeforeUnmount(() => {
   color: var(--muted);
 }
 
+.call-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.call-tile {
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(4px, 0.7vh, 7px) 6px;
+  border: 1px solid rgba(90, 180, 220, 0.2);
+  background: linear-gradient(180deg, rgba(16, 52, 82, 0.55), rgba(4, 16, 30, 0.4));
+}
+
+.call-tile em,
+.call-tile span {
+  display: block;
+  font-style: normal;
+  font-size: 11px;
+  color: #9ec8de;
+  letter-spacing: 0.04em;
+}
+
+.call-tile b {
+  display: block;
+  margin: 2px 0 1px;
+  font-size: clamp(16px, 2.1vh, 22px);
+  line-height: 1.05;
+  color: #fff;
+}
+
+.call-tile.is-ok b { color: #8ef0c8; }
+.call-tile.is-live b { color: #8ae7ff; }
+.call-tile.is-warn b { color: #ffe9b0; }
+
+.call-facts {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(110, 190, 230, 0.16);
+}
+
+.call-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(80, 160, 200, 0.14);
+  font-size: 12px;
+  color: #9ec8de;
+}
+
+.call-facts b {
+  color: #eef8ff;
+}
+
 .intent-list,
 .dept-chart,
 .watch-list {
   flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.intent-list::-webkit-scrollbar,
+.dept-chart::-webkit-scrollbar,
+.watch-list::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 
 .intent-row {
@@ -788,6 +1124,13 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
 }
 
+.pulse--ticket {
+  grid-template-columns: repeat(4, 1fr);
+  padding: 8px;
+  border: 1px solid rgba(110, 190, 230, 0.24);
+  background: rgba(3, 14, 28, 0.42);
+}
+
 .pulse__item {
   padding: clamp(5px, 0.9vh, 8px) 6px;
   text-align: center;
@@ -816,10 +1159,17 @@ onBeforeUnmount(() => {
 
 .dept-row {
   display: grid;
-  grid-template-columns: 78px minmax(0, 1fr) 22px 40px;
+  grid-template-columns: minmax(0, 78px) minmax(0, 1fr) 22px 44px;
   align-items: center;
   gap: 6px;
-  min-height: 22px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 3px 2px 4px;
+  border-bottom: 1px solid rgba(90, 160, 200, 0.12);
+}
+
+.dept-row:last-child {
+  border-bottom: 0;
 }
 
 .dept-name {
@@ -863,6 +1213,7 @@ onBeforeUnmount(() => {
 .is-bad { color: var(--danger) !important; }
 
 .watch-row {
+  min-width: 0;
   padding: 7px 9px;
   border: 1px solid rgba(80, 180, 230, 0.14);
   border-left-width: 2px;
@@ -1036,10 +1387,71 @@ onBeforeUnmount(() => {
 }
 
 .hub-stage .district-scene {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-height: 0;
   width: 100%;
   height: 100%;
+}
+
+.district-card {
+  position: absolute;
+  z-index: 30;
+  width: 260px;
+  padding: 12px 12px 12px;
+  border: 1px solid rgba(110, 180, 214, 0.36);
+  background: #071828;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(190, 235, 255, 0.12);
+  pointer-events: none;
+  isolation: isolate;
+  transform: translateZ(0);
+}
+
+.district-card header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.district-card header strong {
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: #f4fbff;
+}
+
+.district-card header span {
+  font-size: 11px;
+  color: #d8c08a;
+}
+
+.district-card__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.district-card__grid div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  background: #0c2c46;
+  border: 1px solid rgba(90, 170, 210, 0.22);
+}
+
+.district-card__grid em {
+  font-style: normal;
+  font-size: 12px;
+  color: #c5e4f4;
+}
+
+.district-card__grid b {
+  font-size: 14px;
+  color: #fff;
 }
 
 .hub-flow {
@@ -1128,7 +1540,7 @@ onBeforeUnmount(() => {
 .footer-rail {
   min-height: 0;
   display: grid;
-  grid-template-columns: 1.2fr 1fr 0.95fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
   border: 1px solid rgba(110, 180, 214, 0.24);
   background:
@@ -1187,8 +1599,41 @@ onBeforeUnmount(() => {
   opacity: 0.7;
 }
 
+.ai-stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ai-stats div {
+  min-width: 0;
+}
+
+.ai-stats em {
+  display: block;
+  overflow: hidden;
+  font-style: normal;
+  font-size: 10px;
+  color: #9ec8de;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ai-stats b {
+  display: block;
+  font-size: 14px;
+  line-height: 1.15;
+  color: #fff;
+}
+
+.ai-stats small {
+  margin-left: 1px;
+  font-size: 10px;
+  color: #9ec8de;
+}
+
 .ai-visual {
-  flex: 1;
+  flex: 0 0 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1197,8 +1642,8 @@ onBeforeUnmount(() => {
 
 .ai-split {
   display: flex;
-  height: 14px;
-  border-radius: 7px;
+  height: 8px;
+  border-radius: 4px;
   overflow: hidden;
   background: rgba(4, 16, 32, 0.45);
 }

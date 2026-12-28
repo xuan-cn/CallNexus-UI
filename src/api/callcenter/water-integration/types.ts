@@ -118,11 +118,11 @@ export const DEFAULT_WATER_PLATFORMS: WaterPlatformConfig[] = [
     username: 'test',
     password: 'test',
     tokenUrl: '/login',
-    remark: 'POST /login 换票；userInfo/pay/bill/waterBill'
+    remark: 'POST /login 换票；meterInfo/userInfo/pay/bill/waterBill'
   },
   {
     code: 'PIPE',
-    name: '管网二级(UniBPM)',
+    name: '管网二级',
     enabled: true,
     baseUrl: '',
     timeoutMs: 15000,
@@ -132,7 +132,7 @@ export const DEFAULT_WATER_PLATFORMS: WaterPlatformConfig[] = [
     password: '',
     tokenUrl: '',
     remark:
-      '{"adapter":"unibpm","processCode":"","creatorId":"","creatorName":"智能客服"}'
+      '{"adapter":"customize","processId":"","creatorId":"","creatorName":"智能客服"}'
   },
   {
     code: 'P2',
@@ -180,6 +180,7 @@ export const DEFAULT_WATER_PLATFORMS: WaterPlatformConfig[] = [
 export interface WaterAccountByPhoneResult {
   phone: string;
   accountNo?: string;
+  accountNos?: string[];
 }
 
 export interface WaterBillingResult {
@@ -212,6 +213,10 @@ export interface WaterOutageResult {
   announceBody?: string;
   warmTips?: string[];
   published?: boolean;
+  restored?: boolean;
+  restoredAt?: string;
+  restoreAnnounceBody?: string;
+  upcoming?: boolean;
 }
 
 export interface WaterAccountProfile {
@@ -381,7 +386,7 @@ export interface WaterProbeResult {
 }
 
 export const DEFAULT_WATER_ENDPOINTS: WaterEndpointConfig[] = [
-  { key: 'accountByPhone', name: '手机号查户号', enabled: true, path: '/account-by-phone', direction: '平台→客户', platformCode: '' },
+  { key: 'accountByPhone', name: '手机号查户号', enabled: true, path: '/meterInfo', direction: '营收获取用户水表信息', platformCode: 'P1' },
   { key: 'accountProfile', name: '用户基础信息', enabled: true, path: '/userInfo', direction: '平台→客户', platformCode: 'P1' },
   { key: 'billing', name: '余额查询', enabled: true, path: '/bill', direction: '平台→客户', platformCode: 'P1' },
   { key: 'pay', name: '缴费记录', enabled: true, path: '/pay', direction: '平台→客户', platformCode: 'P1' },
@@ -400,16 +405,16 @@ export const DEFAULT_WATER_ENDPOINTS: WaterEndpointConfig[] = [
   { key: 'departmentSuggest', name: '转办部门建议', enabled: true, path: '/departments/suggest', direction: '平台→客户', platformCode: '' },
   {
     key: 'ticketPush',
-    name: '二级工单推送(管网发起流程)',
+    name: '二级工单创建',
     enabled: true,
-    path: '/hddev/api/unibpm/task/{processCode}/start.json',
+    path: '/bpm/customize-api/{processId}/create-order/',
     direction: '平台→客户',
     platformCode: 'PIPE'
   },
-  { key: 'ticketUrge', name: '工单催办', enabled: true, path: '/tickets/urge', direction: '平台→客户', platformCode: '' },
-  { key: 'ticketResend', name: '工单重发补充', enabled: true, path: '/tickets/resend', direction: '平台→客户', platformCode: '' },
-  { key: 'ticketTerminate', name: '工单终止', enabled: true, path: '/tickets/terminate', direction: '平台→客户', platformCode: '' },
-  { key: 'ticketFollow', name: '工单跟进/新诉求', enabled: true, path: '/tickets/follow', direction: '平台→客户', platformCode: '' },
+  { key: 'ticketUrge', name: '工单催办', enabled: false, path: '/tickets/urge', direction: '平台→客户', platformCode: '' },
+  { key: 'ticketResend', name: '工单重发补充', enabled: false, path: '/tickets/resend', direction: '平台→客户', platformCode: '' },
+  { key: 'ticketTerminate', name: '工单终止', enabled: true, path: '/bpm/customize-api/{ticketNo}/end', direction: '平台→客户', platformCode: 'PIPE' },
+  { key: 'ticketFollow', name: '工单跟进/新诉求', enabled: false, path: '/tickets/follow', direction: '平台→客户', platformCode: '' },
   {
     key: 'ticketCallback',
     name: '工单状态回调(SynOrderState)',
@@ -418,7 +423,7 @@ export const DEFAULT_WATER_ENDPOINTS: WaterEndpointConfig[] = [
     direction: '客户→平台',
     platformCode: ''
   },
-  { key: 'ticketStatus', name: '工单状态查询（兜底）', enabled: true, path: '/tickets/status', direction: '平台→客户', platformCode: '' }
+  { key: 'ticketStatus', name: '工单详情/历史', enabled: true, path: '/bpm/customize-api/instance/history/{ticketNo}', direction: '平台→客户', platformCode: 'PIPE' }
 ];
 
 export const DEFAULT_FORCE_HUMAN_RULES: WaterForceHumanRule[] = [

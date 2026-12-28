@@ -269,6 +269,8 @@ const load = async () => {
     businessHoursOptions.value = businessHoursRes.data.filter((item) => item.enabled);
     voicemailOptions.value = voicemailRes.rows.filter((item) => item.enabled);
     aiAgentOptions.value = aiAgentRes.data.filter((item) => item.enabled);
+  } catch {
+    // 选项接口失败时仍继续拉流程列表，避免整页空白。
   } finally {
     loading.value = false;
   }

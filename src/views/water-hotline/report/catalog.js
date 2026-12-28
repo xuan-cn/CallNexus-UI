@@ -186,6 +186,19 @@ export const planReports = [
   }
 ]
 
+export const opinionReport = {
+  id: 'opinion',
+  name: '舆情分析前置预警',
+  group: 'opinion',
+  category: '前置预警',
+  dims: ['片区', '类别', '主题', '窗口'],
+  metrics: ['complainCnt', 'repairCnt', 'outageCnt', 'consultCnt'],
+  users: '客服中心、生产调度',
+  icon: '11',
+  color: '#b91c1c',
+  note: '按工单统计识别诉求聚集和办理恶化，形成当日值班简报'
+}
+
 export const reportGroups = [
   {
     id: 'legacy',
@@ -198,10 +211,16 @@ export const reportGroups = [
     name: '运营分析报表',
     desc: '话务运营、AI效能、流转、时效、专题与坐席绩效',
     items: planReports
+  },
+  {
+    id: 'opinion',
+    name: '舆情前置预警',
+    desc: '工单统计异常识别、预警台账与当日简报',
+    items: [opinionReport]
   }
 ]
 
-export const reportCatalog = [...legacyReports, ...planReports]
+export const reportCatalog = [...legacyReports, ...planReports, opinionReport]
 
 export const REPORT_PATH = {
   traffic: '/water-report/legacy/traffic',
@@ -213,7 +232,8 @@ export const REPORT_PATH = {
   flow: '/water-report/plan/flow',
   sla: '/water-report/plan/sla',
   topic: '/water-report/plan/topic',
-  agent: '/water-report/plan/agent'
+  agent: '/water-report/plan/agent',
+  opinion: '/water-report/opinion'
 }
 
 export function reportPath(id) {

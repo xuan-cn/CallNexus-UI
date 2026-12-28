@@ -4,7 +4,8 @@
       <div class="outage-shell__header">
         <div class="page-heading">
           <h3>停水管理</h3>
-          <p>统一维护停水：欠费按户 · 计划/临时按通知</p>
+          <p v-if="isArrearsTab">欠费停水按户维护，缴费后人工通水，不自动复水</p>
+          <p v-else>通知可提前生效并发布；到开始时间后自动显示为生效中。预计恢复过后仍待人工复水</p>
         </div>
         <div class="page-actions">
           <el-button @click="openAffectedUsersPage">受影响用户查询</el-button>
@@ -35,7 +36,7 @@
           <el-input
             v-model="query.keyword"
             clearable
-            placeholder="标题 / 事由 / 范围"
+            placeholder="编号 / 标题 / 事由 / 范围"
             class="filter-keyword"
             @keyup.enter="reload"
           >
@@ -57,6 +58,11 @@
           class="outage-table"
           empty-text="暂无停水通知，点击右上角新增"
         >
+          <el-table-column label="编号" width="112">
+            <template #default="{ row }">
+              <span class="notice-no">{{ row.noticeNo || '—' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column label="类型" width="88">
             <template #default="{ row }">
               <span class="type-chip" :class="`type-chip--${row.templateCode}`">
@@ -85,19 +91,19 @@
               <span v-if="row.accountsIncomplete" class="account-flag">未齐</span>
             </template>
           </el-table-column>
-          <el-table-column label="停水时段" min-width="200" show-overflow-tooltip>
+          <el-table-column label="停水时段" min-width="168" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="time-text">{{ shortTime(row.startTime) || '—' }} ~ {{ shortTime(row.endTime) || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="88" align="center">
+          <el-table-column label="状态" width="96" align="center">
             <template #default="{ row }">
-              <span class="status-dot" :class="row.expired ? 'status-dot--EXPIRED' : `status-dot--${row.status}`">
-                {{ row.statusLabel || statusLabel(row.status) }}
+              <span class="status-dot" :class="statusClass(row)">
+                {{ displayStatus(row) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="170" align="right">
+          <el-table-column label="操作" width="248" align="right" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-button
@@ -109,8 +115,11 @@
                 >
                 <el-button v-else link type="primary" @click="openView(row)">查看</el-button>
                 <el-button v-if="row.status === 'DRAFT'" link type="success" @click="doActivate(row)">生效</el-button>
-                <el-button v-if="row.status === 'ACTIVE'" link type="warning" @click="doRestore(row)">通水</el-button>
-                <el-dropdown trigger="click" @command="(cmd) => onMoreCommand(cmd, row)">
+                <el-button v-if="row.status === 'ACTIVE' && !isPendingRow(row)" link type="warning" @click="openRestore(row)">复水</el-button>
+                <el-button v-if="row.status === 'ACTIVE'" link type="primary" @click="openPostpone(row)">延后</el-button>
+                <el-button v-if="row.status === 'RESTORED'" link type="warning" @click="openReoutage(row)">再次停水</el-button>
+                <el-button v-if="row.status === 'RESTORED'" link type="info" @click="doArchive(row)">归档</el-button>
+                <el-dropdown v-if="row.status !== 'ARCHIVED'" trigger="click" @command="(cmd) => onMoreCommand(cmd, row)">
                   <el-button link>更多</el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
@@ -428,6 +437,16 @@
 
       </el-form>
 
+      <section v-if="dialog.mode === 'view' && viewNotice?.announceBody" class="form-section notice-preview">
+        <div class="section-label">停水通知</div>
+        <pre>{{ viewNotice.announceBody }}</pre>
+      </section>
+      <section v-if="dialog.mode === 'view' && viewNotice?.restoreAnnounceBody" class="form-section notice-preview">
+        <div class="section-label">复水通知{{ viewNotice.restoreModeLabel ? ` · ${viewNotice.restoreModeLabel}` : '' }}</div>
+        <p v-if="viewNotice.restoredAt" class="notice-preview__meta">复水时间 {{ viewNotice.restoredAt }}</p>
+        <pre>{{ viewNotice.restoreAnnounceBody }}</pre>
+      </section>
+
       <template #footer>
         <div class="drawer-footer">
           <el-button @click="dialog.visible = false">关闭</el-button>
@@ -471,6 +490,146 @@
         <el-button type="primary" @click="saveAccountEditor">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="restoreDialog.visible"
+      width="560px"
+      append-to-body
+      destroy-on-close
+      class="action-dialog action-dialog--restore"
+    >
+      <template #header>
+        <div class="action-dialog__head">
+          <strong>复水</strong>
+          <span>{{ restoreDialog.title || '停水通知' }}</span>
+        </div>
+      </template>
+      <p class="action-dialog__hint">预计恢复时间过后仍可能在停水，确认实际通水后再复水。</p>
+      <el-form label-position="top" class="action-dialog__form">
+        <div class="action-dialog__grid">
+          <el-form-item label="复水时间" required>
+            <el-date-picker
+              v-model="restoreDialog.restoredAt"
+              type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              placeholder="请选择复水时间"
+              style="width: 100%"
+            />
+          </el-form-item>
+          <el-form-item label="复水区域">
+            <el-input v-model="restoreDialog.impactScope" maxlength="1000" placeholder="复水影响范围" />
+          </el-form-item>
+        </div>
+        <div class="action-dialog__notice">
+          <div class="action-dialog__notice-head">
+            <span>复水通知</span>
+            <el-button link type="primary" @click="fillRestoreBody">按当前信息生成</el-button>
+          </div>
+          <el-input
+            v-model="restoreDialog.restoreAnnounceBody"
+            type="textarea"
+            :rows="7"
+            maxlength="2000"
+            show-word-limit
+            placeholder="请填写复水通知"
+          />
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button @click="restoreDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="actionSaving" @click="submitRestore">确认复水</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="postponeDialog.visible"
+      width="480px"
+      append-to-body
+      destroy-on-close
+      class="action-dialog action-dialog--postpone"
+    >
+      <template #header>
+        <div class="action-dialog__head">
+          <strong>延后</strong>
+          <span>{{ postponeDialog.title || '停水通知' }}</span>
+        </div>
+      </template>
+      <div class="action-dialog__meta">
+        <span>当前预计恢复</span>
+        <strong>{{ postponeDialog.currentEnd || '未填写' }}</strong>
+      </div>
+      <p class="action-dialog__hint">延后后仍为停水中，预计恢复时间会同步更新。</p>
+      <el-form label-position="top" class="action-dialog__form">
+        <el-form-item label="延后至" required>
+          <el-date-picker
+            v-model="postponeDialog.endTime"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            placeholder="请选择新的预计恢复时间"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="延后说明">
+          <el-input
+            v-model="postponeDialog.reason"
+            type="textarea"
+            :rows="3"
+            maxlength="300"
+            show-word-limit
+            placeholder="选填，如检修未完成"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="postponeDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="actionSaving" @click="submitPostpone">确认延后</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="reoutageDialog.visible"
+      width="520px"
+      append-to-body
+      destroy-on-close
+      class="action-dialog action-dialog--reoutage"
+    >
+      <template #header>
+        <div class="action-dialog__head">
+          <strong>再次停水</strong>
+          <span>{{ reoutageDialog.title || '停水通知' }}</span>
+        </div>
+      </template>
+      <p class="action-dialog__hint">已复水后可再次停水，需重新填写事由和起止时间。</p>
+      <el-form label-position="top" class="action-dialog__form">
+        <el-form-item label="标题">
+          <el-input v-model="reoutageDialog.title" maxlength="100" show-word-limit />
+        </el-form-item>
+        <el-form-item label="停水事由" required>
+          <el-input
+            v-model="reoutageDialog.reason"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+            placeholder="请填写再次停水原因"
+          />
+        </el-form-item>
+        <el-form-item label="起止时间" required>
+          <el-date-picker
+            v-model="reoutageDialog.timeRange"
+            type="datetimerange"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            start-placeholder="开始"
+            end-placeholder="预计恢复"
+            style="width: 100%"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reoutageDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="actionSaving" @click="submitReoutage">确认停水</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -494,12 +653,15 @@ import {
   OUTAGE_TYPE_FILTER_OPTIONS,
   TEMPORARY_SUB_OPTIONS,
   activateWaterOutageNotice,
+  archiveWaterOutageNotice,
   createWaterOutageNotice,
   downloadWaterOutageImportTemplate,
   getWaterOutageMapUrl,
   getWaterOutageNotice,
   listWaterOutageNotices,
+  postponeWaterOutageNotice,
   previewWaterOutageImport,
+  reOutageWaterOutageNotice,
   removeWaterOutageNotice,
   restoreWaterOutageNotice,
   updateWaterOutageNotice,
@@ -514,6 +676,7 @@ const route = useRoute();
 const arrearsPanelRef = ref<{ openCreate: () => void; reload: () => void } | null>(null);
 const loading = ref(false);
 const saving = ref(false);
+const actionSaving = ref(false);
 const importing = ref(false);
 const importUploadRef = ref<UploadInstance>();
 const appendUploadRef = ref<UploadInstance>();
@@ -595,6 +758,7 @@ const emptyForm = (): WaterOutageSaveRequest & {
 });
 
 const form = reactive(emptyForm());
+const viewNotice = ref<WaterOutageNotice>();
 const accountKeyword = ref('');
 const accountPage = ref(1);
 const accountPageSize = 10;
@@ -692,6 +856,23 @@ const templateLabel = (code?: string) =>
   || code
   || '-';
 const statusLabel = (code?: string) => OUTAGE_STATUS_OPTIONS.find((i) => i.value === code)?.label || code || '-';
+const nowMs = ref(Date.now());
+let statusClock: number | undefined;
+const isPendingRow = (row: WaterOutageNotice) =>
+  row.status === 'ACTIVE' && !!row.startTime && new Date(row.startTime).getTime() > nowMs.value;
+const isAwaitRestoreRow = (row: WaterOutageNotice) =>
+  row.status === 'ACTIVE' && !isPendingRow(row) && !!row.endTime && new Date(row.endTime).getTime() < nowMs.value;
+const displayStatus = (row: WaterOutageNotice) => {
+  if (isPendingRow(row)) return '待开始';
+  if (isAwaitRestoreRow(row)) return '待复水';
+  if (row.status === 'ACTIVE') return '生效中';
+  return row.statusLabel || statusLabel(row.status);
+};
+const statusClass = (row: WaterOutageNotice) => {
+  if (isPendingRow(row)) return 'status-dot--PENDING';
+  if (isAwaitRestoreRow(row)) return 'status-dot--EXPIRED';
+  return `status-dot--${row.status}`;
+};
 const valveSizeOf = (row: WaterOutageNotice) => {
   const value = String(row.extra?.valveSize || '').trim();
   return value || '—';
@@ -861,6 +1042,7 @@ const resetForm = () => {
 };
 
 const openCreate = async () => {
+  viewNotice.value = undefined;
   resetForm();
   dialog.mode = 'create';
   dialog.readonly = false;
@@ -893,6 +1075,7 @@ const fillForm = (detail: WaterOutageNotice) => {
 
 const openEdit = async (row: WaterOutageNotice) => {
   const detail = await getWaterOutageNotice(row.id);
+  viewNotice.value = undefined;
   fillForm(detail);
   dialog.mode = 'edit';
   dialog.readonly = false;
@@ -907,6 +1090,7 @@ const openEdit = async (row: WaterOutageNotice) => {
 
 const openView = async (row: WaterOutageNotice) => {
   const detail = await getWaterOutageNotice(row.id);
+  viewNotice.value = detail;
   fillForm(detail);
   dialog.mode = 'view';
   dialog.readonly = true;
@@ -1207,10 +1391,154 @@ const doActivate = async (row: WaterOutageNotice) => {
   await reload();
 };
 
-const doRestore = async (row: WaterOutageNotice) => {
-  await ElMessageBox.confirm(`确认标记「${row.title}」已通水？`, '通水', { type: 'warning' });
-  await restoreWaterOutageNotice(row.id);
-  ElMessage.success('已标记通水');
+const nowText = () => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
+const restoreDialog = reactive({
+  visible: false,
+  id: undefined as number | string | undefined,
+  title: '',
+  sourceUnit: '',
+  restoredAt: '',
+  impactScope: '',
+  restoreAnnounceBody: ''
+});
+
+const postponeDialog = reactive({
+  visible: false,
+  id: undefined as number | string | undefined,
+  title: '',
+  currentEnd: '',
+  endTime: '',
+  reason: ''
+});
+
+const reoutageDialog = reactive({
+  visible: false,
+  id: undefined as number | string | undefined,
+  title: '',
+  reason: '',
+  timeRange: [] as string[]
+});
+
+const buildRestoreBody = () => {
+  const lines = ['尊敬的自来水用户：', `${restoreDialog.title || '停水'}已恢复供水。`];
+  if (restoreDialog.restoredAt) lines.push(`复水时间：${restoreDialog.restoredAt}`);
+  if (restoreDialog.impactScope.trim()) lines.push(`复水区域：${restoreDialog.impactScope.trim()}`);
+  lines.push('请先打开水龙头排放管内空气和杂质，确认水质正常后再使用。');
+  if (restoreDialog.sourceUnit.trim()) lines.push(restoreDialog.sourceUnit.trim());
+  return lines.join('\n');
+};
+
+const fillRestoreBody = () => {
+  restoreDialog.restoreAnnounceBody = buildRestoreBody();
+};
+
+const openRestore = (row: WaterOutageNotice) => {
+  restoreDialog.id = row.id;
+  restoreDialog.title = row.title || '';
+  restoreDialog.sourceUnit = row.sourceUnit || '';
+  restoreDialog.restoredAt = nowText();
+  restoreDialog.impactScope = row.impactScope || '';
+  restoreDialog.restoreAnnounceBody = buildRestoreBody();
+  restoreDialog.visible = true;
+};
+
+const submitRestore = async () => {
+  if (restoreDialog.id == null) return;
+  if (!restoreDialog.restoredAt) {
+    ElMessage.warning('请选择复水时间');
+    return;
+  }
+  if (!restoreDialog.restoreAnnounceBody.trim()) {
+    ElMessage.warning('请填写复水通知');
+    return;
+  }
+  actionSaving.value = true;
+  try {
+    await restoreWaterOutageNotice(restoreDialog.id, {
+      restoredAt: restoreDialog.restoredAt,
+      impactScope: restoreDialog.impactScope,
+      restoreAnnounceBody: restoreDialog.restoreAnnounceBody.trim()
+    });
+    restoreDialog.visible = false;
+    ElMessage.success('已复水，并保存复水通知');
+    await reload();
+  } finally {
+    actionSaving.value = false;
+  }
+};
+
+const openPostpone = (row: WaterOutageNotice) => {
+  postponeDialog.id = row.id;
+  postponeDialog.title = row.title || '';
+  postponeDialog.currentEnd = row.endTime || '';
+  postponeDialog.endTime = '';
+  postponeDialog.reason = '';
+  postponeDialog.visible = true;
+};
+
+const submitPostpone = async () => {
+  if (postponeDialog.id == null) return;
+  if (!postponeDialog.endTime) {
+    ElMessage.warning('请选择延后后的预计恢复时间');
+    return;
+  }
+  actionSaving.value = true;
+  try {
+    await postponeWaterOutageNotice(postponeDialog.id, {
+      endTime: postponeDialog.endTime,
+      reason: postponeDialog.reason.trim() || undefined
+    });
+    postponeDialog.visible = false;
+    ElMessage.success('已延后');
+    await reload();
+  } finally {
+    actionSaving.value = false;
+  }
+};
+
+const openReoutage = (row: WaterOutageNotice) => {
+  reoutageDialog.id = row.id;
+  reoutageDialog.title = row.title || '';
+  reoutageDialog.reason = '';
+  reoutageDialog.timeRange = [];
+  reoutageDialog.visible = true;
+};
+
+const submitReoutage = async () => {
+  if (reoutageDialog.id == null) return;
+  if (!reoutageDialog.reason.trim()) {
+    ElMessage.warning('请填写再次停水事由');
+    return;
+  }
+  if (!reoutageDialog.timeRange?.[0] || !reoutageDialog.timeRange?.[1]) {
+    ElMessage.warning('请选择再次停水起止时间');
+    return;
+  }
+  actionSaving.value = true;
+  try {
+    await reOutageWaterOutageNotice(reoutageDialog.id, {
+      title: reoutageDialog.title.trim() || undefined,
+      reason: reoutageDialog.reason.trim(),
+      startTime: reoutageDialog.timeRange[0],
+      endTime: reoutageDialog.timeRange[1]
+    });
+    reoutageDialog.visible = false;
+    ElMessage.success('已再次停水');
+    await reload();
+  } finally {
+    actionSaving.value = false;
+  }
+};
+
+const doArchive = async (row: WaterOutageNotice) => {
+  await ElMessageBox.confirm(`确认归档「${row.title}」？归档后记录不再更改。`, '归档', { type: 'warning' });
+  await archiveWaterOutageNotice(row.id);
+  ElMessage.success('已归档');
   await reload();
 };
 
@@ -1230,6 +1558,9 @@ const doRemove = async (row: WaterOutageNotice) => {
 
 onMounted(() => {
   window.addEventListener('message', onMapMessage);
+  statusClock = window.setInterval(() => {
+    nowMs.value = Date.now();
+  }, 15000);
   const type = String(route.query.type || '');
   if (type === 'ARREARS' || type === 'PLANNED' || type === 'TEMPORARY') {
     query.templateCode = type;
@@ -1242,6 +1573,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('message', onMapMessage);
+  if (statusClock) window.clearInterval(statusClock);
 });
 </script>
 
@@ -1385,11 +1717,26 @@ onUnmounted(() => {
   width: 100%;
 }
 
+.outage-table :deep(.el-table__cell) {
+  overflow: hidden;
+}
+
+.outage-table :deep(.el-table__fixed-right) {
+  height: 100% !important;
+}
+
 .outage-table :deep(.el-table__header th.el-table__cell) {
   background: #f7f9fc;
   color: #6b7280;
   font-size: 12px;
   font-weight: 600;
+}
+
+.notice-no {
+  color: #3d4a5c;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
 }
 
 .notice-title {
@@ -1452,6 +1799,9 @@ onUnmounted(() => {
 }
 .status-dot--ACTIVE::before {
   background: #ef4444;
+}
+.status-dot--PENDING::before {
+  background: #2563eb;
 }
 .status-dot--EXPIRED::before {
   background: #d97706;
@@ -1535,16 +1885,116 @@ onUnmounted(() => {
 .status-dot--RESTORED::before {
   background: #22c55e;
 }
+.status-dot--ARCHIVED::before {
+  background: #64748b;
+}
 .status-dot--VOID::before {
   background: #9ca3af;
+}
+.action-dialog__hint {
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f5f8fc;
+  color: #5b6775;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.action-dialog__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 24px;
+}
+
+.action-dialog__head strong {
+  color: #1f2a37;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.action-dialog__head span {
+  color: #8a94a6;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.action-dialog__form :deep(.el-form-item) {
+  margin-bottom: 14px;
+}
+
+.action-dialog__form :deep(.el-form-item__label) {
+  margin-bottom: 6px;
+  color: #3d4a5c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.action-dialog__grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 12px;
+}
+
+.action-dialog__notice {
+  padding: 10px 12px 12px;
+  border: 1px solid #e8edf3;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.action-dialog__notice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: #3d4a5c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.action-dialog__notice :deep(.el-textarea__inner) {
+  background: #fff;
+  box-shadow: none;
+  line-height: 1.6;
+}
+
+.action-dialog__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e8edf3;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.action-dialog__meta span {
+  color: #8a94a6;
+  font-size: 12px;
+}
+
+.action-dialog__meta strong {
+  color: #1f2a37;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .row-actions {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px;
+  gap: 0;
   white-space: nowrap;
+}
+
+.row-actions :deep(.el-button) {
+  margin-left: 0;
+  padding: 0 4px;
 }
 
 .pager {
@@ -1580,6 +2030,19 @@ onUnmounted(() => {
   box-shadow: 0 0 0 1px #c9d4e3 inset;
 }
 
+.notice-preview pre {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+}
+.notice-preview__meta {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
 .form-section {
   margin-bottom: 8px;
   padding: 8px 10px 6px;
@@ -2078,5 +2541,37 @@ onUnmounted(() => {
   font-style: normal;
   font-weight: 400;
   font-size: 12px;
+}
+</style>
+
+<style>
+.action-dialog.el-dialog {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 18px 48px rgba(31, 42, 55, 0.16);
+}
+
+.action-dialog .el-dialog__header {
+  margin-right: 0;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid #eef2f6;
+}
+
+.action-dialog .el-dialog__headerbtn {
+  top: 16px;
+  right: 16px;
+}
+
+.action-dialog .el-dialog__body {
+  padding: 16px 20px 8px;
+}
+
+.action-dialog .el-dialog__footer {
+  padding: 12px 20px 16px;
+  border-top: 1px solid #eef2f6;
+}
+
+.action-dialog .el-dialog__footer .el-button {
+  min-width: 76px;
 }
 </style>

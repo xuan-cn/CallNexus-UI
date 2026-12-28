@@ -1,6 +1,6 @@
 export type WaterOutageTemplate = 'PLANNED' | 'TEMPORARY' | 'ARREARS';
 export type WaterOutageSubTemplate = 'REPAIR_VALVE' | 'BOOSTER_CLEAN';
-export type WaterOutageStatus = 'DRAFT' | 'ACTIVE' | 'RESTORED' | 'VOID';
+export type WaterOutageStatus = 'DRAFT' | 'PENDING' | 'ACTIVE' | 'EXPIRED' | 'RESTORED' | 'ARCHIVED' | 'VOID';
 export type WaterOutagePublishStatus = 'NONE' | 'UNPUBLISHED' | 'PUBLISHED';
 export type WaterOutageVisibility = 'INTERNAL' | 'EXTERNAL';
 
@@ -23,6 +23,7 @@ export interface WaterOutageAccountItem {
 
 export interface WaterOutageNotice {
   id: number | string;
+  noticeNo?: string;
   templateCode: WaterOutageTemplate | string;
   templateLabel?: string;
   subTemplate?: WaterOutageSubTemplate | string;
@@ -45,13 +46,38 @@ export interface WaterOutageNotice {
   canPublish?: boolean;
   status: WaterOutageStatus | string;
   statusLabel?: string;
+  pending?: boolean;
   expired?: boolean;
+  restoredAt?: string;
+  restoreMode?: 'MANUAL' | 'AUTO' | string;
+  restoreModeLabel?: string;
+  restoreAnnounceBody?: string;
+  restorePublishStatus?: string;
+  restorePublishedAt?: string;
   accountsIncomplete?: boolean;
   extra?: Record<string, any>;
   accountCount?: number;
   accounts?: WaterOutageAccountItem[];
   createTime?: string;
   updateTime?: string;
+}
+
+export interface WaterOutageRestoreRequest {
+  restoredAt?: string;
+  impactScope?: string;
+  restoreAnnounceBody?: string;
+}
+
+export interface WaterOutagePostponeRequest {
+  endTime: string;
+  reason?: string;
+}
+
+export interface WaterOutageReoutageRequest {
+  title?: string;
+  reason: string;
+  startTime: string;
+  endTime: string;
 }
 
 export interface WaterOutageSaveRequest {
@@ -113,9 +139,11 @@ export const OUTAGE_TYPE_FILTER_OPTIONS = [
 
 export const OUTAGE_STATUS_OPTIONS = [
   { value: 'DRAFT', label: '草稿' },
+  { value: 'PENDING', label: '待开始' },
   { value: 'ACTIVE', label: '生效中' },
-  { value: 'EXPIRED', label: '已到期' },
-  { value: 'RESTORED', label: '已通水' },
+  { value: 'EXPIRED', label: '待复水' },
+  { value: 'RESTORED', label: '已复水' },
+  { value: 'ARCHIVED', label: '已归档' },
   { value: 'VOID', label: '已作废' }
 ] as const;
 

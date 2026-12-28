@@ -18,6 +18,22 @@
       show-icon
       :title="outageAlertTitle"
     />
+    <el-alert
+      v-else-if="outage?.upcoming"
+      class="mb-3"
+      type="info"
+      :closable="false"
+      show-icon
+      :title="outageAlertTitle"
+    />
+    <el-alert
+      v-else-if="outage?.restored && outage.restoreAnnounceBody"
+      class="mb-3"
+      type="success"
+      :closable="false"
+      show-icon
+      :title="outage.restoreAnnounceBody"
+    />
 
     <el-form :label-position="compact ? 'left' : 'top'" :label-width="compact ? '48px' : undefined" class="bind-form" @submit.prevent>
       <div class="bind-row" :class="{ compact }">
@@ -84,7 +100,8 @@
         <p v-if="!outage" class="quiet-empty">认户后显示停水信息</p>
         <template v-else>
           <el-descriptions :column="compact ? 2 : 1" border size="small">
-            <el-descriptions-item label="是否停水">{{ outage.hasOutage ? '是' : '否' }}</el-descriptions-item>
+            <el-descriptions-item label="是否停水">{{ outage.hasOutage ? (restoreOverdue ? '是，待确认复水' : '是') : outage.upcoming ? '尚未开始' : outage.restored ? '已复水' : '否' }}</el-descriptions-item>
+            <el-descriptions-item v-if="outage.restored" label="复水通知">{{ outage.restoreAnnounceBody || '-' }}</el-descriptions-item>
             <el-descriptions-item label="类型">{{ outage.outageType || '-' }}</el-descriptions-item>
             <el-descriptions-item label="原因">{{ outage.reason || '-' }}</el-descriptions-item>
             <el-descriptions-item label="开始时间">{{ outage.startTime || '-' }}</el-descriptions-item>
@@ -130,11 +147,24 @@ const loading = ref(false);
 
 const outageAlertTitle = computed(() => {
   const o = outage.value;
-  if (!o?.hasOutage) return '';
+  if (!o?.hasOutage && !o?.upcoming) return '';
   const type = o.outageType || '停水';
   const reason = o.reason ? ` ${o.reason}` : '';
   const restore = o.expectedRestoreTime || '-';
+  if (o.upcoming) {
+    return `停水预告：${type}${reason}，将于 ${o.startTime || '-'} 开始`;
+  }
+  if (restoreOverdue.value) {
+    return `停水通知：${type}${reason}，预计恢复时间已过，待确认复水`;
+  }
   return `停水通知：${type}${reason}，预计 ${restore} 恢复`;
+});
+
+const restoreOverdue = computed(() => {
+  const o = outage.value;
+  if (!o?.hasOutage || !o.expectedRestoreTime) return false;
+  const end = new Date(o.expectedRestoreTime).getTime();
+  return Number.isFinite(end) && end < Date.now();
 });
 
 const modeLabel = ref('正式对接');
@@ -176,14 +206,21 @@ const lookupByPhone = async () => {
   lookingUp.value = true;
   try {
     const result = await lookupAccountByPhone(props.phone);
-    if (!result.accountNo) {
+    const matched = (result.accountNos || []).map((item) => String(item || '').trim()).filter(Boolean);
+    const accountNo = String(result.accountNo || matched[0] || '').trim();
+    if (!accountNo) {
       profile.value = undefined;
       billing.value = undefined;
       outage.value = undefined;
+      ElMessage.warning('未查到该手机号对应的户号');
       return;
     }
-    await loadByAccount(result.accountNo);
-    ElMessage.success(`已关联户号 ${result.accountNo}`);
+    await loadByAccount(accountNo);
+    if (matched.length > 1) {
+      ElMessage.warning(`该手机号对应 ${matched.length} 个户号，已先关联 ${accountNo}，可改号换绑`);
+    } else {
+      ElMessage.success(`已关联户号 ${accountNo}`);
+    }
   } catch (error: any) {
     if (!isCustomerApiNoise(error?.message)) {
       ElMessage.error(error?.message || '认户失败');

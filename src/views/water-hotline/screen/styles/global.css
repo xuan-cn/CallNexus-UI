@@ -96,14 +96,25 @@
   cursor: pointer;
 }
 
+.water-command,
+.water-command * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(62, 200, 255, 0.35) transparent;
+}
+
 .water-command ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
+}
+
+.water-command ::-webkit-scrollbar-track,
+.water-command ::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .water-command ::-webkit-scrollbar-thumb {
-  background: rgba(62, 200, 255, 0.3);
-  border-radius: 3px;
+  background: rgba(62, 200, 255, 0.35);
+  border-radius: 4px;
 }
 
 .water-command .num {

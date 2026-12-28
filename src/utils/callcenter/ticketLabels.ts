@@ -188,6 +188,7 @@ export const processEventTypeLabel = (type?: string) =>
     TERMINATE: '终止',
     REDISPATCH: '重新派发',
     FOLLOW: '跟进',
+    INTERNAL_FOLLOW: '跟进',
     AUDIT: '审核',
     RETURN: '回传来源',
     MEDIA_CHECK: '媒体核对',
@@ -204,7 +205,17 @@ const FIELD_LABELS: Record<string, string> = {
   returnChannel: '回传渠道',
   returnRefNo: '回传编号',
   satisfaction: '满意度',
-  customerOpinion: '客户意见'
+  customerOpinion: '客户意见',
+  callerNumber: '来电号码',
+  accountNo: '户号',
+  district: '所属区域',
+  contactName: '联系人',
+  contactPhone: '联系电话',
+  address: '联系地址',
+  communityName: '小区名称',
+  callSource: '工单来源',
+  urgencyLevelId: '紧急程度',
+  urgencyName: '紧急程度'
 };
 
 /** 策略自动分流：客户侧只保留「状态 + 建议」，去掉模型推理/字段名/乱码 */
@@ -320,6 +331,41 @@ const CLOSE_EXTRA_LABELS: Record<string, string> = {
 
 const CLOSE_CONTENT_PREFIXES = ['用户意见', '备注', '工时', '满意度', '责任方'];
 
+const parseEditExtraJson = (extraJson?: string): ProcessEventField[] => {
+  if (!extraJson?.trim()) return [];
+  try {
+    const raw = JSON.parse(extraJson) as Record<string, unknown>;
+    const fields: ProcessEventField[] = [];
+    const skip = new Set(['urgencyLevelId']);
+    for (const [key, value] of Object.entries(raw)) {
+      if (skip.has(key) || value == null || value === '') continue;
+      const label = FIELD_LABELS[key];
+      if (!label) continue;
+      const text = String(value).trim();
+      if (!text) continue;
+      fields.push({ label, value: text });
+    }
+    return fields;
+  } catch {
+    return [];
+  }
+};
+
+const parseUrgeExtraJson = (extraJson?: string): ProcessEventField[] => {
+  if (!extraJson?.trim()) return [];
+  try {
+    const raw = JSON.parse(extraJson) as Record<string, unknown>;
+    const fields: ProcessEventField[] = [];
+    const dept = String(raw.urgedDeptName || '').trim();
+    if (dept) fields.push({ label: '催进部门', value: dept });
+    const phone = String(raw.callerNumber || '').trim();
+    if (phone) fields.push({ label: '来电号码', value: phone });
+    return fields;
+  } catch {
+    return [];
+  }
+};
+
 const parseCloseExtraJson = (extraJson?: string): ProcessEventField[] => {
   if (!extraJson?.trim()) return [];
   try {
@@ -370,8 +416,13 @@ export const parseProcessEventFields = (item?: {
   if (!item) return [];
   const fromExtra = parseCloseExtraJson(item.extraJson);
   if (fromExtra.length) return fromExtra;
+  const urgeFields = parseUrgeExtraJson(item.extraJson);
+  if (urgeFields.length) return urgeFields;
   const type = String(item.eventType || '').toUpperCase();
   const title = String(item.title || '');
+  if (type === 'EDIT' || title.includes('修改工单')) {
+    return parseEditExtraJson(item.extraJson);
+  }
   if (type === 'CLOSE' || title.includes('办结')) {
     return parseCloseContentFields(item.content);
   }

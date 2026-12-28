@@ -213,6 +213,12 @@ export const constantRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/screen/ScreenLaunch.vue'),
         name: 'WaterHotlineScreenLaunch',
         meta: { title: '热线数据大屏', icon: 'monitor', screenPath: '/water-hotline-screen', noCache: true }
+      },
+      {
+        path: 'opinion',
+        component: () => import('@/views/water-hotline/opinion/index.vue'),
+        name: 'WaterHotlineOpinion',
+        meta: { title: '舆情分析前置预警', icon: 'warning', noCache: true }
       }
     ]
   },
@@ -312,6 +318,7 @@ export const constantRoutes: RouteRecordRaw[] = [
           const plan = new Set(['ops', 'ai', 'flow', 'sla', 'topic', 'agent'])
           if (legacy.has(id)) return `/water-report/legacy/${id}`
           if (plan.has(id)) return `/water-report/plan/${id}`
+          if (id === 'opinion') return '/water-report/opinion'
           return `/water-report/${id}`
         },
         hidden: true

@@ -117,6 +117,7 @@ import { ElMessage } from 'element-plus';
 import { getAgentAssist, regenerateAgentAssistSuggestion, streamAgentAssist } from '@/api/callcenter/agent-assist';
 import type { AgentAssistDetailVO, AgentAssistStreamEvent, AgentAssistSuggestionVO } from '@/api/callcenter/agent-assist/types';
 import type { AiCallTranscriptSegmentVO } from '@/api/callcenter/ai-speech/types';
+import type { AiTicketDraftVO } from '@/api/callcenter/ai-ticket-draft';
 import { mergeConsecutiveAiSegments } from '@/utils/callcenter/transcript';
 
 const props = withDefaults(
@@ -140,6 +141,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'apply-account', accountNo: string): void;
+  (e: 'ticket-draft', draft: AiTicketDraftVO): void;
 }>();
 
 const headerTitle = computed(() => {
@@ -224,6 +226,7 @@ const load = async () => {
   try {
     const shouldFollow = followLatest.value;
     detail.value = (await getAgentAssist(callId.value)).data;
+    if (detail.value?.ticketDraft) emit('ticket-draft', detail.value.ticketDraft);
     if (shouldFollow) await scrollToBottom();
   } finally {
     loadingDetail = false;
@@ -254,6 +257,7 @@ const handleStreamEvent = (event: string, payload: AgentAssistStreamEvent) => {
   if (event === 'connected') connected.value = true;
   if (event === 'segment') upsertSegment(payload.segment);
   if (event === 'suggestion') upsertSuggestion(payload.suggestion);
+  if (event === 'ticket-draft' && payload.ticketDraft) emit('ticket-draft', payload.ticketDraft);
 };
 
 const stopStream = () => {

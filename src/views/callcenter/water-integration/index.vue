@@ -220,9 +220,10 @@
                 <el-input v-model="currentPlatform.remark" :placeholder="platformRemarkPlaceholder" />
               </el-form-item>
               <p v-if="currentPlatform.code === 'PIPE'" class="hint">
-                管网二级：转办「管网管理部」推送走 UniBPM 发起流程。填 Base URL、Bearer/统一平台 Token；备注里补
-                <code>processCode</code>（文档 <code>/task/:code/start.json</code>）与
-                <code>creatorId</code>。接口绑定「二级工单推送」到本平台。
+                管网二级按《西宁智慧水务平台接口说明》走 customize-api。Base URL 填 BPM 根地址，例如
+                <code>http://172.16.3.4:8080</code>。备注里补
+                <code>processId</code>（流程 process id）与
+                <code>creatorId</code>。创建、详情/历史、终止都绑到本平台。文档没有催办、跟进、修改接口。
               </p>
             </div>
           </el-form>
@@ -470,10 +471,7 @@ const ENDPOINT_GROUPS: Array<{ key: string; label: string; keys: WaterApiKey[] }
     label: '工单流转',
     keys: [
       'ticketPush',
-      'ticketUrge',
-      'ticketResend',
       'ticketTerminate',
-      'ticketFollow',
       'ticketCallback',
       'ticketStatus'
     ]
@@ -532,7 +530,7 @@ const copySynOrderUrl = async () => {
 const currentPlatform = computed(() => form.platforms?.find((p) => p.code === activePlatformCode.value));
 const platformRemarkPlaceholder = computed(() =>
   currentPlatform.value?.code === 'PIPE'
-    ? '{"adapter":"unibpm","processCode":"流程编码","creatorId":"统一平台用户ID","creatorName":"智能客服"}'
+    ? '{"adapter":"customize","processId":"流程process id","creatorId":"创建人ID","creatorName":"智能客服"}'
     : '可选'
 );
 const platformCount = computed(() => form.platforms?.length || 0);
@@ -717,10 +715,8 @@ const PROBE_SCHEMAS: Record<WaterApiKey, ProbeField[]> = {
     { key: 'content', label: '重发说明', placeholder: '办理不正确补充', required: true }
   ],
   ticketTerminate: [
-    { key: 'ticketNo', label: '平台工单号', placeholder: 'DEMO0001', required: true },
-    { key: 'externalTicketNo', label: '二级工单号', placeholder: 'W2-DEMO0001' },
-    { key: 'callerNumber', label: '再来电号码', placeholder: '13909710001' },
-    { key: 'content', label: '终止原因', placeholder: '用户明确不需要处理', required: true }
+    { key: 'ticketNo', label: '工单编号', placeholder: 'DEMO0001', required: true },
+    { key: 'content', label: '终止原因', placeholder: '填错或不再办理', required: true }
   ],
   ticketFollow: [
     { key: 'ticketNo', label: '平台工单号', placeholder: 'DEMO0001', required: true },
@@ -737,8 +733,7 @@ const PROBE_SCHEMAS: Record<WaterApiKey, ProbeField[]> = {
     { key: 'responseUpdateTime', label: 'responseUpdateTime', placeholder: 'yyyyMMddHHmmss', required: true }
   ],
   ticketStatus: [
-    { key: 'ticketNo', label: '平台工单号', placeholder: 'DEMO0001', required: true },
-    { key: 'externalTicketNo', label: '外部工单号', placeholder: '可选' }
+    { key: 'ticketNo', label: '工单编号', placeholder: 'DEMO0001', required: true }
   ]
 };
 
@@ -794,9 +789,7 @@ const PROBE_DEFAULTS: Record<WaterApiKey, Record<string, string>> = {
   },
   ticketTerminate: {
     ticketNo: 'DEMO0001',
-    externalTicketNo: 'W2-DEMO0001',
-    callerNumber: '13909710001',
-    content: '用户明确不需要再处理'
+    content: '填错或不再办理'
   },
   ticketFollow: {
     ticketNo: 'DEMO0001',
@@ -812,7 +805,7 @@ const PROBE_DEFAULTS: Record<WaterApiKey, Record<string, string>> = {
     responseState: '已签收',
     responseUpdateTime: ''
   },
-  ticketStatus: { ticketNo: 'DEMO0001', externalTicketNo: '' }
+  ticketStatus: { ticketNo: 'DEMO0001' }
 };
 
 const probeFields = computed(() => PROBE_SCHEMAS[probeApiKey.value] || []);

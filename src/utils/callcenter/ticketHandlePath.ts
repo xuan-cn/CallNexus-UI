@@ -7,8 +7,28 @@ export const BIZ_ADMIN_ROLE_KEY = 'bizadmin';
 /** Exact system dept name that triggers secondary push */
 export const PIPE_NETWORK_DEPT_NAME = '管网管理部';
 
-/** 内部工单环节（对齐二级）：待签收 → 已签收 → 派工 → 进场 → 处理中 → 上报 → 办结 */
-export const INTERNAL_DISPATCH_STEPS = ['待签收', '已签收', '派工', '进场', '处理中', '上报', '办结'] as const;
+/** 内部工单环节：派单 → 待签收 → 已签收 → 派工 → 进场 → 处理中 → 处理完毕 → 上报 → 办结 */
+export const INTERNAL_DISPATCH_STEPS = [
+  '派单',
+  '待签收',
+  '已签收',
+  '派工',
+  '进场',
+  '处理中',
+  '处理完毕',
+  '上报',
+  '办结'
+] as const;
+
+export function formatNamePhone(name?: string | null, phone?: string | null): string {
+  const n = String(name || '').trim();
+  const p = String(phone || '').trim();
+  if (!n && !p) return '-';
+  if (!p) return n;
+  if (!n) return p;
+  if (n.includes('（') && n.includes('）')) return n;
+  return `${n}（${p}）`;
+}
 
 export type TicketHandlePath = typeof TICKET_HANDLE_SECONDARY | typeof TICKET_HANDLE_INTERNAL;
 
@@ -55,32 +75,59 @@ export function canViewAllInternalTickets(roles?: Array<string> | null): boolean
   return keys.includes('superadmin') || keys.includes(BIZ_ADMIN_ROLE_KEY);
 }
 
-/**
- * 内部工单办理：仅超管或转办部门人员。
- * 业务管理员默认可看不可办；若本人就在转办部门，仍按部门人员办理。
- */
-export function canOperateInternalTicket(options: {
+type InternalDeptOptions = {
   handlePath?: string | null;
   assignDeptName?: string | null;
   assignDeptCode?: string | number | null;
+  createDept?: string | number | null;
+  createBy?: string | number | null;
   roles?: Array<string> | null;
   deptId?: string | number | null;
   deptName?: string | null;
-}): boolean {
+  userId?: string | number | null;
+};
+
+function sameId(left?: string | number | null, right?: string | number | null): boolean {
+  if (left == null || left === '' || right == null || right === '') return false;
+  return String(left) === String(right);
+}
+
+/**
+ * 内部工单办理中间环节：仅超管或转办部门人员。
+ * 业务管理员默认可看不可办；若本人就在转办部门，仍按部门人员办理。
+ */
+export function canOperateInternalTicket(options: InternalDeptOptions): boolean {
   if (isPipeNetworkDept(options.assignDeptName) || !isInternalHandlePath(options.handlePath)) {
     return true;
   }
   if (roleKeys(options.roles).includes('superadmin')) {
     return true;
   }
-  const assignCode = String(options.assignDeptCode ?? '').trim();
-  const deptId = options.deptId == null || options.deptId === '' ? '' : String(options.deptId);
-  if (assignCode && deptId && assignCode === deptId) {
+  if (sameId(options.assignDeptCode, options.deptId)) {
     return true;
   }
   const assignName = normalizeDeptName(options.assignDeptName);
   const deptName = normalizeDeptName(options.deptName);
   return Boolean(assignName && deptName && assignName === deptName);
+}
+
+/** 内部工单创建/办结：超管或坐席部门（与建单人同一部门）。 */
+export function canCloseInternalTicket(options: InternalDeptOptions): boolean {
+  if (isPipeNetworkDept(options.assignDeptName) || !isInternalHandlePath(options.handlePath)) {
+    return true;
+  }
+  if (roleKeys(options.roles).includes('superadmin')) {
+    return true;
+  }
+  if (sameId(options.createBy, options.userId)) {
+    return true;
+  }
+  return sameId(options.createDept, options.deptId);
+}
+
+/** 列表进入处理页：转办部门办理，或坐席部门办结/催办。 */
+export function canAccessInternalTicket(options: InternalDeptOptions): boolean {
+  return canOperateInternalTicket(options) || canCloseInternalTicket(options);
 }
 
 /** Map legacy internal node names for display */
