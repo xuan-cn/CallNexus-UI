@@ -663,7 +663,7 @@
                 label="外业工单号"
               >{{ waterDispatch.externalTicketNo || ticketDetail?.externalTicketNo }}</el-descriptions-item>
               <el-descriptions-item v-if="hasDisplayText(waterDispatch.status)" label="处置状态">
-                <el-tag size="small" effect="plain" :type="dispatchStatusTagType(waterDispatch.status)">{{ waterDispatch.status }}</el-tag>
+                <el-tag size="small" effect="plain" :type="dispatchStatusTagType(waterDispatch.status)">{{ waterDispatch.status === '上报' ? '待办结' : waterDispatch.status }}</el-tag>
               </el-descriptions-item>
               <el-descriptions-item
                 v-if="hasDisplayText(waterDispatch.pendingSignDept || waterDispatch.signDept || ticketDetail?.assignDeptName)"
@@ -1642,7 +1642,6 @@ import {
 } from '@/utils/callcenter/ticketLabels';
 import {
   getWaterDispatchStatus,
-  getWaterRuntimeMode,
   pushWaterSecondaryTicket,
   secondaryPushFriendlyMessage,
   queryWaterTicketStatus,
@@ -1713,7 +1712,6 @@ const waterDistrictOptions = computed(() => {
 const loading = ref(false);
 const waterDispatch = ref<WaterTicketDispatchStatus>();
 const waterStatusLoading = ref(false);
-const waterConfigMode = ref<'MOCK' | 'REAL'>('REAL');
 const pushBusy = ref(false);
 const pushDialogVisible = ref(false);
 const pushIssueText = ref('');
@@ -1977,11 +1975,6 @@ const matchEditOption = (options: Array<{ label: string; value: string }>, raw?:
   );
   return hit?.value || text;
 };
-getWaterRuntimeMode()
-  .then((mode) => {
-    waterConfigMode.value = mode;
-  })
-  .catch(() => undefined);
 const detail = ref<CustomerVO | TicketVO>();
 const template = ref<FormTemplate>();
 const followUps = ref<CustomerFollowUpVO[]>([]);
@@ -2249,15 +2242,20 @@ const currentDispatchStatus = computed(() => {
   if (ticketDetail.value?.externalTicketNo) return '待签收';
   return '未推送';
 });
+const displayDispatchStatus = computed(() =>
+  currentDispatchStatus.value === '上报' ? '待办结' : currentDispatchStatus.value
+);
 const internalStepActive = computed(() => {
   const status = currentDispatchStatus.value;
   if (status === '办结') return INTERNAL_DISPATCH_STEPS.length;
+  if (status === '上报') return INTERNAL_DISPATCH_STEPS.indexOf('办结');
   const index = INTERNAL_DISPATCH_STEPS.indexOf(status as (typeof INTERNAL_DISPATCH_STEPS)[number]);
   return index < 0 ? 0 : index;
 });
 const dispatchStepActive = computed(() => {
   const status = currentDispatchStatus.value;
   if (status === '办结') return WATER_DISPATCH_STEPS.length;
+  if (status === '上报') return WATER_DISPATCH_STEPS.indexOf('办结');
   const index = WATER_DISPATCH_STEPS.indexOf(status as (typeof WATER_DISPATCH_STEPS)[number]);
   return index < 0 ? 0 : index;
 });
@@ -3476,8 +3474,7 @@ defineExpose({
   pushToThirdParty,
   processBusy,
   canProcessTicket,
-  waterStatusLoading,
-  waterConfigMode
+  waterStatusLoading
 });
 </script>
 
