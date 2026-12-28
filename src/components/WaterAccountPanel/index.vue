@@ -3,7 +3,7 @@
     <div v-if="!compact" class="section-head">
       <div class="section-title">
         <strong>供水业务</strong>
-        <span>{{ modeLabel }}</span>
+        <span>正式对接</span>
       </div>
       <div class="head-actions">
         <el-button link type="primary" :loading="loading" @click="refreshAll">刷新</el-button>
@@ -121,7 +121,6 @@ import {
   getWaterAccountProfile,
   getWaterBilling,
   getWaterOutage,
-  getWaterRuntimeMode,
   lookupAccountByPhone,
   type WaterAccountProfile,
   type WaterBillingResult,
@@ -166,15 +165,6 @@ const restoreOverdue = computed(() => {
   const end = new Date(o.expectedRestoreTime).getTime();
   return Number.isFinite(end) && end < Date.now();
 });
-
-const modeLabel = ref('正式对接');
-getWaterRuntimeMode()
-  .then((mode) => {
-    modeLabel.value = mode === 'MOCK' ? '模拟对接' : '正式对接';
-  })
-  .catch(() => {
-    modeLabel.value = '正式对接';
-  });
 
 const isCustomerApiNoise = (msg?: string) =>
   /customer api failed|ConnectException|Connection refused|timed out/i.test(String(msg || ''));

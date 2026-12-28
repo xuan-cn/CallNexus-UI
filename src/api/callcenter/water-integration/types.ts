@@ -1,6 +1,6 @@
 /** 供水对接类型 */
 
-export type WaterIntegrationMode = 'MOCK' | 'REAL';
+export type WaterIntegrationMode = 'REAL';
 
 export type WaterApiKey =
   | 'accountByPhone'

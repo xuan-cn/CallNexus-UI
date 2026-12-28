@@ -14,6 +14,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import xiningGeo from '../data/xining-districts.json'
 
 const SERVICE_BASE = 'http://198.40.1.2:8877/main/gisdefault/tianditu'
 const XINING_CENTER = [36.622121, 101.772699]
@@ -129,61 +130,36 @@ function districtSpots() {
   })
 }
 
-function clipHalfPlane(poly, nx, ny, c) {
-  const out = []
-  for (let i = 0; i < poly.length; i += 1) {
-    const a = poly[i]
-    const b = poly[(i + 1) % poly.length]
-    const da = nx * a[0] + ny * a[1] - c
-    const db = nx * b[0] + ny * b[1] - c
-    if (da <= 0) out.push(a)
-    if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
-      const t = da / (da - db)
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
-    }
-  }
-  return out
+/** 行政区边界数据为 GCJ-02，转成天地图使用的 WGS84 */
+function gcjToWgs(lng, lat) {
+  const a = 6378245.0
+  const ee = 0.00669342162296594323
+  const x = lng - 105
+  const y = lat - 35
+  const pi = Math.PI
+  const common = ((20 * Math.sin(6 * x * pi) + 20 * Math.sin(2 * x * pi)) * 2) / 3
+  let dLat = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x)) + common
+  dLat += ((20 * Math.sin(y * pi) + 40 * Math.sin((y / 3) * pi)) * 2) / 3
+  dLat += ((160 * Math.sin((y / 12) * pi) + 320 * Math.sin((y * pi) / 30)) * 2) / 3
+  let dLng = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x)) + common
+  dLng += ((20 * Math.sin(x * pi) + 40 * Math.sin((x / 3) * pi)) * 2) / 3
+  dLng += ((150 * Math.sin((x / 12) * pi) + 300 * Math.sin((x / 30) * pi)) * 2) / 3
+  const radLat = (lat / 180) * pi
+  const magic = 1 - ee * Math.sin(radLat) ** 2
+  const sqrtMagic = Math.sqrt(magic)
+  dLat = (dLat * 180) / (((a * (1 - ee)) / (magic * sqrtMagic)) * pi)
+  dLng = (dLng * 180) / ((a / sqrtMagic) * Math.cos(radLat) * pi)
+  return [lat - dLat, lng - dLng]
 }
 
-/** 片区没有现成边界，按各片区坐标划分出可点击的示意区域 */
-function buildCells(spots) {
-  if (!spots.length) return []
-  const pts = spots.map(({ latlng }) => {
-    const p = L.CRS.EPSG3857.project(L.latLng(latlng[0], latlng[1]))
-    return [p.x, p.y]
+/** 只给有真实行政区边界的片区画区域，其余片区仅保留标记点 */
+const ADMIN_BOUNDARIES = new Map(
+  xiningGeo.features.map(({ properties, geometry }) => {
+    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
+    const latlngs = polygons.map((rings) => rings.map((ring) => ring.map(([lng, lat]) => gcjToWgs(lng, lat))))
+    return [properties.name, latlngs]
   })
-  const xs = pts.map((p) => p[0])
-  const ys = pts.map((p) => p[1])
-  const pad = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 8000) * 0.18
-  const minX = Math.min(...xs) - pad
-  const maxX = Math.max(...xs) + pad
-  const minY = Math.min(...ys) - pad
-  const maxY = Math.max(...ys) + pad
-  const r = pad * 0.8
-  const corners = [
-    [maxX - r, maxY - r, 0],
-    [minX + r, maxY - r, Math.PI / 2],
-    [minX + r, minY + r, Math.PI],
-    [maxX - r, minY + r, (Math.PI * 3) / 2]
-  ]
-  const frame = corners.flatMap(([cx, cy, start]) =>
-    Array.from({ length: 7 }, (_, i) => {
-      const a = start + (i / 6) * (Math.PI / 2)
-      return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]
-    })
-  )
-  return pts.map((p, i) => {
-    let cell = frame
-    pts.forEach((q, j) => {
-      if (i === j || !cell.length) return
-      const nx = q[0] - p[0]
-      const ny = q[1] - p[1]
-      const c = (nx * (p[0] + q[0]) + ny * (p[1] + q[1])) / 2
-      cell = clipHalfPlane(cell, nx, ny, c)
-    })
-    return cell.map(([x, y]) => L.CRS.EPSG3857.unproject(L.point(x, y)))
-  })
-}
+)
 
 function regionStyle(region, hover = false) {
   const active = region.id === props.activeId
@@ -199,15 +175,15 @@ function regionStyle(region, hover = false) {
 function renderRegions(spots, maxTickets) {
   regionLayer.clearLayers()
   regions.splice(0, regions.length)
-  const cells = buildCells(spots)
   spots.forEach(({ item }, index) => {
-    if (cells[index].length < 3) return
+    const boundary = ADMIN_BOUNDARIES.get(item.name)
+    if (!boundary) return
     const region = {
       id: item.id,
       color: REGION_COLORS[index % REGION_COLORS.length],
       peak: maxTickets > 0 && (Number(item.tickets) || 0) === maxTickets
     }
-    const polygon = L.polygon(cells[index], { ...regionStyle(region), bubblingMouseEvents: false, className: 'tdt-region' })
+    const polygon = L.polygon(boundary, { ...regionStyle(region), bubblingMouseEvents: false, className: 'tdt-region' })
     region.polygon = polygon
     polygon.on('mouseover', () => polygon.setStyle(regionStyle(region, true)))
     polygon.on('mouseout', () => polygon.setStyle(regionStyle(region)))
@@ -266,7 +242,7 @@ function resetView() {
   }
   const bounds = L.latLngBounds(list.map((item, index) => coordOf(item, index, list.length)))
   regions.forEach((region) => bounds.extend(region.polygon.getBounds()))
-  map.fitBounds(bounds, { paddingTopLeft: [16, 48], paddingBottomRight: [16, 24], maxZoom: 14 })
+  map.fitBounds(bounds, { paddingTopLeft: [48, 56], paddingBottomRight: [48, 28], maxZoom: 14 })
 }
 
 onMounted(() => {

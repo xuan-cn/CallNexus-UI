@@ -18,21 +18,12 @@
         <!-- 全局条 -->
         <div class="global-bar">
           <div class="global-bar__stats">
-            <span class="stat" :class="form.mode === 'MOCK' ? 'is-warn' : 'is-ok'">
-              {{ form.mode === 'MOCK' ? '模拟' : '正式' }}
-            </span>
+            <span class="stat is-ok">正式</span>
             <span class="stat">{{ platformCount }} 平台</span>
             <span class="stat">{{ boundEndpointCount }} / {{ form.endpoints.length }} 已绑</span>
             <span v-if="form.updatedAt" class="stat is-muted">{{ form.updatedAt }}</span>
           </div>
           <div class="global-bar__fields">
-            <div class="g-field">
-              <label>运行模式</label>
-              <el-radio-group v-model="form.mode" size="small">
-                <el-radio-button value="MOCK">模拟</el-radio-button>
-                <el-radio-button value="REAL">正式</el-radio-button>
-              </el-radio-group>
-            </div>
             <div class="g-field">
               <label>默认超时</label>
               <el-input-number
@@ -196,7 +187,7 @@
                   v-model="currentPlatform.authSecret"
                   type="password"
                   show-password
-                  placeholder="正式模式填写；模拟可留空"
+                  placeholder="请填写密钥"
                   autocomplete="new-password"
                 />
               </el-form-item>

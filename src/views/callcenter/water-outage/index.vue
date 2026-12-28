@@ -164,6 +164,7 @@
       size="680px"
       destroy-on-close
       append-to-body
+      :close-on-press-escape="!mapExpanded"
       class="outage-drawer"
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" :disabled="dialog.readonly" class="outage-form">
@@ -291,17 +292,48 @@
                 <strong>画范围</strong>
                 <p>{{ mapHint }}</p>
               </div>
-              <el-button type="primary" plain size="small" :disabled="mapLoading || dialog.readonly || !mapUrl" @click="reloadMap">
-                {{ mapLoading ? '加载中…' : mapVisible ? '重新加载' : '加载地图' }}
-              </el-button>
+              <div class="map-panel__actions">
+                <el-button
+                  v-if="mapUrl && mapVisible"
+                  type="primary"
+                  size="small"
+                  :icon="FullScreen"
+                  :disabled="false"
+                  @click="mapExpanded = true"
+                >
+                  放大地图
+                </el-button>
+                <el-button
+                  v-if="!dialog.readonly || form.geomJson"
+                  type="primary"
+                  plain
+                  size="small"
+                  :disabled="mapLoading || !mapUrl"
+                  @click="reloadMap"
+                >
+                  {{ mapLoading ? '加载中…' : mapVisible ? '重新加载' : dialog.readonly ? '查看地图' : '加载地图' }}
+                </el-button>
+              </div>
             </div>
-            <iframe
-              v-if="mapUrl && mapVisible"
-              ref="mapFrameRef"
-              :src="mapUrl"
-              class="map-frame"
-              title="outage-map"
-            />
+            <div v-if="mapUrl && mapVisible" class="map-stage">
+              <div class="map-stage__overlay" :class="{ 'is-expanded': mapExpanded }" :role="mapExpanded ? 'dialog' : undefined" aria-label="地图圈选">
+                <div class="map-stage__box">
+                  <div v-if="mapExpanded" class="map-stage__head">
+                    <div>
+                      <strong>画范围 · {{ mapSource === 'GIS' ? '威派格 GIS' : '地图圈选' }}</strong>
+                      <p>{{ mapHint }}</p>
+                    </div>
+                    <div class="map-panel__actions">
+                      <span v-if="form.geomJson || form.accounts.length" class="map-stage__status">
+                        {{ form.geomJson ? '已接收范围几何' : '当前户号' }} · {{ form.accounts.length }} 户
+                      </span>
+                      <el-button type="primary" size="small" :disabled="false" @click="mapExpanded = false">收起地图</el-button>
+                    </div>
+                  </div>
+                  <iframe ref="mapFrameRef" :src="mapUrl" class="map-frame" title="outage-map" />
+                </div>
+              </div>
+            </div>
             <div v-else class="map-placeholder">
               <el-icon :size="18"><Location /></el-icon>
               <span>{{ mapPlaceholder }}</span>
@@ -340,17 +372,48 @@
                 <strong>辅助画范围</strong>
                 <p>{{ mapHint }}</p>
               </div>
-              <el-button type="primary" plain size="small" :disabled="mapLoading || dialog.readonly || !mapUrl" @click="reloadMap">
-                {{ mapLoading ? '加载中…' : mapVisible ? '重新加载' : '加载地图' }}
-              </el-button>
+              <div class="map-panel__actions">
+                <el-button
+                  v-if="mapUrl && mapVisible"
+                  type="primary"
+                  size="small"
+                  :icon="FullScreen"
+                  :disabled="false"
+                  @click="mapExpanded = true"
+                >
+                  放大地图
+                </el-button>
+                <el-button
+                  v-if="!dialog.readonly || form.geomJson"
+                  type="primary"
+                  plain
+                  size="small"
+                  :disabled="mapLoading || !mapUrl"
+                  @click="reloadMap"
+                >
+                  {{ mapLoading ? '加载中…' : mapVisible ? '重新加载' : dialog.readonly ? '查看地图' : '加载地图' }}
+                </el-button>
+              </div>
             </div>
-            <iframe
-              v-if="mapUrl && mapVisible"
-              ref="mapFrameRef"
-              :src="mapUrl"
-              class="map-frame"
-              title="outage-map-temp"
-            />
+            <div v-if="mapUrl && mapVisible" class="map-stage">
+              <div class="map-stage__overlay" :class="{ 'is-expanded': mapExpanded }" :role="mapExpanded ? 'dialog' : undefined" aria-label="地图圈选">
+                <div class="map-stage__box">
+                  <div v-if="mapExpanded" class="map-stage__head">
+                    <div>
+                      <strong>辅助画范围 · {{ mapSource === 'GIS' ? '威派格 GIS' : 'GIS 辅助' }}</strong>
+                      <p>{{ mapHint }}</p>
+                    </div>
+                    <div class="map-panel__actions">
+                      <span v-if="form.geomJson || form.accounts.length" class="map-stage__status">
+                        {{ form.geomJson ? '已接收范围几何' : '当前户号' }} · {{ form.accounts.length }} 户
+                      </span>
+                      <el-button type="primary" size="small" :disabled="false" @click="mapExpanded = false">收起地图</el-button>
+                    </div>
+                  </div>
+                  <iframe ref="mapFrameRef" :src="mapUrl" class="map-frame" title="outage-map-temp" />
+                </div>
+              </div>
+            </div>
             <div v-else class="map-placeholder">
               <el-icon :size="18"><Location /></el-icon>
               <span>{{ mapPlaceholder }}</span>
@@ -634,7 +697,7 @@
 </template>
 
 <script setup lang="ts" name="WaterOutage">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import ArrearsOutagePanel from '@/views/callcenter/water-arrears-outage/ArrearsOutagePanel.vue';
 import {
@@ -646,7 +709,7 @@ import {
   type UploadInstance,
   type UploadRawFile
 } from 'element-plus';
-import { Document, Location, Search, UploadFilled } from '@element-plus/icons-vue';
+import { Document, FullScreen, Location, Search, UploadFilled } from '@element-plus/icons-vue';
 import {
   OUTAGE_STATUS_OPTIONS,
   OUTAGE_TEMPLATE_OPTIONS,
@@ -689,10 +752,14 @@ const mapSource = ref('');
 const mapConfigured = ref(false);
 const mapMessage = ref('');
 const mapVisible = ref(false);
+const mapExpanded = ref(false);
 const mapLoading = ref(false);
 const mapFrameRef = ref<HTMLIFrameElement | null>(null);
 
 const mapHint = computed(() => {
+  if (dialog.readonly) {
+    return form.geomJson ? '仅查看已保存的范围，不会改动户号名单' : '该通知未保存地图范围';
+  }
   if (mapUrl.value && mapSource.value === 'GIS') {
     return '打开后绘制范围或爆管分析，完成后自动回传户号与几何';
   }
@@ -706,7 +773,9 @@ const mapHint = computed(() => {
 });
 
 const mapPlaceholder = computed(() => {
+  if (dialog.readonly && !form.geomJson) return '暂无地图范围';
   if (mapUrl.value) {
+    if (dialog.readonly) return '点击右上角查看地图';
     return mapSource.value === 'GIS' ? '点击右上角加载受影响用户地图' : '点击右上角加载地图';
   }
   if (mapConfigured.value && mapSource.value === 'GIS') {
@@ -1034,8 +1103,16 @@ const loadMapUrl = async (opts: { silent?: boolean } = {}) => {
   return mapUrlInflight;
 };
 
+/** 由地图圈选带入的户号；不在其中的视为手工添加或导入，重新圈选时保留 */
+let mapAccountNos = new Set<string>();
+/** 地图带着已保存范围加载时，首次回传的同一范围不覆盖名单 */
+let pendingEchoGeom = '';
+const GIS_SCOPE_PATTERN = /^GIS圈选(受影响用户 \d+ 户|范围)$/;
+
 const resetForm = () => {
   Object.assign(form, emptyForm());
+  mapAccountNos = new Set();
+  pendingEchoGeom = '';
   accountKeyword.value = '';
   accountPage.value = 1;
   accountEditor.visible = false;
@@ -1071,6 +1148,11 @@ const fillForm = (detail: WaterOutageNotice) => {
   form.emergencyPoints = [...(detail.emergencyPoints || [])];
   form.accounts = [...(detail.accounts || [])];
   form.extra = { ...(detail.extra || {}) };
+  const savedManual = form.extra.manualAccountNos;
+  if (form.geomJson || Array.isArray(savedManual)) {
+    const manual = new Set<string>(Array.isArray(savedManual) ? savedManual.map(String) : []);
+    mapAccountNos = new Set(form.accounts.map((row) => String(row.accountNo)).filter((no) => !manual.has(no)));
+  }
 };
 
 const openEdit = async (row: WaterOutageNotice) => {
@@ -1106,6 +1188,13 @@ const openView = async (row: WaterOutageNotice) => {
 const onTemplateChange = () => {
   form.accounts = [];
   form.geomJson = '';
+  mapAccountNos = new Set();
+  pendingEchoGeom = '';
+  const restExtra = { ...(form.extra || {}) };
+  delete restExtra.burstPoint;
+  delete restExtra.manualAccountNos;
+  form.extra = restExtra;
+  if (GIS_SCOPE_PATTERN.test(String(form.impactScope || '').trim())) form.impactScope = '';
   mapVisible.value = false;
   if (form.templateCode !== 'TEMPORARY') form.subTemplate = undefined;
   else if (!form.subTemplate) form.subTemplate = 'REPAIR_VALVE';
@@ -1118,29 +1207,72 @@ const onTemplateChange = () => {
 };
 
 const reloadMap = async () => {
-  if (dialog.readonly) return;
+  if (dialog.readonly && !form.geomJson) return;
   // 每次加载重新换 token，避免过期
   const ok = await loadMapUrl();
-  if (!ok) return;
+  if (!ok || !dialog.visible) return;
+  pendingEchoGeom = mapSource.value === 'GIS' ? form.geomJson || '' : '';
   mapVisible.value = false;
-  await Promise.resolve();
+  await nextTick();
   mapVisible.value = true;
+};
+
+watch([mapVisible, mapUrl, () => dialog.visible], ([visible, url, open]) => {
+  if (!visible || !url || !open) mapExpanded.value = false;
+});
+
+const onMapKeydown = (event: KeyboardEvent) => {
+  if (mapExpanded.value && event.key === 'Escape') {
+    event.stopPropagation();
+    mapExpanded.value = false;
+  }
+};
+
+/** 用新的圈选结果替换上次圈选的户号，保留手工维护的户号和已填写的信息 */
+const applyMapAccounts = (incoming: WaterOutageAccountItem[]) => {
+  const existing = new Map(form.accounts.map((row) => [String(row.accountNo), row]));
+  const manual = form.accounts.filter((row) => !mapAccountNos.has(String(row.accountNo)));
+  const manualNos = new Set(manual.map((row) => String(row.accountNo)));
+  const nextMapNos = new Set<string>();
+  const fromMap: WaterOutageAccountItem[] = [];
+  for (const row of incoming) {
+    const no = String(row.accountNo ?? '').trim();
+    if (!no || manualNos.has(no) || nextMapNos.has(no)) continue;
+    nextMapNos.add(no);
+    fromMap.push({ ...row, ...(existing.get(no) || {}), accountNo: no });
+  }
+  mapAccountNos = nextMapNos;
+  form.accounts = [...fromMap, ...manual];
+  accountPage.value = 1;
+  accountKeyword.value = '';
+  return { mapCount: fromMap.length, manualCount: manual.length };
 };
 
 const applyLegacyMapResult = (data: any) => {
   if (typeof data.impactScope === 'string') form.impactScope = data.impactScope;
   if (typeof data.geomJson === 'string') form.geomJson = data.geomJson;
   if (Array.isArray(data.accounts)) {
-    form.accounts = data.accounts
-      .filter((a: any) => a?.accountNo)
-      .map((a: any) => ({
-        accountNo: String(a.accountNo),
-        accountName: a.accountName,
-        address: a.address,
-        remark: a.remark
-      }));
-    accountPage.value = 1;
-    accountKeyword.value = '';
+    applyMapAccounts(
+      data.accounts
+        .filter((a: any) => a?.accountNo)
+        .map((a: any) => ({
+          accountNo: String(a.accountNo),
+          accountName: a.accountName,
+          address: a.address,
+          remark: a.remark
+        }))
+    );
+  }
+};
+
+const geometryKey = (geometry: unknown) => {
+  try {
+    const value = typeof geometry === 'string' ? JSON.parse(geometry) : geometry;
+    const round = (node: any): any =>
+      Array.isArray(node) ? node.map(round) : typeof node === 'number' ? Math.round(node * 1e6) / 1e6 : node;
+    return JSON.stringify(round((value as any)?.coordinates ?? value));
+  } catch {
+    return String(geometry ?? '');
   }
 };
 
@@ -1148,6 +1280,12 @@ const applyGisAffectedUsersResult = (payload: any) => {
   const geometry = payload?.geometry;
   const userIds = Array.isArray(payload?.userIds) ? payload.userIds : [];
   const burstPoint = payload?.burstPoint;
+
+  if (pendingEchoGeom) {
+    const echoKey = geometryKey(pendingEchoGeom);
+    pendingEchoGeom = '';
+    if (geometry && geometryKey(geometry) === echoKey) return null;
+  }
 
   if (geometry) {
     form.geomJson = typeof geometry === 'string' ? geometry : JSON.stringify(geometry);
@@ -1161,24 +1299,24 @@ const applyGisAffectedUsersResult = (payload: any) => {
     seen.add(accountNo);
     accounts.push({ accountNo });
   }
-    form.accounts = accounts;
-    accountPage.value = 1;
-    accountKeyword.value = '';
+  const result = applyMapAccounts(accounts);
 
-  if (!form.impactScope?.trim()) {
-    form.impactScope = accounts.length
-      ? `GIS圈选受影响用户 ${accounts.length} 户`
-      : 'GIS圈选范围';
+  const scope = String(form.impactScope || '').trim();
+  if (!scope || GIS_SCOPE_PATTERN.test(scope)) {
+    form.impactScope = accounts.length ? `GIS圈选受影响用户 ${accounts.length} 户` : 'GIS圈选范围';
   }
 
-  if (burstPoint != null) {
-    form.extra = { ...(form.extra || {}), burstPoint };
-  }
+  const extra = { ...(form.extra || {}) };
+  if (burstPoint != null && burstPoint !== '') extra.burstPoint = burstPoint;
+  else delete extra.burstPoint;
+  form.extra = extra;
+  return result;
 };
 
 const onMapMessage = (event: MessageEvent) => {
+  if (!dialog.visible || dialog.readonly || !mapVisible.value) return;
   const frame = mapFrameRef.value;
-  if (frame?.contentWindow && event.source && event.source !== frame.contentWindow) return;
+  if (!frame?.contentWindow || event.source !== frame.contentWindow) return;
   const allowedOrigin = resolveMapAllowedOrigin();
   if (event.origin && event.origin !== allowedOrigin && event.origin !== window.location.origin) {
     return;
@@ -1188,8 +1326,13 @@ const onMapMessage = (event: MessageEvent) => {
   if (!data || typeof data !== 'object') return;
 
   if (data.type === 'AFFECTED_USERS_RESULT') {
-    applyGisAffectedUsersResult(data.data || {});
-    ElMessage.success(`已回填 ${form.accounts.length} 户`);
+    const result = applyGisAffectedUsersResult(data.data || {});
+    if (!result) return;
+    ElMessage.success(
+      result.manualCount
+        ? `已回填圈选 ${result.mapCount} 户，保留手工维护 ${result.manualCount} 户`
+        : `已回填 ${result.mapCount} 户`
+    );
     return;
   }
 
@@ -1206,17 +1349,22 @@ const resetImportUpload = () => {
 };
 
 const mergeAccounts = (incoming: WaterOutageAccountItem[]) => {
-  const seen = new Set(form.accounts.map((a) => a.accountNo));
+  const seen = new Map(form.accounts.map((a) => [a.accountNo, a]));
   let added = 0;
   let dup = 0;
   for (const row of incoming) {
     const no = String(row.accountNo || '').trim();
     if (!no) continue;
-    if (seen.has(no)) {
+    const current = seen.get(no);
+    if (current) {
       dup += 1;
+      // 已在名单中的户号，用导入内容补齐空缺信息
+      for (const key of ['accountName', 'meterNo', 'address', 'phone', 'remark'] as const) {
+        if (!current[key] && row[key]) current[key] = row[key];
+      }
       continue;
     }
-    seen.add(no);
+    seen.set(no, row);
     form.accounts.push(row);
     added += 1;
   }
@@ -1236,6 +1384,7 @@ const onImportFile = async (file: UploadFile, mode: 'replace' | 'append' = 'repl
       );
     } else {
       form.accounts = rows;
+      mapAccountNos = new Set();
       ElMessage.success(`有效 ${result.validCount} 户，跳过 ${result.skippedCount}`);
     }
   } catch (e: any) {
@@ -1259,6 +1408,7 @@ const clearAccounts = async () => {
   if (dialog.readonly || !form.accounts.length) return;
   await ElMessageBox.confirm(`确认清空当前 ${form.accounts.length} 户？`, '清空户号', { type: 'warning' });
   form.accounts = [];
+  mapAccountNos = new Set();
   accountPage.value = 1;
   resetImportUpload();
 };
@@ -1268,6 +1418,7 @@ const removeAccount = (accountNo: string) => {
   const index = form.accounts.findIndex((row) => row.accountNo === accountNo);
   if (index < 0) return;
   form.accounts.splice(index, 1);
+  mapAccountNos.delete(String(accountNo));
   const maxPage = Math.max(1, Math.ceil(filteredAccounts.value.length / accountPageSize) || 1);
   if (accountPage.value > maxPage) accountPage.value = maxPage;
 };
@@ -1297,6 +1448,7 @@ const saveAccountEditor = () => {
   if (accountEditor.originalNo) {
     const current = form.accounts.find((row) => row.accountNo === accountEditor.originalNo);
     if (current) {
+      if (accountNo !== accountEditor.originalNo) mapAccountNos.delete(accountEditor.originalNo);
       current.accountNo = accountNo;
       current.accountName = accountEditor.accountName.trim() || undefined;
       current.address = accountEditor.address.trim() || undefined;
@@ -1321,6 +1473,16 @@ const downloadTemplate = async () => {
   window.URL.revokeObjectURL(url);
 };
 
+const buildExtra = () => {
+  const extra = { ...(form.extra || {}) };
+  delete extra.manualAccountNos;
+  if (form.geomJson || mapAccountNos.size) {
+    const manual = form.accounts.map((row) => String(row.accountNo)).filter((no) => !mapAccountNos.has(no));
+    if (manual.length || !form.geomJson) extra.manualAccountNos = manual;
+  }
+  return extra;
+};
+
 const buildPayload = (status: 'DRAFT' | 'ACTIVE'): WaterOutageSaveRequest => ({
   templateCode: form.templateCode,
   subTemplate: form.templateCode === 'TEMPORARY' ? form.subTemplate : undefined,
@@ -1333,7 +1495,7 @@ const buildPayload = (status: 'DRAFT' | 'ACTIVE'): WaterOutageSaveRequest => ({
   impactScope: form.impactScope || undefined,
   geomJson: form.geomJson || undefined,
   emergencyPoints: form.emergencyPoints || [],
-  extra: form.extra || {},
+  extra: buildExtra(),
   accounts: form.accounts || [],
   status
 });
@@ -1558,6 +1720,7 @@ const doRemove = async (row: WaterOutageNotice) => {
 
 onMounted(() => {
   window.addEventListener('message', onMapMessage);
+  window.addEventListener('keydown', onMapKeydown, true);
   statusClock = window.setInterval(() => {
     nowMs.value = Date.now();
   }, 15000);
@@ -1573,6 +1736,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('message', onMapMessage);
+  window.removeEventListener('keydown', onMapKeydown, true);
   if (statusClock) window.clearInterval(statusClock);
 });
 </script>
@@ -2165,11 +2329,80 @@ onUnmounted(() => {
   max-width: 320px;
 }
 
+.map-panel__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-panel__actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.map-stage {
+  height: 180px;
+}
+
 .map-frame {
+  display: block;
   width: 100%;
   height: 180px;
   border: 0;
   background: #eef2f7;
+}
+
+/* 放大时只改样式，保留同一个 iframe，避免地图重载 */
+.map-stage__overlay.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.5);
+}
+
+.map-stage__overlay.is-expanded .map-stage__box {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.25);
+}
+
+.map-stage__overlay.is-expanded .map-frame {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.map-stage__head {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e8edf3;
+  background: #f5f8fc;
+}
+
+.map-stage__head strong {
+  display: block;
+  color: #1f2a37;
+  font-size: 14px;
+}
+
+.map-stage__head p {
+  margin: 2px 0 0;
+  color: #8a94a6;
+  font-size: 12px;
+}
+
+.map-stage__status {
+  color: #2563eb;
+  font-size: 12px;
 }
 
 .map-placeholder {

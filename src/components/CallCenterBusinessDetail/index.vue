@@ -1642,7 +1642,6 @@ import {
 } from '@/utils/callcenter/ticketLabels';
 import {
   getWaterDispatchStatus,
-  getWaterRuntimeMode,
   pushWaterSecondaryTicket,
   secondaryPushFriendlyMessage,
   queryWaterTicketStatus,
@@ -1713,7 +1712,6 @@ const waterDistrictOptions = computed(() => {
 const loading = ref(false);
 const waterDispatch = ref<WaterTicketDispatchStatus>();
 const waterStatusLoading = ref(false);
-const waterConfigMode = ref<'MOCK' | 'REAL'>('REAL');
 const pushBusy = ref(false);
 const pushDialogVisible = ref(false);
 const pushIssueText = ref('');
@@ -1977,11 +1975,6 @@ const matchEditOption = (options: Array<{ label: string; value: string }>, raw?:
   );
   return hit?.value || text;
 };
-getWaterRuntimeMode()
-  .then((mode) => {
-    waterConfigMode.value = mode;
-  })
-  .catch(() => undefined);
 const detail = ref<CustomerVO | TicketVO>();
 const template = ref<FormTemplate>();
 const followUps = ref<CustomerFollowUpVO[]>([]);
@@ -3481,8 +3474,7 @@ defineExpose({
   pushToThirdParty,
   processBusy,
   canProcessTicket,
-  waterStatusLoading,
-  waterConfigMode
+  waterStatusLoading
 });
 </script>
 

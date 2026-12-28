@@ -29,16 +29,6 @@ const BASE = '/api/v1/water';
 
 const unwrap = <T>(res: any): T => (res?.data !== undefined ? res.data : res) as T;
 
-export async function getWaterRuntimeMode(): Promise<'MOCK' | 'REAL'> {
-  try {
-    const res = await request({ url: `${BASE}/runtime`, method: 'get', skipErrorNotify: true } as any);
-    const data = unwrap<{ mode?: string }>(res);
-    return data?.mode === 'MOCK' ? 'MOCK' : 'REAL';
-  } catch {
-    return 'REAL';
-  }
-}
-
 export async function getWaterIntegrationConfig(): Promise<WaterIntegrationConfig> {
   try {
     const res = await request({ url: `${BASE}/config`, method: 'get' });
@@ -63,6 +53,7 @@ export async function getWaterIntegrationConfig(): Promise<WaterIntegrationConfi
     const result: WaterIntegrationConfig = {
       ...defaults,
       ...data,
+      mode: 'REAL',
       platforms,
       endpoints,
       forceHumanRules: data.forceHumanRules?.length
@@ -73,8 +64,7 @@ export async function getWaterIntegrationConfig(): Promise<WaterIntegrationConfi
     };
     return result;
   } catch {
-    const mode = await getWaterRuntimeMode();
-    return { ...createDefaultWaterConfig(), mode };
+    return createDefaultWaterConfig();
   }
 }
 
@@ -83,7 +73,7 @@ export async function updateWaterIntegrationConfig(config: WaterIntegrationConfi
     url: `${BASE}/config`,
     method: 'put',
     data: {
-      mode: config.mode,
+      mode: 'REAL',
       baseUrl: config.baseUrl,
       timeoutMs: config.timeoutMs,
       authType: config.authType,
@@ -138,7 +128,7 @@ export async function getWaterAccountProfile(
   return unwrap(res);
 }
 
-/** 用户信息检索（统一走后端 MOCK/REAL） */
+/** 用户信息检索 */
 export async function searchWaterAccounts(query: WaterAccountSearchQuery = {}): Promise<WaterAccountSearchRow[]> {
   const accountNos = new Set<string>();
   const accountNo = String(query.accountNo || '').trim();
@@ -291,15 +281,6 @@ export async function getWaterDispatchStatus(ticketNo: string, externalTicketNo?
     url: `${BASE}/tickets/dispatch`,
     method: 'get',
     params: { ticketNo, externalTicketNo }
-  });
-  return unwrap(res);
-}
-
-export async function mockAdvanceDispatch(ticketNo: string): Promise<WaterTicketDispatchStatus> {
-  const res = await request({
-    url: `${BASE}/tickets/mock-advance`,
-    method: 'post',
-    params: { ticketNo }
   });
   return unwrap(res);
 }
