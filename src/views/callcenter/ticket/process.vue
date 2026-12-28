@@ -9,7 +9,7 @@
             <span v-if="ticket?.externalTicketNo" class="process-banner__ext" title="外业工单编号">
               外业 {{ ticket.externalTicketNo }}
             </span>
-            <em v-if="isFormal" class="status-pill" :data-tone="dispatchPillTone">{{ dispatchStatus }}</em>
+            <em v-if="isFormal" class="status-pill" :data-tone="dispatchPillTone">{{ displayDispatchStatus }}</em>
           </div>
           <div class="process-banner__title-row">
             <h1 class="process-banner__title">{{ headTitle }}</h1>
@@ -510,11 +510,11 @@
               </el-select>
             </el-form-item>
             <el-form-item label="超时">
-              <el-select v-model="closeForm.overtime" style="width: 100%" :disabled="isInternalTicket">
+              <el-select v-model="closeForm.overtime" style="width: 100%" disabled>
                 <el-option label="未超时" value="未超时" />
                 <el-option label="超时" value="超时" />
               </el-select>
-              <p v-if="isInternalTicket && closeOvertimeHint" class="close-overtime-hint">{{ closeOvertimeHint }}</p>
+              <p v-if="closeOvertimeHint" class="close-overtime-hint">{{ closeOvertimeHint }}</p>
             </el-form-item>
             <el-form-item label="合格">
               <el-select v-model="closeForm.qualified" style="width: 100%">
@@ -523,13 +523,13 @@
               </el-select>
             </el-form-item>
             <el-form-item label="重发">
-              <el-select v-model="closeForm.resent" style="width: 100%">
+              <el-select v-model="closeForm.resent" style="width: 100%" disabled>
                 <el-option label="否" value="否" />
                 <el-option label="是" value="是" />
               </el-select>
             </el-form-item>
             <el-form-item label="终止">
-              <el-select v-model="closeForm.terminated" style="width: 100%">
+              <el-select v-model="closeForm.terminated" style="width: 100%" disabled>
                 <el-option label="否" value="否" />
                 <el-option label="是" value="是" />
               </el-select>
@@ -1011,15 +1011,18 @@ const dispatchStatus = computed(() => {
   if (liveDispatchStatus.value) return liveDispatchStatus.value;
   return ticket.value?.dispatchStatus || (ticket.value?.externalTicketNo ? '待签收' : '未推送');
 });
+const displayDispatchStatus = computed(() => (dispatchStatus.value === '上报' ? '待办结' : dispatchStatus.value));
 const dispatchStepActive = computed(() => {
   const status = dispatchStatus.value;
   if (status === '办结') return WATER_DISPATCH_STEPS.length;
+  if (status === '上报') return WATER_DISPATCH_STEPS.indexOf('办结');
   const index = WATER_DISPATCH_STEPS.indexOf(status as (typeof WATER_DISPATCH_STEPS)[number]);
   return index < 0 ? 0 : index;
 });
 const internalStepActive = computed(() => {
   const status = dispatchStatus.value;
   if (status === '办结') return INTERNAL_DISPATCH_STEPS.length;
+  if (status === '上报') return INTERNAL_DISPATCH_STEPS.indexOf('办结');
   const index = INTERNAL_DISPATCH_STEPS.indexOf(status as (typeof INTERNAL_DISPATCH_STEPS)[number]);
   return index < 0 ? 0 : index;
 });
@@ -1057,33 +1060,18 @@ const canInternalDispatchFirst = computed(
 const canInternalRedispatch = computed(
   () => canOperateInternal.value && isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '派工'
 );
+/** 办理按钮只跟当前节点：当前节点完成后，只露出下一步 */
 const canInternalArrive = computed(
-  () =>
-    canOperateInternal.value &&
-    isInternalTicket.value &&
-    isTicketActive.value &&
-    (dispatchStatus.value === '派工' || dispatchStatus.value === '进场')
+  () => canOperateInternal.value && isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '派工'
 );
 const canInternalProcess = computed(
-  () =>
-    canOperateInternal.value &&
-    isInternalTicket.value &&
-    isTicketActive.value &&
-    (dispatchStatus.value === '进场' || dispatchStatus.value === '处理中')
+  () => canOperateInternal.value && isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '进场'
 );
 const canInternalComplete = computed(
-  () =>
-    canOperateInternal.value &&
-    isInternalTicket.value &&
-    isTicketActive.value &&
-    (dispatchStatus.value === '处理中' || dispatchStatus.value === '处理完毕')
+  () => canOperateInternal.value && isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '处理中'
 );
 const canInternalReport = computed(
-  () =>
-    canOperateInternal.value &&
-    isInternalTicket.value &&
-    isTicketActive.value &&
-    (dispatchStatus.value === '处理完毕' || dispatchStatus.value === '上报')
+  () => canOperateInternal.value && isInternalTicket.value && isTicketActive.value && dispatchStatus.value === '处理完毕'
 );
 const canInternalClose = computed(() => canCloseInternal.value && isInternalTicket.value && canResolve.value);
 const internalNodeBusy = ref(false);
@@ -1403,11 +1391,22 @@ const pushDeptIsSuggested = computed(() => {
   return !!current && !current.assignDeptName && !!current.suggestedDeptName;
 });
 
+const closeInternalDialogs = () => {
+  dispatchDialogVisible.value = false;
+  arriveDialogVisible.value = false;
+  processDialogVisible.value = false;
+  followDialogVisible.value = false;
+};
+
 const applyInternalNodeResult = async (data: TicketVO) => {
   ticket.value = data;
   liveDispatchStatus.value = data?.dispatchStatus || data?.currentNodeName;
   ElMessage.success('节点已更新');
-  await detailRef.value?.reload?.();
+  try {
+    await detailRef.value?.reload?.();
+  } catch {
+    // 节点已保存，详情刷新失败不影响关窗
+  }
 };
 
 const runInternalNode = async (action: TicketInternalNodeAction, payload: Partial<TicketInternalNodeForm> = {}) => {
@@ -1421,11 +1420,8 @@ const runInternalNode = async (action: TicketInternalNodeAction, payload: Partia
   internalNodeBusy.value = true;
   try {
     const { data } = await advanceTicketInternalNode(ticket.value.id, { action, ...payload });
+    closeInternalDialogs();
     await applyInternalNodeResult(data);
-    dispatchDialogVisible.value = false;
-    arriveDialogVisible.value = false;
-    processDialogVisible.value = false;
-    followDialogVisible.value = false;
   } catch (error: any) {
     ElMessage.error(error?.message || '节点推进失败');
   } finally {
@@ -1445,7 +1441,7 @@ const openInternalCloseDialog = () => {
   if (visitSat) closeForm.satisfaction = visitSat;
   const visitOpinion = String(ticket.value.aiCustomerOpinion || '').trim();
   if (visitOpinion) closeForm.userOpinion = visitOpinion;
-  closeForm.overtime = inferCloseOvertime(ticket.value);
+  fillCloseLockedFlags();
   closeDialogVisible.value = true;
 };
 
@@ -1456,34 +1452,51 @@ const parseTicketTime = (value?: string) => {
   return Number.isNaN(ts) ? Date.parse(text) : ts;
 };
 
-const arrivalDispatchMinutes = (ticket?: TicketVO | null) => {
-  if (!ticket || ticket.skipArrival) return null;
-  const start = parseTicketTime(ticket.dispatchAt || ticket.createTime);
-  const end = parseTicketTime(ticket.arrivalAt);
+const reportSignDurationMs = (ticket?: TicketVO | null) => {
+  if (!ticket) return null;
+  const start = parseTicketTime(ticket.signTime);
+  const end = parseTicketTime(ticket.reportTime);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
-  return Math.max(0, Math.round((end - start) / 60000));
+  return end - start;
 };
 
-const formatDurationMinutes = (minutes: number) => {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
+const formatDurationMs = (ms: number) => {
+  const totalMinutes = Math.max(0, Math.round(ms / 60000));
+  const hours = Math.floor(totalMinutes / 60);
+  const rest = totalMinutes % 60;
   if (hours <= 0) return `${rest}分钟`;
   return rest ? `${hours}小时${rest}分钟` : `${hours}小时`;
 };
 
-const inferCloseOvertime = (ticket?: TicketVO | null) => {
-  const minutes = arrivalDispatchMinutes(ticket);
-  if (minutes == null) return '未超时';
-  return minutes > 60 ? '超时' : '未超时';
+const workHoursLimitMs = (workHours?: number | null) => {
+  const hours = Number(workHours);
+  if (!Number.isFinite(hours) || hours < 0) return null;
+  return hours * 3600000;
+};
+
+const inferCloseOvertime = (ticket?: TicketVO | null, workHours?: number | null) => {
+  const elapsed = reportSignDurationMs(ticket);
+  const limit = workHoursLimitMs(workHours);
+  if (elapsed == null || limit == null) return '未超时';
+  return elapsed > limit ? '超时' : '未超时';
+};
+
+const fillCloseLockedFlags = () => {
+  const current = ticket.value;
+  closeForm.resent = current?.resentFlag === '是' ? '是' : '否';
+  closeForm.terminated = current?.terminatedFlag === '是' ? '是' : '否';
+  closeForm.overtime = inferCloseOvertime(current, closeForm.workHours);
 };
 
 const closeOvertimeHint = computed(() => {
   const current = ticket.value;
   if (!current) return '';
-  if (current.skipArrival) return '本单无需进场，超时记为未超时。是否与工时关联待定。';
-  const minutes = arrivalDispatchMinutes(current);
-  if (minutes == null) return '超时按进场时间减派单时间计算。是否与工时关联待定。';
-  return `进场-派单 ${formatDurationMinutes(minutes)}，超过 1 小时记为超时。是否与工时关联待定。`;
+  const elapsed = reportSignDurationMs(current);
+  const hours = Number(closeForm.workHours);
+  if (elapsed == null) return '缺少签收时间或上报时间，超时记为未超时。';
+  if (!Number.isFinite(hours) || hours < 0) return `上报减签收 ${formatDurationMs(elapsed)}。`;
+  const result = elapsed > hours * 3600000 ? '超时' : '未超时';
+  return `上报减签收 ${formatDurationMs(elapsed)}，工时 ${hours} 小时，记为${result}。`;
 });
 
 const mergeOssIds = (...parts: Array<string | undefined>) =>
@@ -1664,7 +1677,7 @@ const openInternalProcessDialog = (mode: 'PROCESS' | 'COMPLETE' | 'REPORT' = 'PR
   processHandleMeasure.value = String(ticket.value.handleMeasure || '');
   processHandleResult.value = String(ticket.value.handleResult || '');
   processCompleteNote.value = String(ticket.value.completeNote || '');
-  processReportSummary.value = String(ticket.value.reportSummary || ticket.value.handleResult || '');
+  processReportSummary.value = String(ticket.value.reportSummary || '');
   processImageIds.value =
     mode === 'COMPLETE' ? String(ticket.value.completeAttachments || '') : String(ticket.value.handleAttachments || '');
   processFileIds.value = '';
@@ -2047,6 +2060,7 @@ const resolveDirectly = async () => {
   if (visitSat) closeForm.satisfaction = visitSat;
   const visitOpinion = String(ticket.value.aiCustomerOpinion || '').trim();
   if (visitOpinion) closeForm.userOpinion = visitOpinion;
+  fillCloseLockedFlags();
 
   // 简易/反馈（含 AI 生成未办结）：只确认，不弹「填写办结信息」
   if (!isFormal.value) {
@@ -2112,10 +2126,10 @@ const submitClose = async () => {
         responsibility: closeForm.responsibility,
         userOpinion: closeForm.userOpinion,
         arrivalOnTime: closeForm.arrivalOnTime,
-        overtime: isInternalTicket.value ? inferCloseOvertime(ticket.value) : closeForm.overtime,
+        overtime: inferCloseOvertime(ticket.value, closeForm.workHours),
         qualified: closeForm.qualified,
-        resent: closeForm.resent,
-        terminated: closeForm.terminated,
+        resent: ticket.value.resentFlag === '是' ? '是' : '否',
+        terminated: ticket.value.terminatedFlag === '是' ? '是' : '否',
         misjudged: closeForm.misjudged,
         remark: closeForm.remark,
         skipArrival: ticket.value.skipArrival || closeForm.arrivalOnTime === '无需进场' || undefined
@@ -2135,6 +2149,7 @@ const submitClose = async () => {
   if (!(await assertVisitBeforeClose('办结'))) return;
   closeSubmitting.value = true;
   try {
+    fillCloseLockedFlags();
     await resolveTicketDirectly(ticket.value.id, { ...closeForm });
     ElMessage.success('工单已办结');
     closeDialogVisible.value = false;
@@ -2146,6 +2161,14 @@ const submitClose = async () => {
     closeSubmitting.value = false;
   }
 };
+
+watch(
+  () => closeForm.workHours,
+  () => {
+    if (!closeDialogVisible.value || !ticket.value) return;
+    closeForm.overtime = inferCloseOvertime(ticket.value, closeForm.workHours);
+  }
+);
 
 watch(ticketId, () => {
   liveDispatchStatus.value = undefined;

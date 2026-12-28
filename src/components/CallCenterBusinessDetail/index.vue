@@ -663,7 +663,7 @@
                 label="外业工单号"
               >{{ waterDispatch.externalTicketNo || ticketDetail?.externalTicketNo }}</el-descriptions-item>
               <el-descriptions-item v-if="hasDisplayText(waterDispatch.status)" label="处置状态">
-                <el-tag size="small" effect="plain" :type="dispatchStatusTagType(waterDispatch.status)">{{ waterDispatch.status }}</el-tag>
+                <el-tag size="small" effect="plain" :type="dispatchStatusTagType(waterDispatch.status)">{{ waterDispatch.status === '上报' ? '待办结' : waterDispatch.status }}</el-tag>
               </el-descriptions-item>
               <el-descriptions-item
                 v-if="hasDisplayText(waterDispatch.pendingSignDept || waterDispatch.signDept || ticketDetail?.assignDeptName)"
@@ -2249,15 +2249,20 @@ const currentDispatchStatus = computed(() => {
   if (ticketDetail.value?.externalTicketNo) return '待签收';
   return '未推送';
 });
+const displayDispatchStatus = computed(() =>
+  currentDispatchStatus.value === '上报' ? '待办结' : currentDispatchStatus.value
+);
 const internalStepActive = computed(() => {
   const status = currentDispatchStatus.value;
   if (status === '办结') return INTERNAL_DISPATCH_STEPS.length;
+  if (status === '上报') return INTERNAL_DISPATCH_STEPS.indexOf('办结');
   const index = INTERNAL_DISPATCH_STEPS.indexOf(status as (typeof INTERNAL_DISPATCH_STEPS)[number]);
   return index < 0 ? 0 : index;
 });
 const dispatchStepActive = computed(() => {
   const status = currentDispatchStatus.value;
   if (status === '办结') return WATER_DISPATCH_STEPS.length;
+  if (status === '上报') return WATER_DISPATCH_STEPS.indexOf('办结');
   const index = WATER_DISPATCH_STEPS.indexOf(status as (typeof WATER_DISPATCH_STEPS)[number]);
   return index < 0 ? 0 : index;
 });

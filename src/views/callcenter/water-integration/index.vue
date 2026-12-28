@@ -874,17 +874,6 @@ const reload = async () => {
 };
 
 const save = async () => {
-  if (form.mode === 'REAL') {
-    const bound = form.endpoints.filter((ep) => ep.enabled && ep.platformCode);
-    const missingUrl = bound.find((ep) => {
-      const p = form.platforms?.find((x) => x.code === ep.platformCode);
-      return !p?.baseUrl?.trim();
-    });
-    if (missingUrl) {
-      proxy?.$modal.msgError(`正式模式：能力「${missingUrl.name}」绑定的平台请填写 Base URL`);
-      return;
-    }
-  }
   saving.value = true;
   try {
     const saved = await updateWaterIntegrationConfig({

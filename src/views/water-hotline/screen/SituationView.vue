@@ -5,10 +5,6 @@ import AppHeader from '@/views/water-hotline/screen/components/AppHeader.vue'
 import PanelCard from '@/views/water-hotline/screen/components/PanelCard.vue'
 import DistrictScene from '@/views/water-hotline/screen/components/DistrictScene.vue'
 import { getWaterHotlineCallStatus, getWaterHotlineDashboard } from '@/api/callcenter/water-hotline-stats'
-import { buildLocalCallStatus, buildLocalDashboard } from '@/views/water-hotline/screen/data/dashboardMock'
-
-/** 先用本地演示数据看大屏效果；改回 false 即走真实接口 */
-const USE_LOCAL_DASHBOARD = true
 
 const emptyTraffic = () => ({ inbound: 0, valid: 0, invalid: 0, pending: 0, outbound: 0, leaveMsg: 0 })
 const emptyCallStatus = () => ({
@@ -116,7 +112,7 @@ const shownKpis = computed(() => {
         { id: 'ticket', label: `${dayWord.value}工单`, value: ticketSummary.value.total || 0, unit: '件', tone: 'warn', delta: `交办 ${ticketSummary.value.assign || 0} · 办结 ${ticketSummary.value.finished || 0}` },
         { id: 'open', label: '在办工单', value: ticketSummary.value.open || traffic.pending || 0, unit: '件', tone: 'warn', delta: `超时 ${ticketSummary.value.overtime || 0}` },
         { id: 'repair', label: '业务报修', value: traffic.repair || 0, unit: '通', tone: 'cyan', delta: '当日受理' },
-        { id: 'sat', label: '满意率', value: '100.0', unit: '%', tone: 'ok', delta: '待回访' }
+        { id: 'sat', label: '满意率', value: '--', unit: '%', tone: 'ok', delta: '待回访' }
       ]
   if (viewingToday.value) return source
   return source.map((item) => ({ ...item, label: String(item.label || '').replace('今日', '当日') }))
@@ -292,15 +288,30 @@ function rememberAnchor(payload) {
   placeDistrictCard()
 }
 
-function selectDistrict(d) {
+function selectDistrict(d, point) {
+  window.clearTimeout(leaveTimer)
+  sceneHovering.value = false
   activeDistrict.value = d
   pinnedDistrict.value = true
   hoverDistrict.value = d
-  placeDistrictCard()
+  rememberAnchor(point)
+}
+
+let closedAt = null
+function releaseClosedHover(event) {
+  if (!closedAt) return
+  if (Math.hypot(event.clientX - closedAt.x, event.clientY - closedAt.y) > 8) closedAt = null
+}
+function closeDistrict(event) {
+  closedAt = event?.clientX != null ? { x: event.clientX, y: event.clientY } : null
+  window.clearTimeout(leaveTimer)
+  pinnedDistrict.value = false
+  sceneHovering.value = false
+  hoverDistrict.value = null
 }
 
 function hoverDistrictAt(payload) {
-  if (!payload?.district) return
+  if (!payload?.district || pinnedDistrict.value || closedAt) return
   window.clearTimeout(leaveTimer)
   sceneHovering.value = true
   hoverDistrict.value = payload.district
@@ -352,31 +363,22 @@ function changeDay(day) {
   loadDashboard()
 }
 
-let callStatusTick = 0
+let dashboardSeq = 0
 
-async function loadDashboard() {
-  loading.value = true
+async function loadDashboard(silent = false) {
+  const seq = ++dashboardSeq
+  if (!silent) loading.value = true
   try {
-    if (USE_LOCAL_DASHBOARD) {
-      applyDashboard(buildLocalDashboard(selectedDay.value, formatDay(new Date())))
-      return
-    }
     const { data } = await getWaterHotlineDashboard(selectedDay.value)
-    applyDashboard(data)
+    if (seq === dashboardSeq) applyDashboard(data)
   } catch (error) {
     console.warn('热线大屏数据加载失败', error)
   } finally {
-    loading.value = false
+    if (seq === dashboardSeq) loading.value = false
   }
 }
 
 async function loadCallStatus() {
-  if (USE_LOCAL_DASHBOARD) {
-    if (!viewingToday.value) return
-    callStatusTick += 1
-    callStatus.value = { ...emptyCallStatus(), ...buildLocalCallStatus(callStatusTick) }
-    return
-  }
   try {
     const { data } = await getWaterHotlineCallStatus()
     if (data) callStatus.value = { ...emptyCallStatus(), ...data }
@@ -390,7 +392,7 @@ let statusTimer
 onMounted(() => {
   loadDashboard()
   loadCallStatus()
-  timer = window.setInterval(loadDashboard, 60_000)
+  timer = window.setInterval(() => loadDashboard(true), 60_000)
   statusTimer = window.setInterval(loadCallStatus, 8_000)
 })
 onBeforeUnmount(() => {
@@ -480,27 +482,32 @@ onBeforeUnmount(() => {
               <span class="hub-head__line" aria-hidden="true" />
             </div>
             <p>
-              西宁市区管网一张图
+              西宁市区天地图
             </p>
           </header>
-          <div ref="hubStage" class="hub-stage">
+          <div ref="hubStage" class="hub-stage" @pointerover.capture="releaseClosedHover" @mousemove.capture="releaseClosedHover">
             <DistrictScene
               :districts="districts"
-              :active-id="activeDistrict.id"
+              :active-id="pinnedDistrict ? activeDistrict.id : ''"
               :paused="districtPaused"
               @select="selectDistrict"
               @hover="hoverDistrictAt"
               @leave="leaveDistrict"
+              @close="closeDistrict"
             />
             <aside
               v-if="popupDistrict"
               ref="districtCard"
               class="district-card"
+              :class="{ 'is-pinned': pinnedDistrict }"
               :style="{ left: `${cardPoint.x}px`, top: `${cardPoint.y}px` }"
             >
               <header>
                 <strong>{{ popupDistrict.name }}</strong>
-                <span>片区明细</span>
+                <span>
+                  片区明细
+                  <button v-if="pinnedDistrict" type="button" class="district-card__close" aria-label="关闭" @click="closeDistrict">&times;</button>
+                </span>
               </header>
               <div class="district-card__grid">
                 <div v-for="item in districtFacts" :key="item.label">
@@ -1425,6 +1432,25 @@ onBeforeUnmount(() => {
 .district-card header span {
   font-size: 11px;
   color: #d8c08a;
+}
+
+.district-card.is-pinned {
+  pointer-events: auto;
+}
+
+.district-card__close {
+  margin-left: 6px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: #c5e4f4 !important;
+  font-size: 18px !important;
+  line-height: 1;
+  pointer-events: auto;
+}
+
+.district-card__close:hover {
+  color: #fff !important;
 }
 
 .district-card__grid {

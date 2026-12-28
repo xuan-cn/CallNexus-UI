@@ -1,5 +1,14 @@
 <template>
   <div class="district-scene" :class="{ 'is-map-bg': USE_DISTRICT_MAP_BG }">
+    <TiandituMap
+      v-if="USE_DISTRICT_MAP_BG"
+      :districts="districts"
+      :active-id="activeId"
+      @select="(district, point) => emit('select', district, point)"
+      @hover="emit('hover', $event)"
+      @leave="emit('leave')"
+      @close="emit('close')"
+    />
     <div ref="host" class="district-scene__view" />
     <div ref="labelLayer" class="district-scene__labels" />
   </div>
@@ -14,8 +23,9 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import xiningGeo from '../data/xining-districts.json'
+import TiandituMap from './TiandituMap.vue'
 
-/** 临时换成管网底图；改回 false 即恢复原来的三维背景 */
+/** 使用天地图底图；改回 false 即恢复原来的三维背景 */
 const USE_DISTRICT_MAP_BG = true
 const MAP_BOUNDS = { west: 101.50, east: 101.92, south: 36.48, north: 36.76 }
 
@@ -40,7 +50,7 @@ const props = defineProps({
   paused: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['select', 'hover', 'leave'])
+const emit = defineEmits(['select', 'hover', 'leave', 'close'])
 
 const host = ref(null)
 const labelLayer = ref(null)
@@ -610,7 +620,7 @@ onBeforeUnmount(() => {
 }
 
 .district-scene.is-map-bg {
-  background: #0b1c2c url('@/assets/images/water/district-map-bg-pipeline.png') center / cover no-repeat;
+  background: #0b1c2c;
 }
 
 .district-scene.is-map-bg .district-scene__view,
