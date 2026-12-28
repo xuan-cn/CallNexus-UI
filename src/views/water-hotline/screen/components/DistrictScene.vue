@@ -1,5 +1,5 @@
 <template>
-  <div class="district-scene">
+  <div class="district-scene" :class="{ 'is-map-bg': USE_DISTRICT_MAP_BG }">
     <div ref="host" class="district-scene__view" />
     <div ref="labelLayer" class="district-scene__labels" />
   </div>
@@ -14,6 +14,10 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import xiningGeo from '../data/xining-districts.json'
+
+/** 临时换成管网底图；改回 false 即恢复原来的三维背景 */
+const USE_DISTRICT_MAP_BG = true
+const MAP_BOUNDS = { west: 101.50, east: 101.92, south: 36.48, north: 36.76 }
 
 const PEAK = '\u9ad8\u5cf0'
 const ADMIN_NAMES = new Set(['城东区', '城中区', '城西区', '城北区', '湟中区'])
@@ -137,6 +141,48 @@ function makeLabel(text, extraClass = '') {
   label.className = `scene-tag${extraClass ? ` ${extraClass}` : ''}`
   label.innerHTML = text
   return label
+}
+
+function districtMainType(item) {
+  const rows = [
+    ['咨询', Number(item?.consult) || 0],
+    ['报修', Number(item?.repair) || 0],
+    ['反馈', Number(item?.feedback) || 0],
+    ['投诉', Number(item?.complain) || 0]
+  ].sort((a, b) => b[1] - a[1])
+  return rows[0][1] ? rows[0][0] : '工单'
+}
+
+function districtFinishRate(item) {
+  const tickets = Number(item?.tickets) || 0
+  const finished = Number(item?.finished) || 0
+  if (!tickets) return '0%'
+  return `${Math.round((finished / tickets) * 100)}%`
+}
+
+function districtLabelHtml(item) {
+  return `<span>${item.name}</span><b>${Number(item.tickets) || 0}件</b><em>${districtMainType(item)}</em><i>完成 ${districtFinishRate(item)}</i>`
+}
+
+function renderMapLabels() {
+  if (!USE_DISTRICT_MAP_BG || !labelLayer.value) return
+  const root = labelLayer.value.parentElement
+  if (!root) return
+  labelLayer.value.innerHTML = ''
+  const width = root.clientWidth || 640
+  const height = root.clientHeight || 360
+  districtList().forEach((item) => {
+    const named = FALLBACK_COORDS[item.name]
+    const lat = Number(item.lat) || named?.[0] || 36.62
+    const lng = Number(item.lng) || named?.[1] || 101.78
+    const x = ((lng - MAP_BOUNDS.west) / (MAP_BOUNDS.east - MAP_BOUNDS.west)) * width
+    const y = (1 - (lat - MAP_BOUNDS.south) / (MAP_BOUNDS.north - MAP_BOUNDS.south)) * height
+    const label = makeLabel(districtLabelHtml(item), 'is-map-stat')
+    label.style.left = `${Math.min(Math.max(x, 56), width - 56)}px`
+    label.style.top = `${Math.min(Math.max(y, 42), height - 18)}px`
+    label.classList.toggle('is-active', item.id === props.activeId)
+    bindDistrictLabel(label, item, { userData: {} })
+  })
 }
 
 function paintMesh(mesh, item) {
@@ -287,7 +333,7 @@ function build() {
         anchor.position.set(p.x, height + 0.12, -p.z)
         group.add(anchor)
         anchors.push(anchor)
-        const label = makeLabel(`<span>${item.name}</span><b>${item.inbound}</b>${item.peak ? `<i>${PEAK}</i>` : ''}`)
+        const label = makeLabel(districtLabelHtml(item), 'is-map-stat')
         bindDistrictLabel(label, item, mesh)
         anchor.userData.label = label
         paintMesh(mesh, item)
@@ -346,7 +392,7 @@ function build() {
       anchor.position.set(p.x, ground + height + 0.16, -p.z)
       group.add(anchor)
       anchors.push(anchor)
-      const label = makeLabel(`<span>${item.name}</span><b>${item.inbound}</b>${item.peak ? `<i>${PEAK}</i>` : ''}`)
+      const label = makeLabel(districtLabelHtml(item), 'is-map-stat')
       bindDistrictLabel(label, item, mesh)
       anchor.userData.label = label
       paintMesh(mesh, item)
@@ -367,6 +413,10 @@ function emitHover(item, event) {
 }
 
 function mount() {
+  if (USE_DISTRICT_MAP_BG) {
+    if (labelLayer.value) labelLayer.value.innerHTML = ''
+    return
+  }
   const el = host.value
   const width = el.clientWidth || 640
   const height = el.clientHeight || 360
@@ -408,16 +458,18 @@ function mount() {
   rim.position.set(-5, 4, -3)
   scene.add(rim)
 
-  const grid = new THREE.GridHelper(22, 36, 0x2a6f94, 0x12344c)
-  grid.position.y = 0.01
-  scene.add(grid)
+  if (!USE_DISTRICT_MAP_BG) {
+    const grid = new THREE.GridHelper(22, 36, 0x2a6f94, 0x12344c)
+    grid.position.y = 0.01
+    scene.add(grid)
 
-  const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(11.2, 64),
-    new THREE.MeshBasicMaterial({ color: 0x0a2438, transparent: true, opacity: 0.7 })
-  )
-  floor.rotation.x = -Math.PI / 2
-  scene.add(floor)
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(11.2, 64),
+      new THREE.MeshBasicMaterial({ color: 0x0a2438, transparent: true, opacity: 0.7 })
+    )
+    floor.rotation.x = -Math.PI / 2
+    scene.add(floor)
+  }
 
   build()
 
@@ -512,6 +564,7 @@ function mount() {
 watch(
   () => props.activeId,
   () => {
+    if (USE_DISTRICT_MAP_BG) return
     meshes.forEach((mesh) => paintMesh(mesh, mesh.userData.item))
   }
 )
@@ -519,6 +572,7 @@ watch(
 watch(
   () => props.districts,
   () => {
+    if (USE_DISTRICT_MAP_BG) return
     rebuildDistricts()
   },
   { deep: true }
@@ -553,6 +607,15 @@ onBeforeUnmount(() => {
     radial-gradient(ellipse 70% 55% at 50% 62%, rgba(40, 130, 190, 0.38), transparent 62%),
     radial-gradient(ellipse 40% 28% at 50% 20%, rgba(90, 200, 255, 0.12), transparent 70%),
     linear-gradient(180deg, rgba(10, 36, 64, 0.35), rgba(4, 14, 28, 0.55));
+}
+
+.district-scene.is-map-bg {
+  background: #0b1c2c url('@/assets/images/water/district-map-bg-pipeline.png') center / cover no-repeat;
+}
+
+.district-scene.is-map-bg .district-scene__view,
+.district-scene.is-map-bg .district-scene__labels {
+  display: none;
 }
 
 .district-scene__view,
@@ -618,5 +681,19 @@ onBeforeUnmount(() => {
   border-color: rgba(130, 214, 255, 0.4);
   box-shadow: none;
   background: #041526;
+}
+
+.district-scene .scene-tag.is-map-stat {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 78px;
+  line-height: 1.2;
+}
+
+.district-scene .scene-tag.is-map-stat em {
+  font-style: normal;
+  font-size: 11px;
+  color: #9ec8de;
 }
 </style>

@@ -274,7 +274,8 @@ const FIXED_LEFT = new Set([
   'district',
   'agent',
   'ticketType',
-  'kind'
+  'kind',
+  'ticketNo'
 ])
 
 function isFixedCol(prop) {

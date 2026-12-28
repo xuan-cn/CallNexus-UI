@@ -215,6 +215,7 @@ export interface WaterOutageResult {
   restored?: boolean;
   restoredAt?: string;
   restoreAnnounceBody?: string;
+  upcoming?: boolean;
 }
 
 export interface WaterAccountProfile {

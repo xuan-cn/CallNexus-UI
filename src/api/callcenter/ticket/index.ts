@@ -77,6 +77,8 @@ export interface TicketVO {
   accountNo?: string;
   assignDeptCode?: string;
   assignDeptName?: string;
+  createBy?: string | number;
+  createDept?: string | number;
   /** SECONDARY | INTERNAL */
   handlePath?: string;
   externalTicketNo?: string;
@@ -131,13 +133,24 @@ export interface TicketVO {
   handleResult?: string;
   /** 内部处理附件 OSS ID（逗号分隔） */
   handleAttachments?: string;
+  processAt?: string;
+  processPerson?: string;
+  processPhone?: string;
+  completeAt?: string;
+  completePerson?: string;
+  completePhone?: string;
+  completeNote?: string;
+  completeAttachments?: string;
   /** 内部进场时间 */
   arrivalAt?: string;
   /** 内部进场情况 */
   arrivalNote?: string;
   /** 内部进场附件 OSS ID（逗号分隔） */
   arrivalAttachments?: string;
+  arrivePerson?: string;
+  arrivePhone?: string;
   signPerson?: string;
+  signPhone?: string;
   signTime?: string;
   assignTime?: string;
   responsiblePhone?: string;
@@ -148,6 +161,8 @@ export interface TicketVO {
   handleMeasure?: string;
   reportTime?: string;
   reporterName?: string;
+  reportPhone?: string;
+  reportSummary?: string;
   /** 内部：无需进场 */
   skipArrival?: boolean;
   arrivalOnTime?: string;
@@ -163,6 +178,10 @@ export interface TicketVO {
   closeUserOpinion?: string;
   closeRemark?: string;
   closerName?: string;
+  closerPhone?: string;
+  dispatchPerson?: string;
+  dispatchPhone?: string;
+  dispatchAt?: string;
   internalFollowUps?: Array<{
     content?: string;
     operatedAt?: string;
@@ -359,6 +378,7 @@ export type TicketInternalNodeAction =
   | 'DISPATCH'
   | 'ARRIVE'
   | 'PROCESS'
+  | 'COMPLETE'
   | 'REPORT'
   | 'CLOSE'
   | 'FOLLOW';
@@ -382,6 +402,9 @@ export interface TicketInternalNodeForm {
   handleMeasure?: string;
   handleResult?: string;
   handleAttachments?: string;
+  completeNote?: string;
+  completeAttachments?: string;
+  reportSummary?: string;
   /** FOLLOW: 跟进附件 */
   followAttachments?: string;
   /** CLOSE 判定项 */

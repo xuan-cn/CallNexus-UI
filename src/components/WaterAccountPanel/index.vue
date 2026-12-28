@@ -19,6 +19,14 @@
       :title="outageAlertTitle"
     />
     <el-alert
+      v-else-if="outage?.upcoming"
+      class="mb-3"
+      type="info"
+      :closable="false"
+      show-icon
+      :title="outageAlertTitle"
+    />
+    <el-alert
       v-else-if="outage?.restored && outage.restoreAnnounceBody"
       class="mb-3"
       type="success"
@@ -92,7 +100,7 @@
         <p v-if="!outage" class="quiet-empty">认户后显示停水信息</p>
         <template v-else>
           <el-descriptions :column="compact ? 2 : 1" border size="small">
-            <el-descriptions-item label="是否停水">{{ outage.hasOutage ? '是' : outage.restored ? '已复水' : '否' }}</el-descriptions-item>
+            <el-descriptions-item label="是否停水">{{ outage.hasOutage ? (restoreOverdue ? '是，待确认复水' : '是') : outage.upcoming ? '尚未开始' : outage.restored ? '已复水' : '否' }}</el-descriptions-item>
             <el-descriptions-item v-if="outage.restored" label="复水通知">{{ outage.restoreAnnounceBody || '-' }}</el-descriptions-item>
             <el-descriptions-item label="类型">{{ outage.outageType || '-' }}</el-descriptions-item>
             <el-descriptions-item label="原因">{{ outage.reason || '-' }}</el-descriptions-item>
@@ -139,11 +147,24 @@ const loading = ref(false);
 
 const outageAlertTitle = computed(() => {
   const o = outage.value;
-  if (!o?.hasOutage) return '';
+  if (!o?.hasOutage && !o?.upcoming) return '';
   const type = o.outageType || '停水';
   const reason = o.reason ? ` ${o.reason}` : '';
   const restore = o.expectedRestoreTime || '-';
+  if (o.upcoming) {
+    return `停水预告：${type}${reason}，将于 ${o.startTime || '-'} 开始`;
+  }
+  if (restoreOverdue.value) {
+    return `停水通知：${type}${reason}，预计恢复时间已过，待确认复水`;
+  }
   return `停水通知：${type}${reason}，预计 ${restore} 恢复`;
+});
+
+const restoreOverdue = computed(() => {
+  const o = outage.value;
+  if (!o?.hasOutage || !o.expectedRestoreTime) return false;
+  const end = new Date(o.expectedRestoreTime).getTime();
+  return Number.isFinite(end) && end < Date.now();
 });
 
 const modeLabel = ref('正式对接');

@@ -5,6 +5,10 @@ import AppHeader from '@/views/water-hotline/screen/components/AppHeader.vue'
 import PanelCard from '@/views/water-hotline/screen/components/PanelCard.vue'
 import DistrictScene from '@/views/water-hotline/screen/components/DistrictScene.vue'
 import { getWaterHotlineCallStatus, getWaterHotlineDashboard } from '@/api/callcenter/water-hotline-stats'
+import { buildLocalCallStatus, buildLocalDashboard } from '@/views/water-hotline/screen/data/dashboardMock'
+
+/** 先用本地演示数据看大屏效果；改回 false 即走真实接口 */
+const USE_LOCAL_DASHBOARD = true
 
 const emptyTraffic = () => ({ inbound: 0, valid: 0, invalid: 0, pending: 0, outbound: 0, leaveMsg: 0 })
 const emptyCallStatus = () => ({
@@ -80,6 +84,12 @@ const districtCard = ref(null)
 const districtAnchor = ref({ x: 24, y: 24 })
 const cardPoint = ref({ x: 24, y: 24 })
 const districtPaused = computed(() => sceneHovering.value)
+function districtFinishRate(d) {
+  const tickets = Number(d?.tickets) || 0
+  const finished = Number(d?.finished) || 0
+  if (!tickets) return '0%'
+  return `${Math.round((finished / tickets) * 100)}%`
+}
 const districtFacts = computed(() => {
   const d = popupDistrict.value || shownDistrict.value || emptyDistrict()
   return [
@@ -91,6 +101,7 @@ const districtFacts = computed(() => {
     { label: '投诉', value: d.complain },
     { label: '在办', value: d.open },
     { label: '办结', value: d.finished },
+    { label: '完成率', value: districtFinishRate(d) },
     { label: '超时', value: d.overtime },
     { label: '未及时进场', value: d.late }
   ]
@@ -158,20 +169,22 @@ const deptRows = computed(() =>
 
 const watchList = computed(() => {
   const urgent = ticketList.value
-    .filter((t) => t.urgent === 'very')
+    .filter((t) => t.urgent === 'very' || t.urgent === 'priority')
     .map((t) => ({
       id: t.id,
       title: t.title,
       meta: `${t.type} · ${t.unit} · ${t.from}`,
-      tag: '非常紧急',
-      status: t.status
+      tag: t.urgent === 'priority' ? '优先工单' : '紧急工单',
+      status: t.status,
+      urgent: true
     }))
   const gov = govItems.value.map((g) => ({
     id: g.id,
     title: g.theme,
     meta: `${g.dept} · ${g.remark}`,
-    tag: '12345 / 媒体',
-    status: g.progress
+    tag: '市政府工单',
+    status: g.progress,
+    urgent: true
   }))
   return [...urgent, ...gov]
 })
@@ -240,9 +253,9 @@ const aiSelfRate = computed(() => {
 })
 const aiStats = computed(() => [
   { label: '接待', value: aiRecv.value, unit: '通' },
+  { label: '派单', value: aiHand.value, unit: '通' },
+  { label: '一次性解决率', value: aiSelfRate.value, unit: '%' },
   { label: '直接办结', value: aiFinish.value, unit: '通' },
-  { label: '转人工', value: aiHand.value, unit: '通' },
-  { label: '自助解决率', value: aiSelfRate.value, unit: '%' },
   { label: '转人工率', value: aiHandRate.value, unit: '%' },
   { label: '自助查询', value: queryLogCount.value, unit: '次' }
 ])
@@ -339,9 +352,15 @@ function changeDay(day) {
   loadDashboard()
 }
 
+let callStatusTick = 0
+
 async function loadDashboard() {
   loading.value = true
   try {
+    if (USE_LOCAL_DASHBOARD) {
+      applyDashboard(buildLocalDashboard(selectedDay.value, formatDay(new Date())))
+      return
+    }
     const { data } = await getWaterHotlineDashboard(selectedDay.value)
     applyDashboard(data)
   } catch (error) {
@@ -352,6 +371,12 @@ async function loadDashboard() {
 }
 
 async function loadCallStatus() {
+  if (USE_LOCAL_DASHBOARD) {
+    if (!viewingToday.value) return
+    callStatusTick += 1
+    callStatus.value = { ...emptyCallStatus(), ...buildLocalCallStatus(callStatusTick) }
+    return
+  }
   try {
     const { data } = await getWaterHotlineCallStatus()
     if (data) callStatus.value = { ...emptyCallStatus(), ...data }
@@ -455,11 +480,7 @@ onBeforeUnmount(() => {
               <span class="hub-head__line" aria-hidden="true" />
             </div>
             <p>
-              {{ shownDistrict?.name && shownDistrict.name !== '-' ? shownDistrict.name : '移入或点击片区查看明细' }}
-              <template v-if="shownDistrict?.name && shownDistrict.name !== '-'">
-                · 诉求 <b class="num">{{ shownDistrict.inbound }}</b>
-                · 交办 <b class="num">{{ shownDistrict.tickets }}</b>
-              </template>
+              西宁市区管网一张图
             </p>
           </header>
           <div ref="hubStage" class="hub-stage">
@@ -490,7 +511,7 @@ onBeforeUnmount(() => {
             </aside>
           </div>
           <div class="hub-flow">
-            <span class="hub-flow__label">工单流转</span>
+            <span class="hub-flow__label">工单状态</span>
             <div class="pipe">
               <i class="pipe-line" aria-hidden="true" />
               <div
@@ -553,21 +574,21 @@ onBeforeUnmount(() => {
 
               <div class="block block--grow">
                 <div class="block__head">
-                  <span>{{ dayWord }}工单</span>
+                  <span>紧急 / 优先 / 市政府</span>
                 </div>
-                <div v-if="liveTickets.length" class="watch-list">
-                  <div v-for="item in liveTickets" :key="item.id" class="watch-row" :class="{ 'is-danger': item.urgent }">
+                <div v-if="watchList.length" class="watch-list">
+                  <div v-for="item in watchList" :key="item.id" class="watch-row is-danger">
                     <div class="watch-row__top">
                       <b>{{ item.title }}</b>
                       <span class="tag tag--info">{{ item.status }}</span>
                     </div>
-                    <p>{{ item.meta }}</p>
+                    <p>{{ item.tag }} · {{ item.meta }}</p>
                   </div>
                 </div>
                 <div v-else class="calm-state">
                   <i />
                   <strong>运行平稳</strong>
-                  <span>暂无工单</span>
+                  <span>暂无紧急或市政府工单</span>
                 </div>
               </div>
             </div>
@@ -587,7 +608,7 @@ onBeforeUnmount(() => {
         <div class="rail-cell rail-cell--ai">
           <div class="rail-cell__title">
             <span class="hub-mark" />
-            <span>智能体</span>
+            <span>智能体接派</span>
             <b class="num">{{ dayWord }}</b>
           </div>
           <div class="ai-stats">
@@ -654,7 +675,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) minmax(88px, 118px);
-  gap: clamp(8px, 1.2vh, 12px);
+  gap: clamp(10px, 1.4vh, 14px);
   padding: 8px 16px 12px;
   overflow: hidden;
 }
@@ -747,13 +768,31 @@ onBeforeUnmount(() => {
 
 .side :deep(.panel-card) {
   height: 100%;
-  border-color: rgba(110, 180, 214, 0.22);
+  border-color: rgba(130, 210, 245, 0.46);
   background:
-    linear-gradient(180deg, rgba(10, 36, 60, 0.55), rgba(3, 12, 24, 0.72));
+    linear-gradient(180deg, rgba(12, 42, 70, 0.72), rgba(3, 12, 24, 0.86));
+  box-shadow:
+    inset 0 1px 0 rgba(196, 236, 255, 0.34),
+    inset 0 -1px 0 rgba(110, 190, 230, 0.28),
+    inset 0 0 20px rgba(20, 90, 150, 0.12);
+}
+
+.side :deep(.panel-card)::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(185, 243, 255, 0.7), transparent);
+  z-index: 4;
+  pointer-events: none;
 }
 
 .side :deep(.panel-card__head) {
   flex-shrink: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(110, 190, 230, 0.18);
 }
 
 .side :deep(.panel-card__body) {
@@ -761,7 +800,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
-  padding: 8px 12px 12px;
+  padding: 8px 12px 10px;
   overflow: hidden;
 }
 
@@ -771,15 +810,23 @@ onBeforeUnmount(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: clamp(6px, 1.2vh, 10px);
+  gap: clamp(8px, 1.2vh, 10px);
   overflow: hidden;
 }
 
 /* 上半区按面板高度占比伸缩，缩小窗口时跟着压，不顶死下方 */
-.side-top {
-  flex: 0 1 42%;
-  max-height: 46%;
+.side-top,
+.side .block {
   min-height: 0;
+  padding: 8px 8px 7px;
+  border: 1px solid rgba(110, 190, 230, 0.24);
+  background: rgba(3, 14, 28, 0.42);
+  box-shadow: inset 0 1px 0 rgba(170, 220, 245, 0.08);
+}
+
+.side-top {
+  flex: 0 1 38%;
+  max-height: 42%;
   display: flex;
   flex-direction: column;
   gap: clamp(6px, 1vh, 8px);
@@ -913,13 +960,18 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+.side--left .block--grow {
+  overflow: hidden;
+}
+
 .block__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
-  padding-left: 8px;
+  padding: 0 0 6px 8px;
   border-left: 2px solid rgba(90, 210, 255, 0.55);
+  border-bottom: 1px solid rgba(110, 190, 230, 0.16);
   font-size: 12px;
   letter-spacing: 0.12em;
   color: #9ec8de;
@@ -933,6 +985,8 @@ onBeforeUnmount(() => {
 }
 
 .call-grid {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
@@ -940,7 +994,8 @@ onBeforeUnmount(() => {
 
 .call-tile {
   min-width: 0;
-  padding: 7px 6px 6px;
+  min-height: 0;
+  padding: clamp(4px, 0.7vh, 7px) 6px;
   border: 1px solid rgba(90, 180, 220, 0.2);
   background: linear-gradient(180deg, rgba(16, 52, 82, 0.55), rgba(4, 16, 30, 0.4));
 }
@@ -957,7 +1012,7 @@ onBeforeUnmount(() => {
 .call-tile b {
   display: block;
   margin: 2px 0 1px;
-  font-size: clamp(18px, 2.4vh, 24px);
+  font-size: clamp(16px, 2.1vh, 22px);
   line-height: 1.05;
   color: #fff;
 }
@@ -967,10 +1022,13 @@ onBeforeUnmount(() => {
 .call-tile.is-warn b { color: #ffe9b0; }
 
 .call-facts {
+  flex: 0 0 auto;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 10px;
-  margin-top: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(110, 190, 230, 0.16);
 }
 
 .call-facts div {
@@ -991,11 +1049,22 @@ onBeforeUnmount(() => {
 .dept-chart,
 .watch-list {
   flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.intent-list::-webkit-scrollbar,
+.dept-chart::-webkit-scrollbar,
+.watch-list::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 
 .intent-row {
@@ -1057,6 +1126,9 @@ onBeforeUnmount(() => {
 
 .pulse--ticket {
   grid-template-columns: repeat(4, 1fr);
+  padding: 8px;
+  border: 1px solid rgba(110, 190, 230, 0.24);
+  background: rgba(3, 14, 28, 0.42);
 }
 
 .pulse__item {
@@ -1087,10 +1159,17 @@ onBeforeUnmount(() => {
 
 .dept-row {
   display: grid;
-  grid-template-columns: 78px minmax(0, 1fr) 22px 40px;
+  grid-template-columns: minmax(0, 78px) minmax(0, 1fr) 22px 44px;
   align-items: center;
   gap: 6px;
-  min-height: 22px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 3px 2px 4px;
+  border-bottom: 1px solid rgba(90, 160, 200, 0.12);
+}
+
+.dept-row:last-child {
+  border-bottom: 0;
 }
 
 .dept-name {
@@ -1134,6 +1213,7 @@ onBeforeUnmount(() => {
 .is-bad { color: var(--danger) !important; }
 
 .watch-row {
+  min-width: 0;
   padding: 7px 9px;
   border: 1px solid rgba(80, 180, 230, 0.14);
   border-left-width: 2px;

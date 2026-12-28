@@ -5,7 +5,7 @@
         <div class="page-heading">
           <h3>停水管理</h3>
           <p v-if="isArrearsTab">欠费停水按户维护，缴费后人工通水，不自动复水</p>
-          <p v-else>复水时填写复水通知；停水未结束可延后；已复水可再次停水，复水后可归档且不再更改</p>
+          <p v-else>通知可提前生效并发布；到开始时间后自动显示为生效中。预计恢复过后仍待人工复水</p>
         </div>
         <div class="page-actions">
           <el-button @click="openAffectedUsersPage">受影响用户查询</el-button>
@@ -96,10 +96,10 @@
               <span class="time-text">{{ shortTime(row.startTime) || '—' }} ~ {{ shortTime(row.endTime) || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="88" align="center">
+          <el-table-column label="状态" width="96" align="center">
             <template #default="{ row }">
-              <span class="status-dot" :class="row.expired ? 'status-dot--EXPIRED' : `status-dot--${row.status}`">
-                {{ row.statusLabel || statusLabel(row.status) }}
+              <span class="status-dot" :class="statusClass(row)">
+                {{ displayStatus(row) }}
               </span>
             </template>
           </el-table-column>
@@ -115,7 +115,7 @@
                 >
                 <el-button v-else link type="primary" @click="openView(row)">查看</el-button>
                 <el-button v-if="row.status === 'DRAFT'" link type="success" @click="doActivate(row)">生效</el-button>
-                <el-button v-if="row.status === 'ACTIVE'" link type="warning" @click="openRestore(row)">复水</el-button>
+                <el-button v-if="row.status === 'ACTIVE' && !isPendingRow(row)" link type="warning" @click="openRestore(row)">复水</el-button>
                 <el-button v-if="row.status === 'ACTIVE'" link type="primary" @click="openPostpone(row)">延后</el-button>
                 <el-button v-if="row.status === 'RESTORED'" link type="warning" @click="openReoutage(row)">再次停水</el-button>
                 <el-button v-if="row.status === 'RESTORED'" link type="info" @click="doArchive(row)">归档</el-button>
@@ -504,7 +504,7 @@
           <span>{{ restoreDialog.title || '停水通知' }}</span>
         </div>
       </template>
-      <p class="action-dialog__hint">确认后写入复水通知，状态变为已复水。</p>
+      <p class="action-dialog__hint">预计恢复时间过后仍可能在停水，确认实际通水后再复水。</p>
       <el-form label-position="top" class="action-dialog__form">
         <div class="action-dialog__grid">
           <el-form-item label="复水时间" required>
@@ -856,6 +856,23 @@ const templateLabel = (code?: string) =>
   || code
   || '-';
 const statusLabel = (code?: string) => OUTAGE_STATUS_OPTIONS.find((i) => i.value === code)?.label || code || '-';
+const nowMs = ref(Date.now());
+let statusClock: number | undefined;
+const isPendingRow = (row: WaterOutageNotice) =>
+  row.status === 'ACTIVE' && !!row.startTime && new Date(row.startTime).getTime() > nowMs.value;
+const isAwaitRestoreRow = (row: WaterOutageNotice) =>
+  row.status === 'ACTIVE' && !isPendingRow(row) && !!row.endTime && new Date(row.endTime).getTime() < nowMs.value;
+const displayStatus = (row: WaterOutageNotice) => {
+  if (isPendingRow(row)) return '待开始';
+  if (isAwaitRestoreRow(row)) return '待复水';
+  if (row.status === 'ACTIVE') return '生效中';
+  return row.statusLabel || statusLabel(row.status);
+};
+const statusClass = (row: WaterOutageNotice) => {
+  if (isPendingRow(row)) return 'status-dot--PENDING';
+  if (isAwaitRestoreRow(row)) return 'status-dot--EXPIRED';
+  return `status-dot--${row.status}`;
+};
 const valveSizeOf = (row: WaterOutageNotice) => {
   const value = String(row.extra?.valveSize || '').trim();
   return value || '—';
@@ -1541,6 +1558,9 @@ const doRemove = async (row: WaterOutageNotice) => {
 
 onMounted(() => {
   window.addEventListener('message', onMapMessage);
+  statusClock = window.setInterval(() => {
+    nowMs.value = Date.now();
+  }, 15000);
   const type = String(route.query.type || '');
   if (type === 'ARREARS' || type === 'PLANNED' || type === 'TEMPORARY') {
     query.templateCode = type;
@@ -1553,6 +1573,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('message', onMapMessage);
+  if (statusClock) window.clearInterval(statusClock);
 });
 </script>
 
@@ -1778,6 +1799,9 @@ onUnmounted(() => {
 }
 .status-dot--ACTIVE::before {
   background: #ef4444;
+}
+.status-dot--PENDING::before {
+  background: #2563eb;
 }
 .status-dot--EXPIRED::before {
   background: #d97706;

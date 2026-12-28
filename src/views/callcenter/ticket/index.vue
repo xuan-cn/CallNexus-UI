@@ -321,7 +321,8 @@ import {
   INTERNAL_DISPATCH_STEPS,
   TICKET_HANDLE_INTERNAL,
   TICKET_HANDLE_SECONDARY,
-  canOperateInternalTicket,
+  canAccessInternalTicket,
+  canCloseInternalTicket,
   handlePathLabel,
   handlePathTagType,
   isPipeNetworkDept,
@@ -739,13 +740,28 @@ const isTicketFinished = (row: TicketVO) => {
   return status === 'RESOLVED' || status === 'CLOSED';
 };
 const canOperateTicketRow = (row: TicketVO) =>
-  canOperateInternalTicket({
+  canAccessInternalTicket({
     handlePath: row.handlePath,
     assignDeptName: row.assignDeptName,
     assignDeptCode: row.assignDeptCode,
+    createDept: row.createDept,
+    createBy: row.createBy,
     roles: userStore.roles,
     deptId: userStore.deptId,
-    deptName: userStore.deptName
+    deptName: userStore.deptName,
+    userId: userStore.userId
+  });
+const canVisitTicketRow = (row: TicketVO) =>
+  canCloseInternalTicket({
+    handlePath: row.handlePath,
+    assignDeptName: row.assignDeptName,
+    assignDeptCode: row.assignDeptCode,
+    createDept: row.createDept,
+    createBy: row.createBy,
+    roles: userStore.roles,
+    deptId: userStore.deptId,
+    deptName: userStore.deptName,
+    userId: userStore.userId
   });
 const ticketActionLabel = (row: TicketVO) => {
   if (isTicketFinished(row) || (isInternalTicket(row) && !canOperateTicketRow(row))) return '查看';
@@ -756,7 +772,7 @@ const showVisitAction = (row: TicketVO) => {
   const mode = String(row.visitMode || '').toUpperCase();
   if (mode !== 'MANUAL' && mode !== 'AI') return false;
   const status = String(row.visitStatus || '').toUpperCase();
-  if (isInternalTicket(row) && !canOperateTicketRow(row)) return status === 'DONE';
+  if (isInternalTicket(row) && !canVisitTicketRow(row)) return status === 'DONE';
   if (isTicketFinished(row)) return visitNeedsFollowUp(status);
   return status === 'PENDING' || status === 'IN_PROGRESS' || visitNeedsFollowUp(status) || status === 'DONE';
 };
@@ -819,7 +835,7 @@ const dispatchStatusTagType = (status: string): 'primary' | 'success' | 'warning
   if (status === '办结') return 'success';
   if (status === '终止' || status === '未推送') return 'info';
   if (status === '待签收' || status === '上报') return 'warning';
-  if (status === '处理中' || status === '进场' || status === '派工' || status === '已签收') {
+  if (status === '处理中' || status === '处理完毕' || status === '进场' || status === '派工' || status === '已签收') {
     return 'primary';
   }
   return 'info';
@@ -830,7 +846,9 @@ const nodeTitleOf = (row: TicketVO) => {
     if (status === '办结') return `已完成 · ${INTERNAL_DISPATCH_STEPS.length}/${INTERNAL_DISPATCH_STEPS.length}`;
     const idx = INTERNAL_DISPATCH_STEPS.indexOf(status as (typeof INTERNAL_DISPATCH_STEPS)[number]);
     if (idx >= 0) {
-      const handler = row.internalHandlerName ? ` · ${row.internalHandlerName}` : '';
+      const handler = row.internalHandlerName
+        ? ` · ${row.internalHandlerName}${row.responsiblePhone ? `（${row.responsiblePhone}）` : ''}`
+        : '';
       return `第 ${idx + 1} 步 / 共 ${INTERNAL_DISPATCH_STEPS.length} 步${handler}`;
     }
     return status;
