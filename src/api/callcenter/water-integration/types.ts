@@ -118,7 +118,7 @@ export const DEFAULT_WATER_PLATFORMS: WaterPlatformConfig[] = [
     username: 'test',
     password: 'test',
     tokenUrl: '/login',
-    remark: 'POST /login 换票；userInfo/pay/bill/waterBill'
+    remark: 'POST /login 换票；meterInfo/userInfo/pay/bill/waterBill'
   },
   {
     code: 'PIPE',
@@ -180,6 +180,7 @@ export const DEFAULT_WATER_PLATFORMS: WaterPlatformConfig[] = [
 export interface WaterAccountByPhoneResult {
   phone: string;
   accountNo?: string;
+  accountNos?: string[];
 }
 
 export interface WaterBillingResult {
@@ -385,7 +386,7 @@ export interface WaterProbeResult {
 }
 
 export const DEFAULT_WATER_ENDPOINTS: WaterEndpointConfig[] = [
-  { key: 'accountByPhone', name: '手机号查户号', enabled: true, path: '/account-by-phone', direction: '平台→客户', platformCode: '' },
+  { key: 'accountByPhone', name: '手机号查户号', enabled: true, path: '/meterInfo', direction: '营收获取用户水表信息', platformCode: 'P1' },
   { key: 'accountProfile', name: '用户基础信息', enabled: true, path: '/userInfo', direction: '平台→客户', platformCode: 'P1' },
   { key: 'billing', name: '余额查询', enabled: true, path: '/bill', direction: '平台→客户', platformCode: 'P1' },
   { key: 'pay', name: '缴费记录', enabled: true, path: '/pay', direction: '平台→客户', platformCode: 'P1' },

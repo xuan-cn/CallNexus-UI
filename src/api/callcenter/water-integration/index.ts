@@ -147,7 +147,11 @@ export async function searchWaterAccounts(query: WaterAccountSearchQuery = {}): 
   if (phone) {
     try {
       const hit = await lookupAccountByPhone(phone);
-      if (hit?.accountNo) accountNos.add(hit.accountNo);
+      const nos = hit?.accountNos?.length ? hit.accountNos : hit?.accountNo ? [hit.accountNo] : [];
+      nos.forEach((no) => {
+        const account = String(no || '').trim();
+        if (account) accountNos.add(account);
+      });
     } catch {
       // ignore
     }

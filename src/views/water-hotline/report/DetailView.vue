@@ -269,6 +269,7 @@ const FIXED_LEFT = new Set([
   'block',
   'item',
   'category',
+  'bizCategory',
   'name',
   'day',
   'district',
@@ -288,7 +289,7 @@ function isDimCol(prop) {
 
 function rowClassName({ row }) {
   const t = row?.rowType
-  if (t === 'subtotal' || row?.topic === '小计' || row?.category === '合计') return 'is-subtotal'
+  if (t === 'subtotal' || row?.topic === '小计' || row?.category === '合计' || row?.bizCategory === '合计') return 'is-subtotal'
   if (t === 'ytd') return 'is-ytd'
   if (t === 'diff' || t === 'mom' || t === 'left') return 'is-meta'
   return ''
@@ -577,7 +578,7 @@ function resolveRowDim(row) {
   if (!row || typeof row !== 'object') return { dim: '', dimValue: '' }
   const pairs = [
     ['dept', row.dept],
-    ['category', row.category || row.cat],
+    ['category', row.bizCategory || row.category || row.cat],
     ['topic', row.topic || row.work],
     ['district', row.district],
     ['day', row.day],
@@ -601,17 +602,32 @@ function onSheetRowClick(row) {
   goBizPage({
     metric: activeMetric.value || '',
     dim,
-    dimValue
+    dimValue,
+    row
   })
 }
 
-function goBizPage({ metric = '', dim = '', dimValue = '' } = {}) {
+function goBizPage({ metric = '', dim = '', dimValue = '', row = null } = {}) {
   const target = resolveBizTarget(metric, dim, dimValue)
   const query = {}
   Object.entries(target.query || {}).forEach(([k, v]) => {
     if (v != null && v !== '') query[k] = String(v)
   })
-  router.push({ path: target.path, query })
+  let path = target.path
+  if (row && typeof row === 'object') {
+    const category = String(row.bizCategory || row.category || row.cat || '').trim()
+    if (category && !['合计', '小计', '-', '—'].includes(category)) {
+      query.bizCategory = category
+    }
+    const dept = String(row.dept || '').trim()
+    if (dept === '咨询台账') {
+      query.ticketKind = 'simple'
+      path = resolveTicketMenuPath('simple')
+    } else if (dept && !['合计', '小计', '-', '—'].includes(dept)) {
+      query.assignDeptName = dept
+    }
+  }
+  router.push({ path, query })
 }
 
 async function loadData() {

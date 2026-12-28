@@ -206,14 +206,21 @@ const lookupByPhone = async () => {
   lookingUp.value = true;
   try {
     const result = await lookupAccountByPhone(props.phone);
-    if (!result.accountNo) {
+    const matched = (result.accountNos || []).map((item) => String(item || '').trim()).filter(Boolean);
+    const accountNo = String(result.accountNo || matched[0] || '').trim();
+    if (!accountNo) {
       profile.value = undefined;
       billing.value = undefined;
       outage.value = undefined;
+      ElMessage.warning('未查到该手机号对应的户号');
       return;
     }
-    await loadByAccount(result.accountNo);
-    ElMessage.success(`已关联户号 ${result.accountNo}`);
+    await loadByAccount(accountNo);
+    if (matched.length > 1) {
+      ElMessage.warning(`该手机号对应 ${matched.length} 个户号，已先关联 ${accountNo}，可改号换绑`);
+    } else {
+      ElMessage.success(`已关联户号 ${accountNo}`);
+    }
   } catch (error: any) {
     if (!isCustomerApiNoise(error?.message)) {
       ElMessage.error(error?.message || '认户失败');
