@@ -86,7 +86,13 @@
             :closable="false"
             :title="transcript.failureReason || selectedRecord.transcriptFailureReason || '转写失败'"
           />
-          <div ref="chatRef" class="conversation-list">
+          <el-radio-group v-model="detailView" size="small" class="mb-2" aria-label="通话详情视图">
+            <el-radio-button value="text">通话原文</el-radio-button>
+            <el-radio-button value="trace">办理轨迹</el-radio-button>
+          </el-radio-group>
+          <HandlingTimeline v-if="detailView === 'trace'" :key="selectedRecord.callSessionId"
+            :turns="transcript?.turns || []" :loading="transcriptLoading" />
+          <div v-else ref="chatRef" class="conversation-list">
             <div v-for="segment in transcriptSegments" :key="transcriptSegmentKey(segment)" class="message" :class="speakerClass(segment.speaker)">
               <div class="avatar">{{ speakerInitial(segment.speaker) }}</div>
               <div class="bubble-wrap">
@@ -120,7 +126,9 @@ import {
   AiCallTranscriptVO
 } from '@/api/callcenter/ai-speech/types';
 import { mergeConsecutiveAiSegments } from '@/utils/callcenter/transcript';
+import HandlingTimeline from './HandlingTimeline.vue';
 
+const detailView = ref('text');
 const loading = ref(false);
 const transcriptLoading = ref(false);
 const records = ref<AiCallRecordVO[]>([]);
@@ -232,9 +240,10 @@ const loadTranscript = async (record: AiCallRecordVO, silent = false) => {
   if (!silent) transcriptLoading.value = true;
   try {
     const res = await getCallTranscript(record.callSessionId);
+    if (String(selectedRecord.value?.callSessionId) !== String(record.callSessionId)) return;
     transcript.value = normalizeTranscript(res);
   } catch {
-    if (!silent) transcript.value = undefined;
+    if (!silent && selectedRecord.value?.callSessionId === record.callSessionId) transcript.value = undefined;
   } finally {
     if (!silent) transcriptLoading.value = false;
     scrollBottom();
@@ -320,6 +329,7 @@ const selectRecord = async (record: AiCallRecordVO) => {
   selectedRecord.value = record;
   transcript.value = undefined;
   await loadTranscript(record);
+  if (selectedRecord.value?.callSessionId !== record.callSessionId) return;
   startStream(record);
   startTranscriptRefresh(record);
 };

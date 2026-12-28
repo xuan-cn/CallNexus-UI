@@ -33,6 +33,10 @@
     <el-form-item label="什么情况下调用">
       <el-input v-model="form.triggerGuidance" type="textarea" :rows="3" maxlength="2000" show-word-limit
         placeholder="描述应调用和不应调用的诉求" />
+      <div class="el-text el-text--info el-text--small">
+        电话中可另起一行写「直接触发：查进度、查询进度」。仅整句唯一命中时直接启动，其他说法仍由模型判断。需先判断条件的业务请勿配置直接触发。
+        可另起一行写「业务路径：业务咨询 > 进度查询」，用于通话记录展示，不改变调用条件。
+      </div>
     </el-form-item>
     <el-form-item label="参数说明">
       <el-input v-model="form.inputGuidance" type="textarea" :rows="2" maxlength="2000" show-word-limit

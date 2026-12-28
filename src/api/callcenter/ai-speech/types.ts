@@ -283,6 +283,27 @@ export interface AiCallTranscriptStreamEvent {
   segment?: AiCallTranscriptSegmentVO;
 }
 
+export interface AiCallTurnVO {
+  id: string | number;
+  sequenceNo: number;
+  recognizedAt?: string;
+  userText?: string;
+  assistantText?: string;
+  turnState?: string;
+  answerSource?: string;
+  handlingTrace?: {
+    route?: string;
+    action?: string;
+    businessPath?: string;
+    categorySource?: string;
+    capabilityName?: string;
+    executionId?: string;
+    result?: string;
+    handoffReason?: string;
+    nodes?: { name: string; status?: string; branch?: string; durationMs?: number }[];
+  };
+}
+
 export interface AiCallTranscriptVO {
   id: string | number;
   callSessionId: string | number;
@@ -298,6 +319,7 @@ export interface AiCallTranscriptVO {
   finishedAt?: string;
   createTime?: string;
   segments?: AiCallTranscriptSegmentVO[];
+  turns?: AiCallTurnVO[];
 }
 
 export interface AiCallRecordQuery extends PageQuery {

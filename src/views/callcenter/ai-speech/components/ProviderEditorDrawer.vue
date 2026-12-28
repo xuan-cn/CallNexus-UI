@@ -67,7 +67,7 @@
           <el-input-number v-if="pcmStream" v-model="pcmRate" :min="8000" :max="48000" :step="1000" :precision="0" />
         </el-form-item>
         <el-alert v-if="form.streamingTtsEnabled" :closable="false" type="info"
-          :title="pcmStream ? '实时接口须分块返回单声道 PCM16 小端音频，采样率与上方一致。可在高级配置指定独立地址。' : '沿用普通合成地址，收到整句 WAV 后转换为通话音频。无需部署 WebSocket 服务。'" />
+          :title="pcmStream ? '支持单声道 PCM16 小端音频。裸 PCM 按上方采样率播放，WAV 自动读取文件头采样率。服务端需分块输出才能边合成边播报。可在高级配置指定独立地址。' : '沿用普通合成地址，收到整句 WAV 后转换为通话音频。无需部署 WebSocket 服务。'" />
       </template>
       <div class="capability-title">
         <span>能力配置</span>
