@@ -113,6 +113,25 @@ export async function getWaterOutageMapUrl() {
   return unwrap<WaterOutageMapUrl>(res);
 }
 
+export interface WaterOutageFillResult {
+  accounts: import('./types').WaterOutageAccountItem[];
+  remoteReady: boolean;
+  message?: string;
+}
+
+/** 按户号补全档案；remote=false 只查本系统，remote=true 查营收（单次不超过 40 户） */
+export async function fillWaterOutageAccounts(accountNos: string[], remote = false) {
+  const res = await request({
+    url: `${BASE}/accounts/fill`,
+    method: 'post',
+    data: { accountNos, remote },
+    timeout: 30000,
+    headers: { repeatSubmit: false },
+    skipErrorNotify: true
+  } as any);
+  return unwrap<WaterOutageFillResult>(res);
+}
+
 export async function previewWaterOutageImport(file: File) {
   const form = new FormData();
   form.append('file', file);
