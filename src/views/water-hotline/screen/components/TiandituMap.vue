@@ -2,7 +2,7 @@
   <div class="tdt-map">
     <div ref="mapEl" class="tdt-map__canvas" />
     <div class="tdt-map__switch" role="group" aria-label="底图切换">
-      <button type="button" :class="{ 'is-active': layerType === 'vec' }" @click="switchLayer('vec')">地形</button>
+      <button type="button" :class="{ 'is-active': layerType === 'vec' }" @click="switchLayer('vec')">地图</button>
       <button type="button" :class="{ 'is-active': layerType === 'img' }" @click="switchLayer('img')">影像</button>
       <button type="button" @click="resetView">复位</button>
     </div>
@@ -42,7 +42,7 @@ const props = defineProps({
 const emit = defineEmits(['select', 'hover', 'leave', 'close'])
 
 const mapEl = ref(null)
-const layerType = ref('vec')
+const layerType = ref('img')
 const tileFailed = ref(false)
 
 let map
@@ -51,6 +51,8 @@ let markerLayer
 let regionLayer
 let resizeObserver
 let fitted = false
+let autoFit = true
+let fitting = false
 let loadedTiles = 0
 let failedTiles = 0
 const markers = []
@@ -208,19 +210,116 @@ function renderMarkers() {
       className: 'tdt-marker',
       iconSize: [0, 0],
       iconAnchor: [0, 0],
-      html: `<div class="tdt-tag${peak ? ' is-peak' : ''}${item.id === props.activeId ? ' is-active' : ''}"><span>${escapeHtml(item.name)}</span><b>${tickets}件</b></div><i class="tdt-dot${peak ? ' is-peak' : ''}"></i>`
+      html: `<i class="tdt-line"></i><div class="tdt-tag${peak ? ' is-peak' : ''}${item.id === props.activeId ? ' is-active' : ''}"><span>${escapeHtml(item.name)}</span><b>${tickets}件</b></div><i class="tdt-dot${peak ? ' is-peak' : ''}"></i>`
     })
     const marker = L.marker(latlng, { icon, keyboard: false, riseOnHover: true })
     marker.on('click', () => openAt(item, latlng))
     marker.on('mouseover', () => hoverAt(item, latlng))
     marker.on('mouseout', () => emit('leave'))
     marker.addTo(markerLayer)
-    markers.push({ id: item.id, marker })
+    markers.push({ id: item.id, marker, latlng, tickets })
   })
   if (!fitted && list.length) {
     fitted = true
     resetView()
   }
+  layoutLabels()
+}
+
+const overlapArea = (a, b) =>
+  Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t))
+const rectAt = (cx, cy, w, h) => ({ l: cx - w / 2, t: cy - h / 2, r: cx + w / 2, b: cy + h / 2, cx, cy })
+
+function fixedObstacles(size) {
+  const switchEl = mapEl.value.parentElement.querySelector('.tdt-map__switch')
+  return [
+    { l: 0, t: 0, r: (switchEl?.offsetWidth || 170) + 12, b: (switchEl?.offsetHeight || 34) + 12 },
+    { l: size.x - 46, t: 0, r: size.x, b: 78 },
+    { l: 0, t: size.y - 30, r: 110, b: size.y }
+  ]
+}
+
+/** 标记点密集时把标签就近错开，偏移较远的用引线连回标记点 */
+function layoutLabels() {
+  if (!map || !markers.length) return
+  const size = map.getSize()
+  if (!size.x || !size.y) return
+  const items = []
+  for (const m of markers) {
+    const el = m.marker.getElement()
+    const tag = el?.querySelector('.tdt-tag')
+    if (!tag) continue
+    const p = map.latLngToContainerPoint(m.latlng)
+    items.push({ tag, line: el.querySelector('.tdt-line'), p, w: tag.offsetWidth, h: tag.offsetHeight, tickets: m.tickets })
+  }
+  if (!items.length) return
+  const obstacles = [...fixedObstacles(size), ...items.map(({ p }) => rectAt(p.x, p.y, 10, 10))]
+
+  const candidates = ({ p, w, h }) => {
+    const list = []
+    for (const d of [8, 20, 34, 50, 68, 90, 116]) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2 - Math.PI / 2
+        const cos = Math.cos(a)
+        const sin = Math.sin(a)
+        // 让矩形最近的一边与标记点保持距离 d
+        const reach = Math.min(w / 2 / Math.max(Math.abs(cos), 1e-6), h / 2 / Math.max(Math.abs(sin), 1e-6))
+        const cx = p.x + cos * (reach + d)
+        const cy = p.y + sin * (reach + d)
+        list.push({ ...rectAt(cx, cy, w, h), cost: d + (sin > 0.1 ? 6 : 0) + Math.abs(cos) * 2 })
+      }
+    }
+    return list
+  }
+
+  const place = (order) => {
+    const taken = []
+    let total = 0
+    const result = new Map()
+    for (const item of order) {
+      const inside = item.p.x >= 0 && item.p.y >= 0 && item.p.x <= size.x && item.p.y <= size.y
+      let best
+      let bestCost = Infinity
+      for (const c of item.options) {
+        let cost = c.cost
+        if (cost >= bestCost) continue
+        if (inside) {
+          cost += (Math.max(0, 4 - c.l) + Math.max(0, c.r - size.x + 4) + Math.max(0, 4 - c.t) + Math.max(0, c.b - size.y + 4)) * 40
+        }
+        const padded = { l: c.l - 3, t: c.t - 3, r: c.r + 3, b: c.b + 3 }
+        for (const o of taken) cost += overlapArea(padded, o) * 4
+        for (const o of obstacles) cost += overlapArea(c, o)
+        if (cost < bestCost) {
+          bestCost = cost
+          best = c
+        }
+      }
+      taken.push(best)
+      result.set(item, best)
+      total += bestCost
+    }
+    return { result, total }
+  }
+
+  items.forEach((item) => (item.options = candidates(item)))
+  const orders = [
+    [...items].sort((a, b) => b.tickets - a.tickets || a.p.y - b.p.y),
+    [...items].sort((a, b) => a.p.y - b.p.y),
+    [...items].sort((a, b) => b.p.y - a.p.y),
+    [...items].sort((a, b) => a.p.x - b.p.x)
+  ]
+  const { result } = orders.map(place).reduce((a, b) => (b.total < a.total ? b : a))
+
+  result.forEach((c, { tag, line, p }) => {
+    tag.style.left = `${Math.round(c.cx - p.x)}px`
+    tag.style.top = `${Math.round(c.cy - p.y)}px`
+    const dx = Math.min(Math.max(p.x, c.l), c.r) - p.x
+    const dy = Math.min(Math.max(p.y, c.t), c.b) - p.y
+    const len = Math.hypot(dx, dy)
+    line.style.display = len > 14 ? 'block' : 'none'
+    line.style.width = `${len}px`
+    line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`
+  })
 }
 
 function paintActive() {
@@ -235,14 +334,30 @@ function paintActive() {
 
 function resetView() {
   if (!map) return
-  const list = Array.isArray(props.districts) ? props.districts : []
-  if (!list.length) {
-    map.setView(XINING_CENTER, DEFAULT_ZOOM)
-    return
+  autoFit = true
+  fitting = true
+  map.invalidateSize({ animate: false })
+  if (!markers.length) {
+    map.setView(XINING_CENTER, DEFAULT_ZOOM, { animate: false })
+  } else {
+    // 只按标记点取景，湟中等大范围边界会把视野拉得过远
+    const bounds = L.latLngBounds(markers.map((m) => m.latlng))
+    const size = map.getSize()
+    const compact = size.y < 420
+    const side = Math.min(70, size.x * 0.12)
+    map.fitBounds(bounds, {
+      paddingTopLeft: [side, compact ? 34 : 56],
+      paddingBottomRight: [side, compact ? 22 : 36],
+      maxZoom: 13,
+      animate: false
+    })
   }
-  const bounds = L.latLngBounds(list.map((item, index) => coordOf(item, index, list.length)))
-  regions.forEach((region) => bounds.extend(region.polygon.getBounds()))
-  map.fitBounds(bounds, { paddingTopLeft: [48, 56], paddingBottomRight: [48, 28], maxZoom: 14 })
+  fitting = false
+  layoutLabels()
+}
+
+const stopAutoFit = () => {
+  if (!fitting) autoFit = false
 }
 
 onMounted(() => {
@@ -268,8 +383,17 @@ onMounted(() => {
   markerLayer = L.layerGroup().addTo(map)
   map.on('click', () => emit('close'))
   renderMarkers()
+  map.on('dragstart zoomstart', stopAutoFit)
+  map.on('moveend', layoutLabels)
 
-  resizeObserver = new ResizeObserver(() => map?.invalidateSize())
+  resizeObserver = new ResizeObserver(() => {
+    if (!map) return
+    if (autoFit && fitted) resetView()
+    else {
+      map.invalidateSize({ animate: false })
+      layoutLabels()
+    }
+  })
   resizeObserver.observe(mapEl.value)
 })
 
@@ -390,8 +514,9 @@ onBeforeUnmount(() => {
 .tdt-map .tdt-tag {
   position: absolute;
   left: 0;
-  bottom: 8px;
-  transform: translateX(-50%);
+  top: -19px;
+  z-index: 1;
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   gap: 5px;
@@ -423,6 +548,18 @@ onBeforeUnmount(() => {
 .tdt-map .tdt-tag.is-active {
   border-color: #fff;
   background: rgba(18, 70, 110, 0.96);
+}
+
+.tdt-map .tdt-line {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 1px;
+  transform-origin: 0 0;
+  background: rgba(180, 232, 255, 0.85);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
 }
 
 .tdt-map .tdt-dot {
