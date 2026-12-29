@@ -51,6 +51,12 @@ service.interceptors.request.use(
     if (getToken() && !isToken) {
       config.headers['Authorization'] = 'Bearer ' + getToken(); // 让每个请求携带自定义token 请根据实际情况自行修改
     }
+    // 内网可能拦截 PUT/DELETE，统一改走 POST，由后端按请求头还原
+    const rawMethod = String(config.method || 'get').toLowerCase();
+    if (rawMethod === 'put' || rawMethod === 'delete' || rawMethod === 'patch') {
+      config.headers['X-HTTP-Method-Override'] = rawMethod.toUpperCase();
+      config.method = 'post';
+    }
     // get请求映射params参数
     if (config.method === 'get' && config.params) {
       let url = config.url + '?' + tansParams(config.params);

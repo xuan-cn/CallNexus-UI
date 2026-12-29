@@ -5,9 +5,13 @@
         <div class="page-heading">
           <h3>停水管理</h3>
           <p v-if="isArrearsTab">欠费停水按户维护，缴费后人工通水，不自动复水</p>
+          <p v-else-if="isCompareTab">人工库与 GIS 智能停水库动态对比分析，输出对比报告与置信度等指标</p>
           <p v-else>通知可提前生效并发布；到开始时间后自动显示为生效中。预计恢复过后仍待人工复水</p>
         </div>
         <div class="page-actions">
+          <el-button v-if="!isCompareTab" type="primary" plain icon="DataAnalysis" @click="switchType(COMPARE_TAB)">
+            人工库 / GIS 对比分析
+          </el-button>
           <el-button @click="openAffectedUsersPage">受影响用户查询</el-button>
           <el-button @click="onRefresh">刷新</el-button>
           <el-button v-if="isArrearsTab" type="primary" icon="Plus" @click="openArrearsCreate">新增欠费户</el-button>
@@ -29,7 +33,7 @@
             {{ item.label }}
           </button>
         </div>
-        <div v-if="!isArrearsTab" class="filter-right">
+        <div v-if="!isArrearsTab && !isCompareTab" class="filter-right">
           <el-select v-model="query.status" clearable placeholder="状态" class="filter-status" @change="reload">
             <el-option v-for="item in OUTAGE_STATUS_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
@@ -49,6 +53,7 @@
       </div>
 
       <ArrearsOutagePanel v-if="isArrearsTab" ref="arrearsPanelRef" embedded />
+      <OutageComparePanel v-else-if="isCompareTab" ref="comparePanelRef" @compare="openCompare" @edit="editManualLib" />
 
       <div v-else class="table-panel">
         <el-table
@@ -91,6 +96,13 @@
               <span v-if="row.accountsIncomplete" class="account-flag">未齐</span>
             </template>
           </el-table-column>
+          <el-table-column label="置信度" width="104" align="center">
+            <template #default="{ row }">
+              <button type="button" class="conf-chip" :class="`conf-chip--${rowMetrics(row).level}`" @click="openCompare(row)">
+                {{ rowMetrics(row).comparable ? `${fmtPct(rowMetrics(row).confidence)} ${rowMetrics(row).levelText}` : rowMetrics(row).levelText }}
+              </button>
+            </template>
+          </el-table-column>
           <el-table-column label="停水时段" min-width="168" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="time-text">{{ shortTime(row.startTime) || '—' }} ~ {{ shortTime(row.endTime) || '—' }}</span>
@@ -103,7 +115,7 @@
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="248" align="right" fixed="right">
+          <el-table-column label="操作" width="276" align="right" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-button
@@ -114,6 +126,7 @@
                   >编辑</el-button
                 >
                 <el-button v-else link type="primary" @click="openView(row)">查看</el-button>
+                <el-button link type="primary" @click="openCompare(row)">对比</el-button>
                 <el-button v-if="row.status === 'DRAFT'" link type="success" @click="doActivate(row)">生效</el-button>
                 <el-button v-if="row.status === 'ACTIVE' && !isPendingRow(row)" link type="warning" @click="openRestore(row)">复水</el-button>
                 <el-button v-if="row.status === 'ACTIVE'" link type="primary" @click="openPostpone(row)">延后</el-button>
@@ -161,7 +174,7 @@
     <el-drawer
       v-model="dialog.visible"
       :title="dialog.title"
-      size="680px"
+      :size="form.templateCode === 'ARREARS' ? '680px' : 'min(860px, 100vw)'"
       destroy-on-close
       append-to-body
       :close-on-press-escape="!mapExpanded"
@@ -285,7 +298,7 @@
         </section>
 
         <section v-if="form.templateCode === 'PLANNED'" class="form-section">
-          <div class="section-label">影响范围 · {{ mapSource === 'GIS' ? '威派格 GIS' : '地图圈选' }}</div>
+          <div class="section-label">GIS 智能停水库 · {{ mapSource === 'GIS' ? '威派格 GIS' : '地图圈选' }}</div>
           <div class="map-panel">
             <div class="map-panel__toolbar">
               <div>
@@ -364,7 +377,7 @@
         </section>
 
         <section v-if="form.templateCode === 'TEMPORARY'" class="form-section">
-          <div class="section-label">影响范围 · {{ mapSource === 'GIS' ? '威派格 GIS' : 'GIS 辅助' }}</div>
+          <div class="section-label">GIS 智能停水库 · {{ mapSource === 'GIS' ? '威派格 GIS' : 'GIS 辅助' }}</div>
           <p class="section-hint">圈选或爆管分析后回传户号，供热线解答。</p>
           <div class="map-panel">
             <div class="map-panel__toolbar">
@@ -424,18 +437,47 @@
           </div>
         </section>
 
-        <section v-if="form.templateCode === 'PLANNED' || form.templateCode === 'TEMPORARY'" class="form-section">
+      </el-form>
+
+      <section v-if="form.templateCode === 'PLANNED' || form.templateCode === 'TEMPORARY'" class="compare-block">
+        <div class="compare-block__head">
+          <div>
+            <strong>动态对比分析</strong>
+            <span>人工库或 GIS 智能停水库变动后实时重新计算</span>
+          </div>
+          <div>
+            <el-button size="small" @click="openFormCompare(false)">对比明细</el-button>
+            <el-button size="small" type="primary" plain :disabled="!form.accounts.length" @click="openFormCompare(true)">输出报告</el-button>
+          </div>
+        </div>
+        <OutageCompareMetrics :metrics="formMetrics" :extra="detailItems(form.accounts)" compact />
+        <p class="compare-block__text">{{ conclusionOf(formMetrics) }}</p>
+      </section>
+
+      <div v-if="form.templateCode === 'PLANNED' || form.templateCode === 'TEMPORARY'" ref="accountSectionRef" class="form-section">
           <div class="account-panel">
             <div class="account-panel__head">
               <div>
-                <strong>影响户号</strong>
-                <p>手工添加，或按通知户号模板导入</p>
+                <strong>{{ libText.title }}</strong>
+                <p>{{ libText.hint }}</p>
               </div>
-              <span class="section-chip" :class="{ ready: form.accounts.length > 0 }">{{ form.accounts.length }} 户</span>
+              <span class="section-chip" :class="{ ready: libAccounts.length > 0 }">{{ libAccounts.length }} 户</span>
             </div>
             <div class="account-panel__body">
-              <div v-if="!dialog.readonly" class="account-panel__toolbar">
-                <el-button type="primary" size="small" @click="openAccountEditor()">添加户号</el-button>
+              <el-radio-group v-model="libTab" size="small" class="lib-tabs">
+                <el-radio-button value="manual">人工库 {{ formMetrics.manual }}</el-radio-button>
+                <el-radio-button value="gis">GIS 智能停水库 {{ formMetrics.gis }}</el-radio-button>
+                <el-radio-button value="all">生效名单 {{ form.accounts.length }}</el-radio-button>
+              </el-radio-group>
+              <div v-if="!dialog.readonly && libTab !== 'all'" class="account-panel__toolbar">
+                <el-button v-if="libTab === 'manual'" type="primary" size="small" @click="openAccountEditor()">添加户号</el-button>
+                <el-button
+                  v-else
+                  type="primary"
+                  size="small"
+                  :disabled="mapLoading || !mapUrl"
+                  @click="reloadMapForLib"
+                >{{ mapLoading ? '加载中…' : 'GIS 地图圈选' }}</el-button>
                 <el-button size="small" @click="downloadTemplate">下载模板</el-button>
                 <el-upload
                   :key="importUploadKey"
@@ -445,19 +487,23 @@
                   :limit="1"
                   accept=".xlsx,.xls"
                   :disabled="importing"
-                  :on-change="(file) => onImportFile(file, 'append')"
+                  :on-change="(file) => onImportFile(file)"
                   :on-exceed="(files) => onImportExceed(files, 'append')"
                 >
-                  <el-button size="small" :loading="importing">导入</el-button>
+                  <el-button size="small" :loading="importing">{{ libTab === 'gis' ? '导入 GIS 名单' : '导入人工库' }}</el-button>
                 </el-upload>
-                <el-button size="small" :disabled="!form.accounts.length" @click="clearAccounts">清空</el-button>
+                <el-button size="small" :loading="filling" :disabled="!missingCount" @click="fillAccounts(false)">
+                  {{ filling ? fillProgress || '补全中' : `补全档案${missingCount ? ` ${missingCount}` : ''}` }}
+                </el-button>
+                <el-button size="small" :disabled="!libAccounts.length" @click="clearAccounts">清空</el-button>
               </div>
+              <div v-if="fillHint" class="fill-hint">{{ fillHint }}</div>
               <el-input
                 v-model="accountKeyword"
                 :disabled="false"
                 clearable
                 size="small"
-                placeholder="按户号 / 户名 / 地址搜索"
+                placeholder="按户号 / 户名 / 表号 / 电话 / 地址搜索"
                 class="account-search"
               >
                 <template #prefix>
@@ -465,18 +511,32 @@
                 </template>
               </el-input>
               <div v-if="!filteredAccounts.length" class="account-empty">
-                <strong>{{ accountKeyword.trim() ? '没有匹配的户号' : '尚未维护户号' }}</strong>
-                <span>{{ accountKeyword.trim() ? '换个关键词再搜' : '添加或导入后，名单会显示在这里' }}</span>
+                <strong>{{ accountKeyword.trim() ? '没有匹配的户号' : `${libText.title}暂无户号` }}</strong>
+                <span>{{ accountKeyword.trim() ? '换个关键词再搜' : libText.empty }}</span>
               </div>
-              <el-table v-else :data="pagedAccounts" size="small" max-height="240" class="account-table">
-                <el-table-column prop="accountNo" label="户号" min-width="110" />
-                <el-table-column prop="accountName" label="户名" min-width="90">
+              <el-table v-else :data="pagedAccounts" size="small" max-height="280" class="account-table">
+                <el-table-column prop="accountNo" label="户号" min-width="96" show-overflow-tooltip />
+                <el-table-column prop="accountName" label="户名" min-width="80" show-overflow-tooltip>
                   <template #default="{ row }">{{ row.accountName || '—' }}</template>
                 </el-table-column>
-                <el-table-column prop="address" label="地址" min-width="140" show-overflow-tooltip>
+                <el-table-column prop="meterNo" label="表号" min-width="96" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.meterNo || '—' }}</template>
+                </el-table-column>
+                <el-table-column prop="phone" label="联系电话" width="106" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.phone || '—' }}</template>
+                </el-table-column>
+                <el-table-column prop="address" label="地址" min-width="120" show-overflow-tooltip>
                   <template #default="{ row }">{{ row.address || '—' }}</template>
                 </el-table-column>
-                <el-table-column v-if="!dialog.readonly" label="操作" width="110" align="right">
+                <el-table-column label="对比结果" width="92" align="center">
+                  <template #default="{ row }">
+                    <el-tag
+                      size="small"
+                      :type="kindOf(row.accountNo) === 'both' ? 'success' : kindOf(row.accountNo) === 'manual' ? 'warning' : 'primary'"
+                    >{{ KIND_TEXT[kindOf(row.accountNo)] }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="!dialog.readonly && libTab !== 'all'" label="操作" width="104" align="right">
                   <template #default="{ row }">
                     <el-button link type="primary" @click="openAccountEditor(row)">编辑</el-button>
                     <el-button link type="danger" @click="removeAccount(row.accountNo)">删除</el-button>
@@ -496,9 +556,7 @@
               </div>
             </div>
           </div>
-        </section>
-
-      </el-form>
+      </div>
 
       <section v-if="dialog.mode === 'view' && viewNotice?.announceBody" class="form-section notice-preview">
         <div class="section-label">停水通知</div>
@@ -528,10 +586,10 @@
       append-to-body
       class="account-editor-dialog"
     >
-      <p class="account-editor-dialog__hint">户号必填，户名和地址可稍后补。</p>
+      <p class="account-editor-dialog__hint">户号必填，其余信息可稍后补。</p>
       <el-form label-position="top" class="account-editor-form">
         <el-form-item label="户号" required>
-          <el-input v-model="accountEditor.accountNo" maxlength="64" placeholder="请填写户号" />
+          <el-input v-model="accountEditor.accountNo" maxlength="64" placeholder="请填写户号" :disabled="libTab === 'gis'" />
         </el-form-item>
         <el-form-item>
           <template #label>
@@ -539,6 +597,20 @@
             <em>选填</em>
           </template>
           <el-input v-model="accountEditor.accountName" maxlength="64" placeholder="请填写户名" />
+        </el-form-item>
+        <el-form-item>
+          <template #label>
+            <span>水表编号</span>
+            <em>选填</em>
+          </template>
+          <el-input v-model="accountEditor.meterNo" maxlength="64" placeholder="请填写水表编号" />
+        </el-form-item>
+        <el-form-item>
+          <template #label>
+            <span>联系电话</span>
+            <em>选填</em>
+          </template>
+          <el-input v-model="accountEditor.phone" maxlength="32" placeholder="请填写联系电话" />
         </el-form-item>
         <el-form-item>
           <template #label>
@@ -553,6 +625,14 @@
         <el-button type="primary" @click="saveAccountEditor">保存</el-button>
       </template>
     </el-dialog>
+
+    <OutageCompareDialog
+      v-model="compareDialog.visible"
+      :data="compareDialog.data"
+      :report="compareDialog.report"
+      :editable="!!compareDialog.editRow"
+      @edit="editFromCompare"
+    />
 
     <el-dialog
       v-model="restoreDialog.visible"
@@ -700,6 +780,30 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import ArrearsOutagePanel from '@/views/callcenter/water-arrears-outage/ArrearsOutagePanel.vue';
+import OutageCompareDialog from './OutageCompareDialog.vue';
+import OutageCompareMetrics from './OutageCompareMetrics.vue';
+import OutageComparePanel from './OutageComparePanel.vue';
+import {
+  KIND_TEXT,
+  alignLibs,
+  conclusionOf,
+  countLibs,
+  countOfNotice,
+  detailItems,
+  emptyLibs,
+  fillBlanks,
+  findSameNo,
+  fmtPct,
+  loadLibs,
+  metricsOf,
+  needsFill,
+  parseGisUsers,
+  writeLibs,
+  type AccountLibs,
+  type CompareKind,
+  type CompareMetrics,
+  type ReportNotice
+} from './outageCompare';
 import {
   ElMessage,
   ElMessageBox,
@@ -723,6 +827,7 @@ import {
   getWaterOutageNotice,
   listWaterOutageNotices,
   postponeWaterOutageNotice,
+  fillWaterOutageAccounts,
   previewWaterOutageImport,
   reOutageWaterOutageNotice,
   removeWaterOutageNotice,
@@ -786,7 +891,13 @@ const mapPlaceholder = computed(() => {
   return '请在「供水对接」配置威派格 GIS（平台 GIS）或计划停水地图 URL';
 });
 
-const typeFilterOptions = [{ value: '', label: '全部' }, ...OUTAGE_TYPE_FILTER_OPTIONS];
+const COMPARE_TAB = 'COMPARE';
+const comparePanelRef = ref<{ reload: () => void } | null>(null);
+const typeFilterOptions = [
+  { value: '', label: '全部' },
+  ...OUTAGE_TYPE_FILTER_OPTIONS,
+  { value: COMPARE_TAB, label: '对比分析' }
+];
 
 const query = reactive({
   templateCode: '',
@@ -797,6 +908,7 @@ const query = reactive({
 });
 
 const isArrearsTab = computed(() => query.templateCode === 'ARREARS');
+const isCompareTab = computed(() => query.templateCode === COMPARE_TAB);
 
 const dialog = reactive({
   visible: false,
@@ -836,15 +948,155 @@ const accountEditor = reactive({
   originalNo: '',
   accountNo: '',
   accountName: '',
+  meterNo: '',
+  phone: '',
   address: ''
+});
+
+type LibKey = 'manual' | 'gis';
+/** 人工库与 GIS 智能停水库的户号归属，form.accounts 为两者并集 */
+const manualNos = ref(new Set<string>());
+const gisNos = ref(new Set<string>());
+const libMeta = ref<Pick<AccountLibs, 'legacy' | 'history'>>({ legacy: false, history: [] });
+const libTab = ref<LibKey | 'all'>('manual');
+const accountSectionRef = ref<HTMLElement>();
+
+const setLibs = (libs: AccountLibs) => {
+  manualNos.value = new Set(libs.manual);
+  gisNos.value = new Set(libs.gis);
+  libMeta.value = { legacy: libs.legacy, history: libs.history };
+};
+const currentLibs = (): AccountLibs => ({ manual: [...manualNos.value], gis: [...gisNos.value], ...libMeta.value });
+const formMetrics = computed(() => metricsOf(countLibs(currentLibs())));
+/** 对齐仅差前导零的户号 */
+const syncLibs = () => {
+  const result = alignLibs(form.accounts, currentLibs());
+  if (result.aligned) {
+    form.accounts = result.accounts;
+    setLibs(result.libs);
+  }
+  return result.aligned ? `，其中 ${result.aligned} 户已忽略前导零差异匹配` : '';
+};
+
+const missingCount = computed(() => (form.accounts || []).filter(needsFill).length);
+const filling = ref(false);
+const fillProgress = ref('');
+const fillHint = ref('');
+const REMOTE_BATCH = 40;
+const REMOTE_LIMIT = 200;
+let fillRound = 0;
+/** 本轮已向营收查过的户号，再次点击时接着往后查 */
+let remoteTried = new Set<string>();
+
+const stopFilling = () => {
+  fillRound += 1;
+  filling.value = false;
+  fillProgress.value = '';
+  fillHint.value = '';
+  remoteTried = new Set();
+};
+
+const missingNos = () => form.accounts.filter(needsFill).map((row) => String(row.accountNo));
+
+const applyFilled = (list: WaterOutageAccountItem[] | undefined, filled: Set<string>) => {
+  const byNo = new Map(form.accounts.map((row) => [String(row.accountNo), row]));
+  for (const item of list || []) {
+    const no = String(item.accountNo);
+    const row = byNo.get(no);
+    if (row && fillBlanks(row, item)) filled.add(no);
+  }
+};
+
+/** 自动补全只查本系统历史名单；手动点击时再按需查营收 */
+const fillAccounts = async (silent: boolean) => {
+  if (dialog.readonly || (filling.value && !silent)) return;
+  const nos = missingNos();
+  if (!nos.length) return;
+  const round = ++fillRound;
+  const stale = () => round !== fillRound || !dialog.visible;
+  const filled = new Set<string>();
+  filling.value = true;
+  fillProgress.value = '';
+  fillHint.value = '';
+  try {
+    let remoteReady = false;
+    for (let i = 0; i < nos.length && !stale(); i += 5000) {
+      const res = await fillWaterOutageAccounts(nos.slice(i, i + 5000));
+      if (stale()) return;
+      applyFilled(res?.accounts, filled);
+      remoteReady = !!res?.remoteReady;
+    }
+    const left = missingNos().filter((no) => !remoteTried.has(no));
+    if (silent) {
+      if (left.length && remoteReady) fillHint.value = `还有 ${left.length} 户缺户名或地址，可点「补全档案」从营收查询。`;
+      else if (left.length) fillHint.value = `还有 ${left.length} 户未在历史名单中找到户名或地址，可导入名单补齐或逐条编辑。`;
+      return;
+    }
+    let note = '';
+    if (remoteReady) {
+      const todo = left.slice(0, REMOTE_LIMIT);
+      for (let i = 0; i < todo.length; i += REMOTE_BATCH) {
+        fillProgress.value = `查询营收 ${i}/${todo.length}`;
+        const batch = todo.slice(i, i + REMOTE_BATCH);
+        const res = await fillWaterOutageAccounts(batch, true);
+        if (stale()) return;
+        applyFilled(res?.accounts, filled);
+        if (!res?.remoteReady) {
+          note = `${res?.message || '营收用户信息接口不可用'}，已停止查询。`;
+          break;
+        }
+        batch.forEach((no) => remoteTried.add(no));
+      }
+      const rest = missingNos().filter((no) => !remoteTried.has(no)).length;
+      if (!note && rest) note = `还有 ${rest} 户未查，再次点击可继续。`;
+    } else if (left.length) {
+      note = '营收用户信息接口未接通，仅查询了本系统历史名单。';
+    }
+    if (missingCount.value || note) {
+      fillHint.value = `已补全 ${filled.size} 户，仍有 ${missingCount.value} 户缺户名或地址。${note}`;
+    }
+    if (filled.size) ElMessage.success(`已补全 ${filled.size} 户档案，保存后生效`);
+    else ElMessage.info('没有查到可补全的档案');
+  } catch {
+    if (!stale() && !silent) {
+      fillHint.value = `${filled.size ? `已补全 ${filled.size} 户，` : ''}补全服务暂不可用，请稍后重试或导入名单补齐。`;
+      ElMessage.warning('档案补全失败');
+    }
+  } finally {
+    if (round === fillRound) {
+      filling.value = false;
+      fillProgress.value = '';
+    }
+  }
+};
+
+const kindOf = (no: string): CompareKind => {
+  const key = String(no);
+  if (!gisNos.value.has(key)) return 'manual';
+  return manualNos.value.has(key) ? 'both' : 'gis';
+};
+const activeLib = (): LibKey => (libTab.value === 'gis' ? 'gis' : 'manual');
+const libSet = (key: LibKey) => (key === 'gis' ? gisNos : manualNos);
+
+const LIB_TEXT = {
+  manual: { title: '人工库', hint: '人工核实的受影响户号，可逐个添加或按模板导入', empty: '添加或导入后，名单会显示在这里' },
+  gis: { title: 'GIS 智能停水库', hint: 'GIS 圈选或爆管分析回传的受影响户号；缺户名地址时可补全档案，或导入 GIS 导出的名单', empty: '在 GIS 地图圈选后，户号会自动回传到这里' },
+  all: { title: '生效名单', hint: '两库合并去重后的名单，供水查询和播报以此为准', empty: '维护人工库或 GIS 智能停水库后显示' }
+} as const;
+const libText = computed(() => LIB_TEXT[libTab.value]);
+const libAccounts = computed(() => {
+  const list = form.accounts || [];
+  if (libTab.value === 'all') return list;
+  const members = libSet(libTab.value).value;
+  return list.filter((row) => members.has(String(row.accountNo)));
 });
 
 const filteredAccounts = computed(() => {
   const kw = accountKeyword.value.trim().toLowerCase();
-  const list = form.accounts || [];
+  const list = libAccounts.value;
   if (!kw) return list;
   return list.filter((row) =>
-    [row.accountNo, row.accountName, row.address].some((value) => String(value || '').toLowerCase().includes(kw))
+    [row.accountNo, row.accountName, row.meterNo, row.phone, row.address].some((value) => String(value || '').toLowerCase().includes(kw))
   );
 });
 
@@ -853,7 +1105,7 @@ const pagedAccounts = computed(() => {
   return filteredAccounts.value.slice(start, start + accountPageSize);
 });
 
-watch(accountKeyword, () => {
+watch([accountKeyword, libTab], () => {
   accountPage.value = 1;
 });
 
@@ -989,8 +1241,61 @@ const switchType = (value: string) => {
     return;
   }
   router.replace({ path: '/callcenter/water-outage', query: value ? { type: value } : {} });
-  reload();
+  if (value !== COMPARE_TAB) reload();
 };
+
+type CompareData = { notice: ReportNotice; libs: AccountLibs; accounts: WaterOutageAccountItem[] };
+const compareDialog = reactive({
+  visible: false,
+  report: false,
+  data: null as CompareData | null,
+  editRow: null as WaterOutageNotice | null
+});
+const showCompare = (data: CompareData, report: boolean, editRow: WaterOutageNotice | null) => {
+  Object.assign(compareDialog, { data, report, editRow, visible: true });
+};
+const metricsCache = new WeakMap<WaterOutageNotice, CompareMetrics>();
+const rowMetrics = (row: WaterOutageNotice) => {
+  let m = metricsCache.get(row);
+  if (!m) metricsCache.set(row, (m = metricsOf(countOfNotice(row))));
+  return m;
+};
+const openCompare = async (row: WaterOutageNotice, report = false) => {
+  const detail = await getWaterOutageNotice(row.id);
+  const { libs, accounts } = loadLibs(detail);
+  showCompare(
+    {
+      notice: { ...detail, templateLabel: detail.templateLabel || templateLabel(detail.templateCode) },
+      libs,
+      accounts
+    },
+    report,
+    detail.status === 'DRAFT' || detail.status === 'ACTIVE' ? detail : null
+  );
+};
+const editFromCompare = async () => {
+  const row = compareDialog.editRow;
+  compareDialog.visible = false;
+  if (row) await editManualLib(row);
+};
+const editManualLib = async (row: WaterOutageNotice) => {
+  await openEdit(row);
+  focusAccounts();
+};
+const focusAccounts = () => {
+  libTab.value = 'manual';
+  window.setTimeout(() => accountSectionRef.value?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
+};
+const openFormCompare = (report: boolean) =>
+  showCompare(
+    {
+      notice: { ...form, noticeNo: editingNoticeNo, templateLabel: templateLabel(form.templateCode) },
+      libs: currentLibs(),
+      accounts: [...form.accounts]
+    },
+    report,
+    null
+  );
 
 const pickTemplate = (value: string) => {
   if (dialog.mode !== 'create' || dialog.readonly) return;
@@ -999,6 +1304,10 @@ const pickTemplate = (value: string) => {
 };
 
 const reload = async () => {
+  if (isCompareTab.value) {
+    await comparePanelRef.value?.reload();
+    return;
+  }
   loading.value = true;
   try {
     const data = await listWaterOutageNotices({ ...query });
@@ -1103,15 +1412,17 @@ const loadMapUrl = async (opts: { silent?: boolean } = {}) => {
   return mapUrlInflight;
 };
 
-/** 由地图圈选带入的户号；不在其中的视为手工添加或导入，重新圈选时保留 */
-let mapAccountNos = new Set<string>();
+let editingNoticeNo: string | undefined;
 /** 地图带着已保存范围加载时，首次回传的同一范围不覆盖名单 */
 let pendingEchoGeom = '';
 const GIS_SCOPE_PATTERN = /^GIS圈选(受影响用户 \d+ 户|范围)$/;
 
 const resetForm = () => {
   Object.assign(form, emptyForm());
-  mapAccountNos = new Set();
+  setLibs(emptyLibs());
+  stopFilling();
+  editingNoticeNo = undefined;
+  libTab.value = 'manual';
   pendingEchoGeom = '';
   accountKeyword.value = '';
   accountPage.value = 1;
@@ -1148,11 +1459,10 @@ const fillForm = (detail: WaterOutageNotice) => {
   form.emergencyPoints = [...(detail.emergencyPoints || [])];
   form.accounts = [...(detail.accounts || [])];
   form.extra = { ...(detail.extra || {}) };
-  const savedManual = form.extra.manualAccountNos;
-  if (form.geomJson || Array.isArray(savedManual)) {
-    const manual = new Set<string>(Array.isArray(savedManual) ? savedManual.map(String) : []);
-    mapAccountNos = new Set(form.accounts.map((row) => String(row.accountNo)).filter((no) => !manual.has(no)));
-  }
+  editingNoticeNo = detail.noticeNo;
+  const loaded = loadLibs(detail);
+  if (form.templateCode !== 'ARREARS') form.accounts = [...loaded.accounts];
+  setLibs(loaded.libs);
 };
 
 const openEdit = async (row: WaterOutageNotice) => {
@@ -1174,6 +1484,7 @@ const openView = async (row: WaterOutageNotice) => {
   const detail = await getWaterOutageNotice(row.id);
   viewNotice.value = detail;
   fillForm(detail);
+  if (!manualNos.value.size && gisNos.value.size) libTab.value = 'gis';
   dialog.mode = 'view';
   dialog.readonly = true;
   dialog.id = row.id;
@@ -1188,10 +1499,12 @@ const openView = async (row: WaterOutageNotice) => {
 const onTemplateChange = () => {
   form.accounts = [];
   form.geomJson = '';
-  mapAccountNos = new Set();
+  setLibs(emptyLibs());
+  stopFilling();
   pendingEchoGeom = '';
   const restExtra = { ...(form.extra || {}) };
   delete restExtra.burstPoint;
+  delete restExtra.accountLibs;
   delete restExtra.manualAccountNos;
   form.extra = restExtra;
   if (GIS_SCOPE_PATTERN.test(String(form.impactScope || '').trim())) form.impactScope = '';
@@ -1228,24 +1541,35 @@ const onMapKeydown = (event: KeyboardEvent) => {
   }
 };
 
-/** 用新的圈选结果替换上次圈选的户号，保留手工维护的户号和已填写的信息 */
+const reloadMapForLib = async () => {
+  await reloadMap();
+  await nextTick();
+  mapFrameRef.value?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+};
+
+/** 用新的圈选结果替换 GIS 库，人工库和已填写的信息保留 */
 const applyMapAccounts = (incoming: WaterOutageAccountItem[]) => {
   const existing = new Map(form.accounts.map((row) => [String(row.accountNo), row]));
-  const manual = form.accounts.filter((row) => !mapAccountNos.has(String(row.accountNo)));
-  const manualNos = new Set(manual.map((row) => String(row.accountNo)));
   const nextMapNos = new Set<string>();
   const fromMap: WaterOutageAccountItem[] = [];
   for (const row of incoming) {
     const no = String(row.accountNo ?? '').trim();
-    if (!no || manualNos.has(no) || nextMapNos.has(no)) continue;
+    if (!no || nextMapNos.has(no)) continue;
     nextMapNos.add(no);
-    fromMap.push({ ...row, ...(existing.get(no) || {}), accountNo: no });
+    const next = { ...(existing.get(no) || {}), accountNo: no };
+    fillBlanks(next, row);
+    fromMap.push(next);
   }
-  mapAccountNos = nextMapNos;
-  form.accounts = [...fromMap, ...manual];
+  const manual = form.accounts.filter((row) => manualNos.value.has(String(row.accountNo)));
+  gisNos.value = nextMapNos;
+  libMeta.value.legacy = false;
+  form.accounts = [...fromMap, ...manual.filter((row) => !nextMapNos.has(String(row.accountNo)))];
+  const alignedTip = syncLibs();
   accountPage.value = 1;
   accountKeyword.value = '';
-  return { mapCount: fromMap.length, manualCount: manual.length };
+  fillHint.value = '';
+  void fillAccounts(true);
+  return { mapCount: fromMap.length, manualCount: manual.length, alignedTip };
 };
 
 const applyLegacyMapResult = (data: any) => {
@@ -1258,6 +1582,8 @@ const applyLegacyMapResult = (data: any) => {
         .map((a: any) => ({
           accountNo: String(a.accountNo),
           accountName: a.accountName,
+          meterNo: a.meterNo,
+          phone: a.phone,
           address: a.address,
           remark: a.remark
         }))
@@ -1278,7 +1604,6 @@ const geometryKey = (geometry: unknown) => {
 
 const applyGisAffectedUsersResult = (payload: any) => {
   const geometry = payload?.geometry;
-  const userIds = Array.isArray(payload?.userIds) ? payload.userIds : [];
   const burstPoint = payload?.burstPoint;
 
   if (pendingEchoGeom) {
@@ -1291,14 +1616,7 @@ const applyGisAffectedUsersResult = (payload: any) => {
     form.geomJson = typeof geometry === 'string' ? geometry : JSON.stringify(geometry);
   }
 
-  const accounts: WaterOutageAccountItem[] = [];
-  const seen = new Set<string>();
-  for (const id of userIds) {
-    const accountNo = String(id ?? '').trim();
-    if (!accountNo || seen.has(accountNo)) continue;
-    seen.add(accountNo);
-    accounts.push({ accountNo });
-  }
+  const accounts = parseGisUsers(payload);
   const result = applyMapAccounts(accounts);
 
   const scope = String(form.impactScope || '').trim();
@@ -1330,8 +1648,8 @@ const onMapMessage = (event: MessageEvent) => {
     if (!result) return;
     ElMessage.success(
       result.manualCount
-        ? `已回填圈选 ${result.mapCount} 户，保留手工维护 ${result.manualCount} 户`
-        : `已回填 ${result.mapCount} 户`
+        ? `GIS 智能停水库已更新 ${result.mapCount} 户，对比置信度 ${fmtPct(formMetrics.value.confidence)}${result.alignedTip}`
+        : `GIS 智能停水库已回填 ${result.mapCount} 户`
     );
     return;
   }
@@ -1348,45 +1666,43 @@ const resetImportUpload = () => {
   importUploadKey.value += 1;
 };
 
-const mergeAccounts = (incoming: WaterOutageAccountItem[]) => {
-  const seen = new Map(form.accounts.map((a) => [a.accountNo, a]));
+const mergeAccounts = (incoming: WaterOutageAccountItem[], lib: LibKey) => {
+  const seen = new Map(form.accounts.map((a) => [String(a.accountNo), a]));
+  const members = libSet(lib).value;
   let added = 0;
   let dup = 0;
   for (const row of incoming) {
     const no = String(row.accountNo || '').trim();
     if (!no) continue;
+    if (members.has(no)) dup += 1;
+    else {
+      members.add(no);
+      added += 1;
+    }
     const current = seen.get(no);
     if (current) {
-      dup += 1;
       // 已在名单中的户号，用导入内容补齐空缺信息
-      for (const key of ['accountName', 'meterNo', 'address', 'phone', 'remark'] as const) {
-        if (!current[key] && row[key]) current[key] = row[key];
-      }
+      fillBlanks(current, row);
       continue;
     }
-    seen.set(no, row);
-    form.accounts.push(row);
-    added += 1;
+    const item = { ...row, accountNo: no };
+    seen.set(no, item);
+    form.accounts.push(item);
   }
-  return { added, dup };
+  return { added, dup, alignedTip: syncLibs() };
 };
 
-const onImportFile = async (file: UploadFile, mode: 'replace' | 'append' = 'replace') => {
+const onImportFile = async (file: UploadFile) => {
   if (!file.raw || importing.value) return;
   importing.value = true;
+  const lib = activeLib();
   try {
     const result = await previewWaterOutageImport(file.raw);
-    const rows = result.accounts || [];
-    if (mode === 'append') {
-      const { added, dup } = mergeAccounts(rows);
-      ElMessage.success(
-        `追加 ${added} 户，重复跳过 ${dup}，文件内无效 ${result.skippedCount}；当前共 ${form.accounts.length} 户`
-      );
-    } else {
-      form.accounts = rows;
-      mapAccountNos = new Set();
-      ElMessage.success(`有效 ${result.validCount} 户，跳过 ${result.skippedCount}`);
-    }
+    const { added, dup, alignedTip } = mergeAccounts(result.accounts || [], lib);
+    ElMessage.success(
+      `${LIB_TEXT[lib].title}新增 ${added} 户${alignedTip}，重复跳过 ${dup}，文件内无效 ${result.skippedCount}；当前共 ${libSet(lib).value.size} 户`
+    );
+    void fillAccounts(true);
   } catch (e: any) {
     ElMessage.error(e?.message || '导入失败');
   } finally {
@@ -1401,24 +1717,33 @@ const onImportExceed = (files: File[], mode: 'replace' | 'append') => {
   if (mode === 'append') appendUploadRef.value?.clearFiles();
   else importUploadRef.value?.clearFiles();
   const raw = files[0] as UploadRawFile;
-  onImportFile({ name: raw.name, raw, status: 'ready', uid: Date.now() } as UploadFile, mode);
+  onImportFile({ name: raw.name, raw, status: 'ready', uid: Date.now() } as UploadFile);
+};
+
+/** 生效名单只保留仍属于任一库的户号 */
+const pruneAccounts = () => {
+  form.accounts = form.accounts.filter((row) => {
+    const no = String(row.accountNo);
+    return manualNos.value.has(no) || gisNos.value.has(no);
+  });
 };
 
 const clearAccounts = async () => {
-  if (dialog.readonly || !form.accounts.length) return;
-  await ElMessageBox.confirm(`确认清空当前 ${form.accounts.length} 户？`, '清空户号', { type: 'warning' });
-  form.accounts = [];
-  mapAccountNos = new Set();
+  const lib = activeLib();
+  const size = libSet(lib).value.size;
+  if (dialog.readonly || !size) return;
+  await ElMessageBox.confirm(`确认清空${LIB_TEXT[lib].title}的 ${size} 户？另一库的户号不受影响。`, '清空户号', { type: 'warning' });
+  libSet(lib).value = new Set();
+  libMeta.value.legacy = false;
+  pruneAccounts();
   accountPage.value = 1;
   resetImportUpload();
 };
 
 const removeAccount = (accountNo: string) => {
   if (dialog.readonly) return;
-  const index = form.accounts.findIndex((row) => row.accountNo === accountNo);
-  if (index < 0) return;
-  form.accounts.splice(index, 1);
-  mapAccountNos.delete(String(accountNo));
+  libSet(activeLib()).value.delete(String(accountNo));
+  pruneAccounts();
   const maxPage = Math.max(1, Math.ceil(filteredAccounts.value.length / accountPageSize) || 1);
   if (accountPage.value > maxPage) accountPage.value = maxPage;
 };
@@ -1428,6 +1753,8 @@ const openAccountEditor = (row?: WaterOutageAccountItem) => {
   accountEditor.originalNo = row?.accountNo || '';
   accountEditor.accountNo = row?.accountNo || '';
   accountEditor.accountName = row?.accountName || '';
+  accountEditor.meterNo = row?.meterNo || '';
+  accountEditor.phone = row?.phone || '';
   accountEditor.address = row?.address || '';
   accountEditor.visible = true;
 };
@@ -1438,28 +1765,31 @@ const saveAccountEditor = () => {
     ElMessage.warning('请填写户号');
     return;
   }
-  const duplicated = form.accounts.some(
-    (row) => row.accountNo === accountNo && row.accountNo !== accountEditor.originalNo
-  );
-  if (duplicated) {
-    ElMessage.warning('该户号已在名单中');
+  const members = libSet(activeLib()).value;
+  const original = accountEditor.originalNo;
+  const same = accountNo === original ? '' : findSameNo([...members].filter((no) => no !== original), accountNo);
+  if (same) {
+    ElMessage.warning(`该户号已在${LIB_TEXT[activeLib()].title}中${same === accountNo ? '' : `（${same}）`}`);
     return;
   }
-  if (accountEditor.originalNo) {
-    const current = form.accounts.find((row) => row.accountNo === accountEditor.originalNo);
-    if (current) {
-      if (accountNo !== accountEditor.originalNo) mapAccountNos.delete(accountEditor.originalNo);
-      current.accountNo = accountNo;
-      current.accountName = accountEditor.accountName.trim() || undefined;
-      current.address = accountEditor.address.trim() || undefined;
-    }
-  } else {
-    form.accounts.push({
-      accountNo,
-      accountName: accountEditor.accountName.trim() || undefined,
-      address: accountEditor.address.trim() || undefined
-    });
+  const keys = ['accountName', 'meterNo', 'phone', 'address'] as const;
+  const find = (no: string) => form.accounts.find((row) => String(row.accountNo) === no);
+  if (original && original !== accountNo) {
+    const previous = find(original);
+    members.delete(original);
+    if (previous && !gisNos.value.has(original) && !find(accountNo)) previous.accountNo = accountNo;
   }
+  members.add(accountNo);
+  const current = find(accountNo);
+  const target: WaterOutageAccountItem = current || { accountNo };
+  for (const key of keys) {
+    const value = accountEditor[key].trim() || undefined;
+    // 新加入时不覆盖另一库带入的信息
+    target[key] = original ? value : value || target[key];
+  }
+  if (!current) form.accounts.push(target);
+  pruneAccounts();
+  syncLibs();
   accountEditor.visible = false;
 };
 
@@ -1473,15 +1803,7 @@ const downloadTemplate = async () => {
   window.URL.revokeObjectURL(url);
 };
 
-const buildExtra = () => {
-  const extra = { ...(form.extra || {}) };
-  delete extra.manualAccountNos;
-  if (form.geomJson || mapAccountNos.size) {
-    const manual = form.accounts.map((row) => String(row.accountNo)).filter((no) => !mapAccountNos.has(no));
-    if (manual.length || !form.geomJson) extra.manualAccountNos = manual;
-  }
-  return extra;
-};
+const buildExtra = () => (form.templateCode === 'ARREARS' ? { ...(form.extra || {}) } : writeLibs(form.extra, currentLibs(), nowText()));
 
 const buildPayload = (status: 'DRAFT' | 'ACTIVE'): WaterOutageSaveRequest => ({
   templateCode: form.templateCode,
@@ -1725,10 +2047,10 @@ onMounted(() => {
     nowMs.value = Date.now();
   }, 15000);
   const type = String(route.query.type || '');
-  if (type === 'ARREARS' || type === 'PLANNED' || type === 'TEMPORARY') {
+  if (type === 'ARREARS' || type === 'PLANNED' || type === 'TEMPORARY' || type === COMPARE_TAB) {
     query.templateCode = type;
   }
-  if (!isArrearsTab.value) {
+  if (!isArrearsTab.value && !isCompareTab.value) {
     reload();
   }
   // 不在进页时预拉 GIS（内网常超时）；打开计划/临时地图时再请求
@@ -1852,6 +2174,72 @@ onUnmounted(() => {
 }
 .type-dot--ARREARS {
   background: #ef4444;
+}
+.type-dot--COMPARE {
+  background: #8b5cf6;
+}
+
+.conf-chip {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: #f3f4f6;
+  color: #6b7280;
+  font-size: 12px;
+  cursor: pointer;
+}
+.conf-chip--high {
+  background: #ecfdf3;
+  color: #15803d;
+}
+.conf-chip--mid {
+  background: #fff7ed;
+  color: #c2410c;
+}
+.conf-chip--low {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.fill-hint {
+  margin-bottom: 8px;
+  color: #b45309;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.lib-tabs {
+  display: flex;
+  margin-bottom: 10px;
+}
+
+.compare-block {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e8edf3;
+  border-radius: 8px;
+  background: #fff;
+}
+.compare-block__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.compare-block__head strong {
+  color: #1f2a37;
+  font-size: 13px;
+}
+.compare-block__head span {
+  margin-left: 8px;
+  color: #8a94a6;
+  font-size: 12px;
+}
+.compare-block__text {
+  margin: 8px 0 0;
+  color: #4b5563;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .filter-right {

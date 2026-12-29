@@ -199,6 +199,12 @@ export const constantRoutes: RouteRecordRaw[] = [
           }
         ]
       },
+      {
+        path: 'workstats',
+        component: () => import('@/views/water-hotline/report/DetailView.vue'),
+        name: 'WaterHotlineReportWorkStats',
+        meta: { title: '工单统计分析', icon: 'chart', reportId: 'workstats' }
+      },
       // 兼容旧路径
       { path: 'traffic', redirect: '/water-report/legacy/traffic', hidden: true },
       { path: 'detail', redirect: '/water-report/legacy/detail', hidden: true },

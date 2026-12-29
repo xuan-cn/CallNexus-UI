@@ -48,7 +48,16 @@ export const metricDefs = {
   callbackRate: { name: '回调及时率', unit: '%' },
   answerCnt: { name: '接听量', unit: '通' },
   judgeCnt: { name: '判定处理量', unit: '件' },
-  avgHandleSec: { name: '平均处理时长', unit: '秒' }
+  avgHandleSec: { name: '平均处理时长', unit: '秒' },
+  repairRate: { name: '抢修率', unit: '%' },
+  wsTotal: { name: '工单总量', unit: '件' },
+  wsConsult: { name: '咨询类工单', unit: '件' },
+  wsOther: { name: '非咨询类工单', unit: '件' },
+  wsHandled: { name: '部门处理量', unit: '件' },
+  wsOntimeRate: { name: '及时率', unit: '%' },
+  wsSatRate: { name: '满意率', unit: '%' },
+  wsFinishRate: { name: '办结率', unit: '%' },
+  wsRepairRate: { name: '抢修率', unit: '%' }
 }
 
 /** 现网客户导出习惯四表 */
@@ -90,6 +99,7 @@ export const legacyReports = [
       'finishCnt',
       'finishRate',
       'satRate',
+      'repairRate',
       'passRate',
       'accuracyRate'
     ],
@@ -154,7 +164,7 @@ export const planReports = [
     group: 'plan',
     category: '运营分析',
     dims: ['处置单位', '工单类别'],
-    metrics: ['assignCnt', 'ontimeRate', 'overtimeCnt', 'visitCnt', 'visitDoneRate', 'satRate', 'resendCnt'],
+    metrics: ['assignCnt', 'ontimeRate', 'overtimeCnt', 'visitCnt', 'visitDoneRate', 'satRate', 'finishRate', 'repairRate', 'resendCnt'],
     users: '维修单位、服务质量部',
     icon: '08',
     color: '#c2410c',
@@ -220,7 +230,19 @@ export const reportGroups = [
   }
 ]
 
-export const reportCatalog = [...legacyReports, ...planReports, opinionReport]
+export const workStatsReport = {
+  id: 'workstats',
+  name: '工单统计分析',
+  group: 'plan',
+  category: '工单统计',
+  dims: ['工单类别', '工单主题', '区域', '部门'],
+  metrics: ['wsTotal', 'wsConsult', 'wsOther', 'wsHandled', 'wsOntimeRate', 'wsSatRate', 'wsFinishRate', 'wsRepairRate'],
+  users: '客服中心、各部门',
+  icon: '00',
+  color: '#0f766e'
+}
+
+export const reportCatalog = [workStatsReport, ...legacyReports, ...planReports, opinionReport]
 
 export const REPORT_PATH = {
   traffic: '/water-report/legacy/traffic',

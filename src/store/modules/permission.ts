@@ -50,6 +50,7 @@ export const usePermissionStore = defineStore('permission', () => {
   const generateRoutes = async (): Promise<RouteRecordRaw[]> => {
     const res = await getRouters();
     const { data } = res;
+    attachWorkStatsMenu(data as any[]);
     const sdata = JSON.parse(JSON.stringify(data));
     const rdata = JSON.parse(JSON.stringify(data));
     const defaultData = JSON.parse(JSON.stringify(data));
@@ -127,6 +128,28 @@ export const usePermissionStore = defineStore('permission', () => {
     setSidebarRouters
   };
 });
+
+/**
+ * 「工单统计分析」菜单：随已授权的运营分析报表显示，无需额外执行菜单 SQL。
+ * 后续若在 sys_menu 中配置同路径菜单，则以后台配置为准。
+ */
+const attachWorkStatsMenu = (routes: any[] = []) => {
+  const root = routes.find((r) => r?.path === '/water-report' && Array.isArray(r.children));
+  if (!root || root.children.some((c: any) => c.path === 'workstats')) return;
+  const allowed = root.children.some((group: any) =>
+    (group.children || []).some(
+      (c: any) => !c.hidden && c.component === 'water-hotline/report/DetailView' && ['flow', 'sla'].includes(c.path)
+    )
+  );
+  if (!allowed) return;
+  root.children.unshift({
+    name: 'Workstats',
+    path: 'workstats',
+    hidden: false,
+    component: 'water-hotline/report/DetailView',
+    meta: { title: '工单统计分析', icon: 'chart', noCache: false, link: null, reportId: 'workstats' }
+  });
+};
 
 // 动态路由遍历，验证是否具备权限
 export const filterDynamicRoutes = (routes: RouteRecordRaw[]) => {

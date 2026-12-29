@@ -8,7 +8,8 @@
             <el-tag size="small" effect="light" type="primary">{{ catalog.category || '统计报表' }}</el-tag>
             <el-tag v-if="sheetLoading" size="small" effect="plain" type="warning">明细加载中</el-tag>
           </div>
-          <p>{{ periodLabel }} · {{ sheetRows.length }} 行</p>
+          <p v-if="isWorkStats">{{ periodLabel }} · {{ sections.length }} 张统计表</p>
+          <p v-else>{{ periodLabel }} · {{ sheetRows.length }} 行</p>
         </div>
         <div class="filters">
           <el-radio-group v-model="period" size="small" @change="onPeriodChange">
@@ -62,7 +63,7 @@
         <div class="kpi-card__body">
           <div class="kpi-card__value">
             {{ formatVal(k.current, k.unit) }}
-            <small v-if="k.unit">{{ k.unit }}</small>
+            <small v-if="showUnit(k.current, k.unit)">{{ k.unit }}</small>
           </div>
           <div class="kpi-card__cmp">
             <span :class="deltaClass(k.yoyDelta)">同 {{ fmtDelta(k.yoyDelta) }}</span>
@@ -80,7 +81,9 @@
       <p class="ai-summary-card__body">{{ aiSummary || '正在生成…' }}</p>
     </section>
 
-    <el-card shadow="never" class="trend-card" v-loading="summaryLoading">
+    <WorkStatsSections v-if="isWorkStats" ref="workStatsRef" :sections="sections" :loading="sheetLoading" :range="loadedRange" />
+
+    <el-card v-if="!isWorkStats" shadow="never" class="trend-card" v-loading="summaryLoading">
       <template #header>
         <div class="sheet-head">
           <div>
@@ -108,7 +111,7 @@
       <el-empty v-if="!sheetLoading && !categoryChartItems.length" description="暂无类型数据" :image-size="72" />
     </el-card>
 
-    <el-card shadow="never" class="sheet-card" v-loading="sheetLoading">
+    <el-card v-if="!isWorkStats" shadow="never" class="sheet-card" v-loading="sheetLoading">
       <template #header>
         <div class="sheet-head">
           <div>
@@ -158,13 +161,13 @@
           <el-table-column label="本期" min-width="108" align="right">
             <template #default="{ row }">
               <strong class="cmp-cur">{{ formatVal(row.current, row.unit) }}</strong>
-              <small class="cmp-unit">{{ row.unit || '' }}</small>
+              <small v-if="showUnit(row.current, row.unit)" class="cmp-unit">{{ row.unit || '' }}</small>
             </template>
           </el-table-column>
           <el-table-column label="同比期" min-width="100" align="right">
             <template #default="{ row }">
               <span class="cmp-base">{{ formatVal(row.yoyValue, row.unit) }}</span>
-              <small class="cmp-unit">{{ row.unit || '' }}</small>
+              <small v-if="showUnit(row.yoyValue, row.unit)" class="cmp-unit">{{ row.unit || '' }}</small>
             </template>
           </el-table-column>
           <el-table-column label="同比" min-width="92" align="right">
@@ -175,7 +178,7 @@
           <el-table-column label="环比期" min-width="100" align="right">
             <template #default="{ row }">
               <span class="cmp-base">{{ formatVal(row.momValue, row.unit) }}</span>
-              <small class="cmp-unit">{{ row.unit || '' }}</small>
+              <small v-if="showUnit(row.momValue, row.unit)" class="cmp-unit">{{ row.unit || '' }}</small>
             </template>
           </el-table-column>
           <el-table-column label="环比" min-width="92" align="right">
@@ -209,6 +212,7 @@ import FileSaver from 'file-saver'
 import { reportCatalog, metricDefs } from './catalog.js'
 import { getWaterHotlineReport, exportWaterHotlineReport } from '@/api/callcenter/water-hotline-stats'
 import { blobValidate } from '@/utils/callnexus'
+import WorkStatsSections from './WorkStatsSections.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -235,6 +239,10 @@ const reportId = computed(() => {
   return undefined
 })
 const catalog = computed(() => reportCatalog.find((r) => r.id === reportId.value))
+const isWorkStats = computed(() => reportId.value === 'workstats')
+const workStatsRef = ref(null)
+const sections = ref([])
+const loadedRange = ref([])
 
 const summaryLoading = ref(false)
 const sheetLoading = ref(false)
@@ -356,7 +364,12 @@ function onPeriodChange() {
   loadData()
 }
 
+function showUnit(v, unit) {
+  return !!unit && !(isWorkStats.value && v === '—')
+}
+
 function formatVal(v, unit) {
+  if (isWorkStats.value && v === '—') return '—'
   if (v === null || v === undefined || v === '' || v === '—') {
     return unit === '%' || unit === '分' || unit === '轮' ? '0' : '0'
   }
@@ -543,6 +556,15 @@ function applyReportPayload(data, { sheetOnly = false } = {}) {
     aiSummary.value = String(data?.aiSummary || data?.agentSummary || '').trim()
   }
   if (data?.sheet) liveSheet.value = data.sheet
+  if (isWorkStats.value) {
+    sections.value = Array.isArray(data?.sections) ? data.sections : []
+    loadedRange.value = [data?.beginDate, data?.endDate]
+    if (!sections.value.length) {
+      // 旧版后端对未知报表会回落到日报
+      kpis.value = []
+      aiSummary.value = ''
+    }
+  }
 }
 
 /** 指标 → 业务页 */
@@ -577,6 +599,7 @@ function resolveBizTarget(metricKey = '', dim = '', dimValue = '') {
     'overtimeRate',
     'finishCnt',
     'finishRate',
+    'repairRate',
     'resendCnt',
     'urgeCnt',
     'stopCnt',
@@ -640,7 +663,8 @@ function resolveBizTarget(metricKey = '', dim = '', dimValue = '') {
     feedbackCnt: '信息反馈',
     complainCnt: '业务投诉',
     waterFeeCnt: '业务咨询',
-    outageCnt: '业务咨询'
+    outageCnt: '业务咨询',
+    repairRate: '业务报修'
   }
   if (metricCategory[key] && !dim) {
     query.bizCategory = metricCategory[key]
@@ -682,6 +706,11 @@ function resolveTicketMenuPath(ticketKind) {
 
 function onKpiClick(k) {
   if (!k?.key) return
+  if (isWorkStats.value) {
+    activeMetric.value = k.key
+    workStatsRef.value?.openDrill(k.name, k.key)
+    return
+  }
   // 单击只切换趋势指标，不跳转
   activeMetric.value = k.key
 }
@@ -720,6 +749,10 @@ function onSheetRowClick(row) {
 }
 
 function goBizPage({ metric = '', dim = '', dimValue = '', row = null } = {}) {
+  if (isWorkStats.value) {
+    workStatsRef.value?.openDrill(trendMetricLabel.value, metric)
+    return
+  }
   const target = resolveBizTarget(metric, dim, dimValue)
   const query = {}
   Object.entries(target.query || {}).forEach(([k, v]) => {
@@ -756,6 +789,7 @@ async function loadData() {
   summaryLoading.value = true
   sheetLoading.value = true
   liveSheet.value = null
+  sections.value = []
   aiSummary.value = ''
   trendPoints.value = []
   kpis.value = (catalog.value.metrics || []).slice(0, 8).map((key) => ({
@@ -834,6 +868,18 @@ async function handleExport() {
 
 /** 接口不可用时，导出当前页正式表为 CSV，保证演示可用 */
 function exportCurrentSheetCsv(fileName) {
+  if (isWorkStats.value && sections.value.length) {
+    const esc = (v) => `"${(v == null ? '' : String(v)).replace(/"/g, '""')}"`
+    const all = sections.value.flatMap((s) => [
+      esc(s.title),
+      s.columns.map((c) => esc(c.label)).join(','),
+      ...s.rows.map((row) => s.columns.map((c) => esc(row[c.prop])).join(',')),
+      ''
+    ])
+    FileSaver.saveAs(new Blob(['\uFEFF' + all.join('\n')], { type: 'text/csv;charset=utf-8;' }), fileName)
+    ElMessage.success('已导出当前表格（CSV）')
+    return
+  }
   const cols = sheetColumns.value
   const rows = sheetRows.value
   if (!cols.length) {
