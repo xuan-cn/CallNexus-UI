@@ -43,6 +43,17 @@
         <el-alert v-if="modelForm.capability==='EMBEDDING'" class="mb-4" type="info" :closable="false" title="向量维度由模型测试自动检测并保存，避免手工填写错误。" />
         <el-row :gutter="16"><el-col :span="12"><el-form-item label="批量大小"><el-input-number v-model="modelForm.maxBatchSize" :min="1" style="width:100%" /></el-form-item></el-col><el-col :span="12"><el-form-item label="最大输入"><el-input-number v-model="modelForm.maxInputTokens" :min="1" style="width:100%" /></el-form-item></el-col></el-row>
         <el-form-item label="请求参数"><el-input v-model="modelForm.requestOptionsJson" type="textarea" :rows="3" placeholder="OpenAI 请求参数 JSON，可选" /></el-form-item>
+        <el-form-item v-if="modelForm.capability === 'CHAT'" label="前缀缓存预热">
+          <el-switch v-model="warmEnabled" />
+          <template v-if="warmEnabled">
+            <span class="ml-4 mr-2">缓存块大小</span>
+            <el-input-number v-model="warmBlock" :min="16" :max="65536" :precision="0" :step="1" />
+            <span class="ml-2">Token</span>
+            <div class="text-xs text-gray-500 mt-2">
+              仅适用于已开启前缀缓存的 vLLM。需启用轻量决策和固定前缀，首次决策返回后后台预热。块大小请按模型实际配置填写。
+            </div>
+          </template>
+        </el-form-item>
         <el-form-item label="默认/启用"><el-switch v-model="modelForm.defaultModel" active-text="默认模型" class="mr-6" /><el-switch v-model="modelForm.enabled" active-text="启用" /></el-form-item>
       </el-form><template #footer><el-button @click="modelDialog=false">取消</el-button><el-button type="primary" @click="saveModel">保存</el-button></template>
     </el-dialog>
@@ -63,9 +74,46 @@ const modelDefaults = (): AiModelForm => ({ providerId:'', modelCode:'', modelNa
 const providerForm = ref<AiModelProviderForm>(providerDefaults()); const modelForm = ref<AiModelForm>(modelDefaults());
 const load = async () => { loading.value=true; try { const [p,m]=await Promise.all([listModelProviders(),listAiModels()]); providers.value=p.data||[]; models.value=m.data||[]; } finally { loading.value=false; } };
 const editProvider = (row?: AiModelProviderVO) => { providerForm.value=row ? { ...row, apiKey:'' } : providerDefaults(); providerDialog.value=true; };
-const editModel = (row?: AiModelVO) => { modelForm.value=row ? { ...row } : modelDefaults(); modelDialog.value=true; };
+const warmEnabled = ref(false);
+const warmBlock = ref(1056);
+const editModel = (row?: AiModelVO) => {
+  modelForm.value = row ? { ...row } : modelDefaults();
+  warmEnabled.value = false;
+  warmBlock.value = 1056;
+  try {
+    const params = JSON.parse(row?.requestOptionsJson || '{}');
+    if (params?.cnxPrefixWarmup) {
+      warmEnabled.value = params.cnxPrefixWarmup.enabled === true;
+      warmBlock.value = params.cnxPrefixWarmup.blockSize ?? 1056;
+      delete params.cnxPrefixWarmup;
+      modelForm.value.requestOptionsJson = Object.keys(params).length ? JSON.stringify(params, null, 2) : '';
+    }
+  } catch {
+    // Keep invalid JSON visible for correction.
+  }
+  modelDialog.value = true;
+};
 const saveProvider = async () => { const f=providerForm.value; f.id ? await updateModelProvider(f.id,f) : await createModelProvider(f); providerDialog.value=false; proxy?.$modal.msgSuccess('保存成功'); await load(); };
-const saveModel = async () => { const f=modelForm.value; f.id ? await updateAiModel(f.id,f) : await createAiModel(f); modelDialog.value=false; proxy?.$modal.msgSuccess('保存成功'); await load(); };
+const saveModel = async () => {
+  const f = { ...modelForm.value };
+  if (f.capability === 'CHAT' && warmEnabled.value) {
+    if (!Number.isInteger(warmBlock.value) || warmBlock.value < 16 || warmBlock.value > 65536) {
+      return proxy?.$modal.msgError('请填写有效的缓存块大小');
+    }
+    try {
+      const options = JSON.parse(f.requestOptionsJson?.trim() || '{}');
+      if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error();
+      options.cnxPrefixWarmup = { enabled: true, blockSize: warmBlock.value };
+      f.requestOptionsJson = JSON.stringify(options);
+    } catch {
+      return proxy?.$modal.msgError('请求参数必须为 JSON 对象');
+    }
+  }
+  f.id ? await updateAiModel(f.id, f) : await createAiModel(f);
+  modelDialog.value = false;
+  proxy?.$modal.msgSuccess('保存成功');
+  await load();
+};
 const testProvider = async (row: AiModelProviderVO) => { const response = await testModelProvider(row.id); const data = response.data as any; proxy?.$modal.msgSuccess(`${data?.message || '模型服务连接成功'}，发现 ${data?.modelCount ?? 0} 个模型`); };
 const testModel = async (row: AiModelVO) => { const response = await testAiModel(row.id); const data = response.data as any; const detail = row.capability === 'EMBEDDING' ? `向量维度 ${data?.dimension}` : `回答：${data?.content || '连接成功'}`; proxy?.$modal.msgSuccess(`模型测试成功，${detail}，耗时 ${data?.elapsedMs ?? 0} ms`); await load(); };
 const removeProvider = async (row:AiModelProviderVO) => { await proxy?.$modal.confirm(`确认删除服务商“${row.providerName}”吗？`); await deleteModelProvider(row.id); await load(); };
