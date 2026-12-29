@@ -495,7 +495,7 @@ onBeforeUnmount(() => {
               @leave="leaveDistrict"
               @close="closeDistrict"
             />
-            <aside
+            <div
               v-if="popupDistrict"
               ref="districtCard"
               class="district-card"
@@ -515,7 +515,7 @@ onBeforeUnmount(() => {
                   <b class="num">{{ item.value || 0 }}</b>
                 </div>
               </div>
-            </aside>
+            </div>
           </div>
           <div class="hub-flow">
             <span class="hub-flow__label">工单状态</span>
@@ -1405,9 +1405,13 @@ onBeforeUnmount(() => {
 .district-card {
   position: absolute;
   z-index: 30;
-  width: 260px;
-  padding: 12px 12px 12px;
+  width: 330px;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  padding: 8px 10px 10px;
   border: 1px solid rgba(110, 180, 214, 0.36);
+  line-height: 1.3;
   background: #071828;
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(190, 235, 255, 0.12);
   pointer-events: none;
@@ -1417,10 +1421,11 @@ onBeforeUnmount(() => {
 
 .district-card header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  min-height: 20px;
+  margin-bottom: 6px;
 }
 
 .district-card header strong {
@@ -1430,6 +1435,8 @@ onBeforeUnmount(() => {
 }
 
 .district-card header span {
+  display: inline-flex;
+  align-items: center;
   font-size: 11px;
   color: #d8c08a;
 }
@@ -1455,16 +1462,21 @@ onBeforeUnmount(() => {
 
 .district-card__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.district-card__grid div:last-child {
+  grid-column: span 2;
 }
 
 .district-card__grid div {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 9px;
+  gap: 4px;
+  padding: 3px 7px;
+  white-space: nowrap;
   background: #0c2c46;
   border: 1px solid rgba(90, 170, 210, 0.22);
 }
