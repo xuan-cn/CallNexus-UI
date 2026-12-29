@@ -155,8 +155,7 @@
                 />
               </div>
             </el-tab-pane>
-            <!-- Hide the entry only; retain indexing, retry and task data. -->
-            <el-tab-pane v-if="false" label="索引任务" name="task">
+            <el-tab-pane v-if="checkPermi(['callcenter:ai-knowledge:update'])" label="索引任务" name="task">
               <div class="panel-body">
                 <div class="panel-toolbar task-toolbar">
                   <span>后台索引与重建任务，约每 5 秒自动刷新</span>
@@ -435,6 +434,7 @@
 <script setup lang="ts">
 import AutoInternalCode from '@/components/AutoInternalCode';
 
+import { checkPermi } from '@/utils/permission';
 import {
   confirmFaqCandidates as confirmFaqCandidateBatch,
   createKnowledgeBase,
@@ -537,6 +537,7 @@ const loadBases = async () => {
 };
 const selectBase = (row?: KnowledgeBaseVO) => {
   if (!row) return;
+  if (current.value?.id !== row.id) tasks.value = [];
   current.value = row;
   documentQuery.pageNum = 1;
   faqQuery.pageNum = 1;
@@ -555,7 +556,10 @@ const loadDetail = async () => {
     faqs.value = response.rows || [];
     faqTotal.value = response.total || 0;
   }
-  if (tab.value === 'task') tasks.value = (await listKnowledgeTasks(id)).data || [];
+  if (tab.value === 'task') {
+    const response = await listKnowledgeTasks(id);
+    if (current.value?.id === id) tasks.value = response.data || [];
+  }
 };
 const editBase = (row?: KnowledgeBaseVO) => {
   baseForm.value = row ? { ...row } : baseDefault();
